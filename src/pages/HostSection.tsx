@@ -83,7 +83,7 @@ export default function HostSection() {
 
   // Feature access restriction check
   if (!isLoading && profile) {
-    const ALL_LISTING_TYPES = ["stays", "hotels", "resorts", "cars", "bikes", "experiences"];
+    const ALL_LISTING_TYPES = ["stays", "hotels", "resorts", "cars", "bikes"];
     if (ALL_LISTING_TYPES.includes(resolvedSection)) {
       const approvedTypes = profile.approved_listing_types || [];
       const hasRestriction = approvedTypes.length > 0;
@@ -107,7 +107,8 @@ export default function HostSection() {
     case "bikes":
       return isAddMode ? <HostAddBike /> : isEditMode ? <HostEditListing /> : <HostBikes />;
     case "experiences":
-      return isAddMode ? <HostAddExperience /> : isEditMode ? <HostEditListing /> : <HostExperiences />;
+      // Experiences are now admin-managed via tour_packages; redirect host to their dashboard
+      return <Navigate to="/host/dashboard" replace />;
     case "bookings":
       return <HostBookings />;
     case "notifications":

@@ -68,28 +68,56 @@ export function generateObjectKey(folder: string, filename: string): string {
 
 // ─── Core upload helper ───────────────────────────────────────────────────────
 
+async function uploadToSupabaseStorageFallback(
+  file: File,
+  key: string,
+  isDocument: boolean
+): Promise<{ key: string; publicUrl: string }> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const primaryBucket = isDocument ? "package-itineraries" : "package-gallery";
+  const contentType = file.type || "application/octet-stream";
+
+  const { error } = await supabase.storage
+    .from(primaryBucket)
+    .upload(key, file, { contentType, upsert: true });
+
+  if (error) {
+    throw new Error(`Upload failed (R2 & Supabase Storage): ${error.message}`);
+  }
+
+  const { data } = supabase.storage.from(primaryBucket).getPublicUrl(key);
+  console.log(`[supabase-storage] ✓ ${primaryBucket}/${key} → ${data.publicUrl}`);
+  return { key, publicUrl: data.publicUrl };
+}
+
 async function uploadViaPresignedUrl(
   file: File,
-  key: string
+  key: string,
+  isDocument = false
 ): Promise<{ key: string; publicUrl: string }> {
   const contentType = file.type || "application/octet-stream";
 
-  // 1. Get presigned PUT URL + publicUrl from Edge Function (uses server-side R2_PUBLIC_URL)
-  const { uploadUrl, publicUrl } = await presignPut(key, contentType, file.size);
+  try {
+    // 1. Get presigned PUT URL + publicUrl from Edge Function (uses server-side R2_PUBLIC_URL)
+    const { uploadUrl, publicUrl } = await presignPut(key, contentType, file.size);
 
-  // 2. PUT the file directly to R2 using the presigned URL
-  const res = await fetch(uploadUrl, {
-    method: "PUT",
-    body: file,
-    headers: { "Content-Type": contentType },
-  });
+    // 2. PUT the file directly to R2 using the presigned URL
+    const res = await fetch(uploadUrl, {
+      method: "PUT",
+      body: file,
+      headers: { "Content-Type": contentType },
+    });
 
-  if (!res.ok) {
-    throw new Error(`Upload to R2 failed: ${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      throw new Error(`Upload to R2 failed: ${res.status} ${res.statusText}`);
+    }
+
+    console.log(`[r2-upload] ✓ ${key} → ${publicUrl}`);
+    return { key, publicUrl };
+  } catch (r2Err: any) {
+    console.warn("[r2-upload] R2 upload failed, falling back to Supabase Storage:", r2Err?.message || r2Err);
+    return uploadToSupabaseStorageFallback(file, key, isDocument);
   }
-
-  console.log(`[r2-upload] ✓ ${key} → ${publicUrl}`);
-  return { key, publicUrl };
 }
 
 // ─── Public upload functions ──────────────────────────────────────────────────
@@ -123,7 +151,7 @@ export async function uploadDocument(
 ): Promise<{ key: string; publicUrl: string }> {
   validateDocumentFile(file);
   const key = generateObjectKey(folder, file.name);
-  return uploadViaPresignedUrl(file, key);
+  return uploadViaPresignedUrl(file, key, true);
 }
 
 /**

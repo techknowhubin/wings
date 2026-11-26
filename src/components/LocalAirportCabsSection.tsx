@@ -484,10 +484,10 @@ export default function LocalAirportCabsSection() {
     >
       <DialogContent className="sm:max-w-xl max-h-[95vh] overflow-y-auto p-4 md:p-6 gap-3 md:gap-4">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold">
+          <DialogTitle className="text-lg md:text-xl font-bold">
             {activeBookingType === "Airport Transfer" ? "Airport Transfer Booking" : "Local Rental Booking"}
           </DialogTitle>
-          <DialogDescription>Select a vehicle and fill in your details to proceed.</DialogDescription>
+          <DialogDescription className="text-xs md:text-sm">Select a vehicle and fill in your details to proceed.</DialogDescription>
         </DialogHeader>
 
         {/* Toggle for Airport Transfer: Drop / Pickup */}
@@ -495,7 +495,7 @@ export default function LocalAirportCabsSection() {
           <div className="flex justify-center gap-2 pt-2 pb-1">
             <button
               type="button"
-              className={`px-5 py-2 rounded-full text-sm font-bold transition-all ${tripSubType === "drop"
+              className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${tripSubType === "drop"
                 ? "bg-[#013220] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
@@ -505,7 +505,7 @@ export default function LocalAirportCabsSection() {
             </button>
             <button
               type="button"
-              className={`px-5 py-2 rounded-full text-sm font-bold transition-all ${tripSubType === "pickup"
+              className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${tripSubType === "pickup"
                 ? "bg-[#013220] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
@@ -521,7 +521,7 @@ export default function LocalAirportCabsSection() {
           <div className="flex justify-center gap-2 pt-2 pb-1">
             <button
               type="button"
-              className={`px-5 py-2 rounded-full text-sm font-bold transition-all ${activeBookingType === "4 Hours Local"
+              className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${activeBookingType === "4 Hours Local"
                 ? "bg-[#013220] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
@@ -531,7 +531,7 @@ export default function LocalAirportCabsSection() {
             </button>
             <button
               type="button"
-              className={`px-5 py-2 rounded-full text-sm font-bold transition-all ${activeBookingType === "8 Hours Local"
+              className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${activeBookingType === "8 Hours Local"
                 ? "bg-[#013220] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
@@ -544,7 +544,7 @@ export default function LocalAirportCabsSection() {
 
         {/* Vehicle Selection */}
         {activeBookingType && (
-          <div className="grid grid-cols-3 gap-3 pt-2">
+          <div className="grid grid-cols-3 gap-2 md:gap-3 pt-2">
             {VEHICLES.map(({ type, img, desc }) => {
               const isSelected = pickedVehicle === type;
               const fare = getBookingFare(type);
@@ -638,7 +638,7 @@ export default function LocalAirportCabsSection() {
               {/* Date & Time */}
               <div className="grid grid-cols-2 gap-2 md:gap-4">
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-sm font-semibold text-[#013220]">
+                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">
                     {activeBookingType === "Airport Transfer" ? "Pickup Date *" : "Date *"}
                   </Label>
                   <Input
@@ -646,17 +646,17 @@ export default function LocalAirportCabsSection() {
                     value={travelDate}
                     onChange={(e) => setTravelDate(e.target.value)}
                     min={format(new Date(), "yyyy-MM-dd")}
-                    className="h-10 text-sm rounded-xl border-[#e2e8f0] bg-white text-foreground"
+                    className="h-10 text-xs md:text-sm rounded-xl border-[#e2e8f0] bg-white text-foreground"
                   />
                 </div>
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-sm font-semibold text-[#013220]">
+                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">
                     {activeBookingType === "Airport Transfer" ? "Pickup Time *" : "Start Time *"}
                   </Label>
                   <select
                     value={travelTime}
                     onChange={(e) => setTravelTime(e.target.value)}
-                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#013220]"
+                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-xs md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#013220]"
                   >
                     {getFilteredTimeSlots().map((slot) => (
                       <option key={slot.value} value={slot.value}>
@@ -670,32 +670,32 @@ export default function LocalAirportCabsSection() {
               {/* Traveller Details */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-4">
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-sm font-semibold text-[#013220]">Traveller Name</Label>
+                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">Traveller Name</Label>
                   <Input
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Name"
-                    className="h-10 text-sm rounded-xl border-[#e2e8f0]"
+                    className="h-10 text-xs md:text-sm rounded-xl border-[#e2e8f0]"
                   />
                 </div>
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-sm font-semibold text-[#013220]">Mobile Number</Label>
+                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">Mobile Number</Label>
                   <Input
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="Phone"
-                    className="h-10 text-sm rounded-xl border-[#e2e8f0]"
+                    className="h-10 text-xs md:text-sm rounded-xl border-[#e2e8f0]"
                   />
                 </div>
               </div>
 
               <div className="space-y-1 md:space-y-1.5">
-                <Label className="text-sm font-semibold text-[#013220]">Special Instructions (Optional)</Label>
+                <Label className="text-xs md:text-sm font-semibold text-[#013220]">Special Instructions (Optional)</Label>
                 <Input
                   value={specialInstructions}
                   onChange={(e) => setSpecialInstructions(e.target.value)}
                   placeholder="Any specific requirements?"
-                  className="h-10 text-sm rounded-xl border-[#e2e8f0]"
+                  className="h-10 text-xs md:text-sm rounded-xl border-[#e2e8f0]"
                 />
               </div>
 
@@ -813,7 +813,7 @@ export default function LocalAirportCabsSection() {
               )}
 
               {/* Action Buttons */}
-              <div className="flex gap-3 pt-2">
+              <div className="flex gap-2 md:gap-3 pt-2">
                 <Button
                   type="button"
                   variant="outline"

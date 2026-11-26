@@ -10,7 +10,18 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 
-type BookingState = { selectedPackages: any[]; totalTravellers: number; grandTotal: number };
+type BookingState = {
+  selectedPackages: any[];
+  totalTravellers: number;
+  grandTotal: number;
+  bookingMode?: "group" | "custom";
+  variantName?: string;
+  vehicleType?: string;
+  travelDate?: string;
+  pickupPoint?: string | null;
+  departureId?: string | null;
+  paymentType?: "full" | "partial";
+};
 
 declare global {
   interface Window { Razorpay: any }
@@ -49,11 +60,14 @@ export default function PackageBookingFlow() {
   const selectedPackages = effectiveState?.selectedPackages || [];
   const totalTravellers  = effectiveState?.totalTravellers || 1;
   const grandTotal       = effectiveState?.grandTotal || 0;
+  const isPartialPayment = effectiveState?.paymentType === "partial";
+  const payNowBase       = isPartialPayment ? Math.round(grandTotal * 0.5) : grandTotal;
+  const balanceDueLater  = Math.max(0, grandTotal - payNowBase);
 
   // Credits: max based on admin config per booking
-  const allowedCredits          = Math.round((effectiveState?.grandTotal || 0) * (maxRedemptionPercentage / 100) * 100) / 100;
+  const allowedCredits          = Math.round(payNowBase * (maxRedemptionPercentage / 100) * 100) / 100;
   const wingCreditsDiscountAmount = useWingCredits && programEnabled ? Math.min(walletBalance, allowedCredits) : 0;
-  const finalPayable            = Math.max(grandTotal - wingCreditsDiscountAmount, 0);
+  const finalPayable            = Math.max(payNowBase - wingCreditsDiscountAmount, 0);
 
   useEffect(() => {
     if (initialized.current) return;
@@ -80,7 +94,18 @@ export default function PackageBookingFlow() {
           try {
             const saved = JSON.parse(savedRaw);
             if (saved.packageId === id && Date.now() - saved.ts < 3_600_000) {
-              state = { selectedPackages: saved.selectedPackages, totalTravellers: saved.totalTravellers, grandTotal: saved.grandTotal };
+              state = {
+                selectedPackages: saved.selectedPackages,
+                totalTravellers: saved.totalTravellers,
+                grandTotal: saved.grandTotal,
+                bookingMode: saved.bookingMode,
+                variantName: saved.variantName,
+                vehicleType: saved.vehicleType,
+                travelDate: saved.travelDate,
+                pickupPoint: saved.pickupPoint,
+                departureId: saved.departureId,
+                paymentType: saved.paymentType,
+              };
               localStorage.removeItem("pkg_booking_state");
             }
           } catch { /* ignore */ }
@@ -176,12 +201,19 @@ export default function PackageBookingFlow() {
         .insert({
           booking_ref:    refId,
           package_id:     id,
+          departure_id:   effectiveState?.departureId || null,
           user_id:        userData.user.id,
           total_amount:   grandTotal,
           payment_status: "pending",
           booking_status: "pending",
           booking_details: selectedPackages,
-        })
+          variant_name:   effectiveState?.variantName || null,
+          vehicle_type:   effectiveState?.vehicleType || null,
+          travel_date:    effectiveState?.travelDate || null,
+          pax_count:      totalTravellers,
+          pickup_point:   effectiveState?.pickupPoint || null,
+          booking_mode:   effectiveState?.bookingMode || "group",
+        } as any)
         .select()
         .single();
 
@@ -407,6 +439,18 @@ export default function PackageBookingFlow() {
                   <span>Booking Amount</span>
                   <span className="font-semibold text-foreground">₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                 </div>
+                {isPartialPayment && (
+                  <>
+                    <div className="flex justify-between text-amber-700 text-sm">
+                      <span>50% Partial Payment (Due Now)</span>
+                      <span className="font-semibold">₹{payNowBase.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground text-xs">
+                      <span>Remaining 50% (Due before departure)</span>
+                      <span>₹{balanceDueLater.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  </>
+                )}
                 {useWingCredits && wingCreditsDiscountAmount > 0 && (
                   <div className="flex justify-between text-[#115f10]">
                     <span>Wing Credits Used</span>

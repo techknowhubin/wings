@@ -12,6 +12,7 @@ import experienceImage from "@/assets/experience-featured.jpg";
 import type { BookingDetails } from "@/types/booking";
 import { supabase } from "@/integrations/supabase/client";
 import StayImageGallery from "@/components/stay-detail/StayImageGallery";
+import { NANDI_HILLS_EXPERIENCE } from "@/data/experiencesData";
 
 const ExperienceDetail = () => {
   const { id } = useParams();
@@ -32,13 +33,23 @@ const ExperienceDetail = () => {
           .eq("id", id)
           .single();
           
-        if (error) throw error;
-        setExperience(data);
+        if (!error && data) {
+          setExperience(data);
+          setLoading(false);
+          return;
+        }
       } catch (err) {
-        console.error("Error fetching experience:", err);
-      } finally {
-        setLoading(false);
+        console.warn("Error fetching experience from DB, checking defaults:", err);
       }
+
+      if (
+        id === NANDI_HILLS_EXPERIENCE.id ||
+        id === NANDI_HILLS_EXPERIENCE.slug ||
+        id === "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+      ) {
+        setExperience(NANDI_HILLS_EXPERIENCE);
+      }
+      setLoading(false);
     };
     fetchExperience();
   }, [id]);
@@ -171,6 +182,33 @@ const ExperienceDetail = () => {
                 ))}
               </div>
             </motion.div>
+
+            {experience.itinerary && Array.isArray(experience.itinerary) && experience.itinerary.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.35 }}
+                className="mb-8"
+              >
+                <h2 className="text-2xl font-bold text-foreground mb-4">Day Itinerary & Stops</h2>
+                <div className="relative border-l-2 border-primary/30 pl-4 ml-2 space-y-6">
+                  {experience.itinerary.map((step: any, idx: number) => (
+                    <div key={idx} className="relative">
+                      <div className="absolute -left-[23px] top-1.5 w-3 h-3 rounded-full bg-primary ring-4 ring-background" />
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-primary px-2.5 py-0.5 rounded-full bg-primary/10">
+                          {step.time}
+                        </span>
+                        <h3 className="font-semibold text-foreground text-sm">{step.stop}</h3>
+                      </div>
+                      {step.notes && (
+                        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{step.notes}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
 
             {experience.inclusions && experience.inclusions.length > 0 && (
               <motion.div

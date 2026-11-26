@@ -22,7 +22,6 @@ import ResetPassword from "./pages/ResetPassword";
 import Stays from "./pages/Stays";
 import Hotels from "./pages/Hotels";
 import Resorts from "./pages/Resorts";
-import Experiences from "./pages/Experiences";
 import TourPackages from "./pages/TourPackages";
 import TourPackageDetail from "./pages/TourPackageDetail";
 import PackageBookingFlow from "./pages/PackageBookingFlow";
@@ -32,7 +31,6 @@ import Cars from "./pages/Cars";
 import StayDetail from "./pages/StayDetail";
 import BikeDetail from "./pages/BikeDetail";
 import CarDetail from "./pages/CarDetail";
-import ExperienceDetail from "./pages/ExperienceDetail";
 import AboutUs from "./pages/AboutUs";
 import Careers from "./pages/Careers";
 import Blog from "./pages/Blog";
@@ -195,8 +193,9 @@ const App = () =>
             <Route path="/hotels/:id" element={<StayDetail tableType="hotels" />} />
             <Route path="/resorts" element={<Resorts />} />
             <Route path="/resorts/:id" element={<StayDetail tableType="resorts" />} />
-            <Route path="/local-experiences" element={<Experiences />} />
-            <Route path="/local-experiences/:id" element={<ExperienceDetail />} />
+            {/* Legacy /local-experiences redirected to unified /experiences */}
+            <Route path="/local-experiences" element={<Navigate to="/experiences" replace />} />
+            <Route path="/local-experiences/:id" element={<Navigate to="/experiences" replace />} />
             <Route path="/experiences" element={<TourPackages />} />
             <Route path="/experiences/:id" element={<TourPackageDetail />} />
             <Route path="/experiences/:id/book" element={<PackageBookingFlow />} />

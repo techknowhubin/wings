@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { resolveListingCardImage } from "@/lib/listing-images";
 import SEOHead from "@/components/SEOHead";
+import { DEFAULT_EXPERIENCES } from "@/data/experiencesData";
 
 interface Experience {
   id: string;
@@ -58,20 +59,16 @@ const Experiences = () => {
               ...s,
               host_name: nameMap.get((s as any).host_id)
             }));
-            setExperiences(experiencesWithNames as any);
+            setExperiences(experiencesWithNames.length > 0 ? (experiencesWithNames as any) : (DEFAULT_EXPERIENCES as any));
           } else {
-            setExperiences(data || []);
+            setExperiences((data && data.length > 0) ? data : (DEFAULT_EXPERIENCES as any));
           }
         } else {
-          setExperiences(data || []);
+          setExperiences((data && data.length > 0) ? data : (DEFAULT_EXPERIENCES as any));
         }
       } catch (error) {
-        console.error("Error fetching experiences:", error);
-        toast({
-          title: "Error",
-          description: "Failed to load experiences. Please try again.",
-          variant: "destructive",
-        });
+        console.warn("Using default experiences fallback:", error);
+        setExperiences(DEFAULT_EXPERIENCES as any);
       } finally {
         setLoading(false);
       }

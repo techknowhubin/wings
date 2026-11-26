@@ -174,6 +174,188 @@ export function PricingVariantsTab({ state, setState }: TabProps) {
             </div>
           );
         })}
+
+        {/* Group Discount Tiers */}
+        <div className="pt-4 border-t space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h4 className="font-semibold text-sm">Group Discount Tiers</h4>
+              <p className="text-xs text-muted-foreground">
+                Offer automatic group savings or publish a tier as a coupon code (e.g. GROUP4).
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                setState((p) => ({
+                  ...p,
+                  group_discount_tiers: [
+                    ...(p.group_discount_tiers || []),
+                    {
+                      min_pax: 4,
+                      discount_type: "percent",
+                      discount_value: 10,
+                      pax_discount_basis: "total",
+                      delivery_mode: "automatic",
+                      coupon_code: "",
+                      combinable: false,
+                      is_active: true,
+                    },
+                  ],
+                }))
+              }
+            >
+              <Plus className="h-3.5 w-3.5 mr-1" /> Add Tier
+            </Button>
+          </div>
+
+          {(state.group_discount_tiers || []).map((t, tIdx) => (
+            <div key={tIdx} className="rounded-xl border p-3.5 space-y-3 bg-muted/10">
+              <div className="flex items-center justify-between">
+                <Badge variant="outline">Tier #{tIdx + 1} ({t.min_pax}+ pax)</Badge>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="text-destructive h-7 w-7"
+                  onClick={() =>
+                    setState((p) => ({
+                      ...p,
+                      group_discount_tiers: p.group_discount_tiers.filter((_, i) => i !== tIdx),
+                    }))
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
+                <div className="space-y-1">
+                  <Label className="text-xs">Min Travelers</Label>
+                  <Input
+                    type="number"
+                    min={2}
+                    value={t.min_pax}
+                    onChange={(e) =>
+                      setState((p) => ({
+                        ...p,
+                        group_discount_tiers: p.group_discount_tiers.map((item, i) =>
+                          i === tIdx ? { ...item, min_pax: Math.max(2, Number(e.target.value) || 2) } : item
+                        ),
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Type</Label>
+                  <select
+                    value={t.discount_type}
+                    onChange={(e) =>
+                      setState((p) => ({
+                        ...p,
+                        group_discount_tiers: p.group_discount_tiers.map((item, i) =>
+                          i === tIdx ? { ...item, discount_type: e.target.value as "percent" | "flat" } : item
+                        ),
+                      }))
+                    }
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="percent">Percent (%)</option>
+                    <option value="flat">Flat (₹)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Value</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={t.discount_value}
+                    onChange={(e) =>
+                      setState((p) => ({
+                        ...p,
+                        group_discount_tiers: p.group_discount_tiers.map((item, i) =>
+                          i === tIdx ? { ...item, discount_value: Number(e.target.value) || 0 } : item
+                        ),
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Discount Basis</Label>
+                  <select
+                    value={t.pax_discount_basis}
+                    onChange={(e) =>
+                      setState((p) => ({
+                        ...p,
+                        group_discount_tiers: p.group_discount_tiers.map((item, i) =>
+                          i === tIdx ? { ...item, pax_discount_basis: e.target.value as "total" | "per_pax" } : item
+                        ),
+                      }))
+                    }
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="total">Total Booking</option>
+                    <option value="per_pax">Per Traveler</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Delivery Mode</Label>
+                  <select
+                    value={t.delivery_mode}
+                    onChange={(e) =>
+                      setState((p) => ({
+                        ...p,
+                        group_discount_tiers: p.group_discount_tiers.map((item, i) =>
+                          i === tIdx ? { ...item, delivery_mode: e.target.value as "automatic" | "coupon" } : item
+                        ),
+                      }))
+                    }
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="automatic">Automatic</option>
+                    <option value="coupon">Coupon Code</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                {t.delivery_mode === "coupon" && (
+                  <div className="w-48 space-y-1">
+                    <Label className="text-xs">Suggested Coupon Code</Label>
+                    <Input
+                      value={t.coupon_code || ""}
+                      placeholder={`GROUP${t.min_pax}`}
+                      onChange={(e) =>
+                        setState((p) => ({
+                          ...p,
+                          group_discount_tiers: p.group_discount_tiers.map((item, i) =>
+                            i === tIdx ? { ...item, coupon_code: e.target.value.toUpperCase() } : item
+                          ),
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+                {t.delivery_mode === "automatic" && (
+                  <label className="flex items-center gap-2 text-xs pt-2 cursor-pointer">
+                    <Switch
+                      checked={Boolean(t.combinable)}
+                      onCheckedChange={(chk) =>
+                        setState((p) => ({
+                          ...p,
+                          group_discount_tiers: p.group_discount_tiers.map((item, i) =>
+                            i === tIdx ? { ...item, combinable: chk } : item
+                          ),
+                        }))
+                      }
+                    />
+                    <span>Combinable with coupon codes</span>
+                  </label>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </CardContent>
     </Card>
   );
@@ -271,6 +453,54 @@ export function DeparturesTab({ state, setState }: TabProps) {
 
   return (
     <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Booking Cutoff & Urgency Overrides (Optional)</CardTitle>
+          <CardDescription>Leave blank to use global defaults (2 days before departure at 23:59 IST, 5 seats threshold, 70% filling fast).</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Cutoff Days Before</Label>
+            <Input
+              type="number"
+              min={0}
+              placeholder="2 (global)"
+              value={state.booking_cutoff_days}
+              onChange={(e) => setState((p) => ({ ...p, booking_cutoff_days: e.target.value }))}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Cutoff Time (IST)</Label>
+            <Input
+              placeholder="23:59"
+              value={state.booking_cutoff_time}
+              onChange={(e) => setState((p) => ({ ...p, booking_cutoff_time: e.target.value }))}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Low Seats Threshold</Label>
+            <Input
+              type="number"
+              min={1}
+              placeholder="5"
+              value={state.seats_urgency_threshold}
+              onChange={(e) => setState((p) => ({ ...p, seats_urgency_threshold: e.target.value }))}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Filling Fast (%)</Label>
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              placeholder="70"
+              value={state.filling_fast_percent}
+              onChange={(e) => setState((p) => ({ ...p, filling_fast_percent: e.target.value }))}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Bulk Add Departure Dates</CardTitle>

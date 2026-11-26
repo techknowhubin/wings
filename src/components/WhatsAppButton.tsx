@@ -6,11 +6,12 @@ const WhatsAppButton = () => {
   const { hasResponded } = useCookieConsent();
   const location = useLocation();
 
-  // Hide the Chat with us widget on admin, traveller dashboard, and hub partner pages
+  // Hide the Chat with us widget on admin, traveller dashboard, hub partner, and package detail/booking pages
   if (
     location.pathname.startsWith("/admin") ||
     location.pathname.startsWith("/profile") ||
-    location.pathname.startsWith("/hub")
+    location.pathname.startsWith("/hub") ||
+    location.pathname.startsWith("/experiences/")
   ) {
     return null;
   }

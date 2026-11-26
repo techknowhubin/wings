@@ -141,11 +141,9 @@ export function WalletSection() {
           {walletSettings?.signup_bonus > 0 && (
             <li>New sign-ups receive <strong className="text-foreground">₹{Number(walletSettings.signup_bonus).toLocaleString()}</strong> Wing Credits.</li>
           )}
-          {walletSettings?.referral_bonus > 0 && (
-            <li>Earn <strong className="text-foreground">₹{Number(walletSettings.referral_bonus).toLocaleString()}</strong> for every successful referral.</li>
-          )}
+          <li>Refer a friend, you both get <strong className="text-foreground">₹{Number((walletSettings as any)?.package_referral_referrer_bonus ?? 250).toLocaleString("en-IN")}</strong> Wing Credits for each new friend who signs up and completes their first trip.</li>
           {walletSettings?.max_redemption_percentage > 0 && (
-            <li>You can use up to <strong className="text-foreground">{walletSettings.max_redemption_percentage}%</strong> of your booking value in credits per booking.</li>
+            <li>You can use up to <strong className="text-foreground">{Math.min(10, Number(walletSettings.max_redemption_percentage))}%</strong> of your booking value in credits per booking.</li>
           )}
           {walletSettings?.expiry_days > 0 && (
             <li>Credits automatically expire after <strong className="text-foreground">{walletSettings.expiry_days} days</strong>.</li>

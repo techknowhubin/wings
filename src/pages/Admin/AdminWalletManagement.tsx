@@ -23,6 +23,8 @@ export default function AdminWalletManagement() {
     welcome_outstation_bonus: 500,
     referral_local_bonus: 300,
     referral_outstation_bonus: 500,
+    package_referral_referrer_bonus: 250,
+    package_referral_referee_bonus: 250,
     expiry_days: 90,
     max_redemption_percentage: 10,
     program_enabled: true,
@@ -55,6 +57,8 @@ export default function AdminWalletManagement() {
         welcome_outstation_bonus: Number(serverSettings.welcome_outstation_bonus ?? 500),
         referral_local_bonus: Number(serverSettings.referral_local_bonus ?? 300),
         referral_outstation_bonus: Number(serverSettings.referral_outstation_bonus ?? 500),
+        package_referral_referrer_bonus: Number((serverSettings as any).package_referral_referrer_bonus ?? 250),
+        package_referral_referee_bonus: Number((serverSettings as any).package_referral_referee_bonus ?? 250),
         expiry_days: Number(serverSettings.expiry_days),
         max_redemption_percentage: Number(serverSettings.max_redemption_percentage),
         program_enabled: Boolean(serverSettings.program_enabled),
@@ -241,6 +245,24 @@ export default function AdminWalletManagement() {
                       type="number"
                       value={settings.referral_outstation_bonus}
                       onChange={(e) => setSettings({ ...settings, referral_outstation_bonus: Number(e.target.value) })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Referral: Friend's First Package Trip — Referrer (₹)</Label>
+                    <Input
+                      type="number"
+                      value={settings.package_referral_referrer_bonus}
+                      onChange={(e) => setSettings({ ...settings, package_referral_referrer_bonus: Number(e.target.value) })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Referral: Friend's First Package Trip — Referee (₹)</Label>
+                    <Input
+                      type="number"
+                      value={settings.package_referral_referee_bonus}
+                      onChange={(e) => setSettings({ ...settings, package_referral_referee_bonus: Number(e.target.value) })}
                     />
                   </div>
 

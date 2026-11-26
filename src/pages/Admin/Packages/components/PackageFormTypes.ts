@@ -5,6 +5,7 @@ import {
   PackageDeparture,
   PackageFactItem,
   PackageFaqItem,
+  PackageGroupDiscountTier,
   PackageHighlightItem,
   PackageInclusionItem,
   PackageItineraryDayFull,
@@ -69,9 +70,14 @@ export interface PackageFormState {
 
   // 6. Pricing & Variants
   variants: PackageVariantItem[];
+  group_discount_tiers: PackageGroupDiscountTier[];
 
-  // 7. Departures
+  // 7. Departures & Cutoff Overrides
   departures: PackageDeparture[];
+  booking_cutoff_days: string;
+  booking_cutoff_time: string;
+  seats_urgency_threshold: string;
+  filling_fast_percent: string;
 
   // 8. Custom Package
   custom_enabled: boolean;
@@ -150,8 +156,13 @@ export function createInitialPackageFormState(): PackageFormState {
     ],
 
     variants: DEFAULT_VARIANTS.map((v) => ({ ...v })),
+    group_discount_tiers: [],
 
     departures: [],
+    booking_cutoff_days: "",
+    booking_cutoff_time: "",
+    seats_urgency_threshold: "",
+    filling_fast_percent: "",
 
     custom_enabled: false,
     custom_vehicles: DEFAULT_CUSTOM_VEHICLES.map((v) => ({ ...v })),

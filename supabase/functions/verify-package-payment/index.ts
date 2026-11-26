@@ -179,7 +179,19 @@ Deno.serve(async (req) => {
       }
     }
 
-    return json({ success: true, booking: updated });
+    // Award Wing Credits for this package booking (non-fatal, idempotent)
+    let wingCreditsEarned = 0;
+    try {
+      const { data: earnedData, error: earnErr } = await admin.rpc("award_package_booking_credits", {
+        p_booking_id: booking_id,
+      });
+      if (earnErr) throw earnErr;
+      wingCreditsEarned = Number(earnedData || 0);
+    } catch (earnErr) {
+      console.error("[verify-package-payment] Wing credits award failed (non-fatal):", earnErr);
+    }
+
+    return json({ success: true, booking: updated, wing_credits_earned: wingCreditsEarned });
 
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

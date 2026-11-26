@@ -102,6 +102,7 @@ import EditPackage from "./pages/Admin/Packages/EditPackage";
 import PackageList from "./pages/Admin/Packages/PackageList";
 import PackageAssignments from "./pages/Admin/Packages/PackageAssignments";
 import Departures from "./pages/Admin/Packages/Departures";
+import PackageCoupons from "./pages/Admin/Packages/PackageCoupons";
 import AdminPackageBookings from "./pages/Admin/AdminPackageBookings";
 
 // Hub Partner Dashboard
@@ -319,6 +320,7 @@ const App = () =>
               <Route path="experiences/edit/:id" element={<EditPackage />} />
               <Route path="experiences/assignments" element={<PackageAssignments />} />
               <Route path="experiences/departures" element={<Departures />} />
+              <Route path="experiences/coupons" element={<PackageCoupons />} />
               <Route path="package-bookings" element={<AdminPackageBookings />} />
             </Route>
 

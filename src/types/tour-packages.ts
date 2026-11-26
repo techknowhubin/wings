@@ -1,6 +1,19 @@
 export type PackageStatus = 'draft' | 'published' | 'archived';
 export type DepartureStatus = 'open' | 'filling_fast' | 'sold_out' | 'closed' | 'scheduled' | 'completed' | 'cancelled';
 
+export interface PackageGroupDiscountTier {
+  id?: string;
+  package_id?: string;
+  min_pax: number;
+  discount_type: 'percent' | 'flat';
+  discount_value: number;
+  pax_discount_basis: 'total' | 'per_pax';
+  delivery_mode: 'automatic' | 'coupon';
+  coupon_code?: string | null;
+  combinable?: boolean;
+  is_active?: boolean;
+}
+
 export interface PackageHighlightItem {
   id?: string;
   text: string;

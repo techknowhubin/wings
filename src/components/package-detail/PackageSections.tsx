@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { addDays, format } from "date-fns";
+import { getDepartureCutoffMs, getServerNowMs } from "@/lib/server-time";
+import { PublicCoupon } from "@/hooks/usePricing";
+import { Copy, Tag } from "lucide-react";
 import {
   Check,
   X as XIcon,
@@ -58,12 +61,20 @@ export function UpcomingDeparturesStrip({
   onSelect,
   onEnquire,
   tripDays = 1,
+  cutoffDays = 2,
+  cutoffTime = "23:59",
+  urgencyThreshold = 5,
+  fillingFastPercent = 70,
 }: {
   departures: PackageDeparture[];
   selectedDepartureId: string;
   onSelect: (id: string) => void;
   onEnquire: () => void;
   tripDays?: number;
+  cutoffDays?: number;
+  cutoffTime?: string;
+  urgencyThreshold?: number;
+  fillingFastPercent?: number;
 }) {
   const formatYmd = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -81,7 +92,6 @@ export function UpcomingDeparturesStrip({
         (d) =>
           d.departure_date >= today &&
           d.departure_date <= threeMonths &&
-          d.status !== "closed" &&
           d.status !== "cancelled"
       ),
     [departures, today, threeMonths]
@@ -148,13 +158,22 @@ export function UpcomingDeparturesStrip({
         <div className="flex items-start overflow-x-auto pb-1 pt-0.5 px-0.5">
           {visible.map((dep, idx) => {
             const startDt = new Date(dep.departure_date + "T00:00:00");
-            const left = Math.max(0, Number(dep.capacity) - Number(dep.booked_seats || 0));
+            const cap = Math.max(1, Number(dep.capacity) || 1);
+            const booked = Number(dep.booked_seats || 0);
+            const left = Math.max(0, cap - booked);
+            const cutoffMs = getDepartureCutoffMs(dep.departure_date, cutoffDays, cutoffTime, (dep as any).booking_closes_at);
+            const msUntilClose = cutoffMs - getServerNowMs();
+            const isCutoffPassed = dep.status === "closed" || msUntilClose <= 0;
             const soldOut = dep.status === "sold_out" || left <= 0;
-            const fillingFast = !soldOut && (dep.status === "filling_fast" || left <= 5);
+            const isDisabled = soldOut || isCutoffPassed;
+            const bookedPct = Math.round((booked / cap) * 100);
+            const fillingFast = !isDisabled && (dep.status === "filling_fast" || left <= urgencyThreshold || bookedPct >= fillingFastPercent);
+            const daysToClose = Math.max(0, Math.floor(msUntilClose / 86400_000));
             const active = dep.id === selectedDepartureId;
 
             const startDay = format(startDt, "dd");
             const startMon = format(startDt, "MMM").toUpperCase();
+            const startWeekday = format(startDt, "EEE").toUpperCase();
 
             // 2-day trip: render two individual tiles side by side; 3+ days: range like 21-23
             const isTwoDay = tripDays === 2;
@@ -162,7 +181,9 @@ export function UpcomingDeparturesStrip({
             const endDt = addDays(startDt, Math.max(0, tripDays - 1));
             const endDay = format(endDt, "dd");
             const endMon = format(endDt, "MMM").toUpperCase();
+            const endWeekday = format(endDt, "EEE").toUpperCase();
             const rangeMonthLabel = startMon === endMon ? startMon : `${startMon}–${endMon}`;
+            const rangeWeekdayLabel = isRange ? `${startWeekday}–${endWeekday}` : startWeekday;
 
             const tileBase =
               "w-[52px] h-[52px] rounded-xl bg-gradient-to-br from-[#EEFF9A] to-[#D4F558] shadow-[0_4px_10px_rgba(13,35,24,0.12)] flex flex-col items-center justify-center select-none transition-transform";
@@ -171,25 +192,75 @@ export function UpcomingDeparturesStrip({
               <div key={dep.id} className="flex items-center shrink-0">
                 {idx > 0 && (
                   <div
-                    className="w-px h-10 bg-[#0d2318]/15 mx-2 shrink-0"
+                    className="w-px h-14 bg-[#0d2318]/15 mx-2.5 shrink-0"
                     aria-hidden="true"
                   />
                 )}
 
                 <button
                   type="button"
-                  disabled={soldOut}
+                  disabled={isDisabled}
                   onClick={() => onSelect(dep.id)}
-                  className={`flex flex-col items-center gap-1 rounded-xl p-0.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5F76D] ${
-                    soldOut
+                  className={`flex flex-col items-center gap-1 rounded-2xl px-1.5 py-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5F76D] ${
+                    isDisabled
                       ? "opacity-45 grayscale cursor-not-allowed"
                       : active
-                        ? "ring-2 ring-[#0d2318] bg-[#0d2318]/[0.04]"
-                        : "hover:scale-[1.02]"
+                        ? "bg-[#E5F76D]/25 shadow-sm"
+                        : "hover:bg-muted/40"
                   }`}
                 >
                   {isTwoDay ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex flex-col items-center">
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                          {startWeekday}
+                        </span>
+                        <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
+                        <div className={tileBase}>
+                          <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
+                            {startDay}
+                          </span>
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#063722] mt-0.5">
+                            {startMon}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-center">
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                          {endWeekday}
+                        </span>
+                        <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
+                        <div className={tileBase}>
+                          <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
+                            {endDay}
+                          </span>
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#063722] mt-0.5">
+                            {endMon}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : isRange ? (
+                    <div className="flex flex-col items-center">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                        {rangeWeekdayLabel}
+                      </span>
+                      <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
+                      <div className={`${tileBase} w-[68px] px-1`}>
+                        <span className="text-base font-extrabold leading-none text-[#063722] tracking-tight whitespace-nowrap">
+                          {startDay}-{endDay}
+                        </span>
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#063722] mt-0.5">
+                          {rangeMonthLabel}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                        {startWeekday}
+                      </span>
+                      <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
                       <div className={tileBase}>
                         <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
                           {startDay}
@@ -198,46 +269,27 @@ export function UpcomingDeparturesStrip({
                           {startMon}
                         </span>
                       </div>
-                      <div className={tileBase}>
-                        <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
-                          {endDay}
-                        </span>
-                        <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#063722] mt-0.5">
-                          {endMon}
-                        </span>
-                      </div>
-                    </div>
-                  ) : isRange ? (
-                    <div className={`${tileBase} w-[68px] px-1`}>
-                      <span className="text-base font-extrabold leading-none text-[#063722] tracking-tight whitespace-nowrap">
-                        {startDay}-{endDay}
-                      </span>
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#063722] mt-0.5">
-                        {rangeMonthLabel}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className={tileBase}>
-                      <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
-                        {startDay}
-                      </span>
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#063722] mt-0.5">
-                        {startMon}
-                      </span>
                     </div>
                   )}
 
                   <span
                     className={`text-[9px] font-bold px-1.5 py-0 rounded-full leading-tight ${
-                      soldOut
-                        ? "bg-red-100 text-red-700"
-                        : fillingFast
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-emerald-100 text-emerald-700"
+                      isCutoffPassed
+                        ? "bg-gray-200 text-gray-700"
+                        : soldOut
+                          ? "bg-red-100 text-red-700"
+                          : fillingFast
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-emerald-100 text-emerald-700"
                     }`}
                   >
-                    {soldOut ? "Sold out" : fillingFast ? `${left} left` : "Open"}
+                    {isCutoffPassed ? "Closed" : soldOut ? "Sold out" : fillingFast ? `${left} left` : "Open"}
                   </span>
+                  {!isDisabled && (
+                    <span className="text-[8px] text-muted-foreground leading-none">
+                      {daysToClose === 0 ? "closes today" : `closes in ${daysToClose}d`}
+                    </span>
+                  )}
                 </button>
               </div>
             );
@@ -385,6 +437,7 @@ export function HighlightsSection({ highlights }: { highlights: PackageHighlight
   );
 }
 
+
 // ─── 5. ITINERARY (EXPAND/COLLAPSE, SUMMARY/DETAILED, TIMELINE & PLACES) ──────
 export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) {
   const [openDays, setOpenDays] = useState<Record<number, boolean>>(() =>
@@ -472,18 +525,20 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
                       {day.items.map((item, idx) => (
                         <div key={idx} className="relative">
                           <span className="absolute -left-[27px] top-1 w-3 h-3 rounded-full bg-[#E5F76D] border-2 border-[#0d2318]" />
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-start gap-3">
                             {item.time && (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#0d2318]/10 text-[#0d2318]">
+                              <span className="w-[76px] shrink-0 text-center tabular-nums text-[11px] font-bold px-2 py-0.5 rounded bg-[#0d2318]/10 text-[#0d2318] mt-0.5">
                                 {item.time}
                               </span>
                             )}
-                            <span className="text-sm text-foreground">{item.text}</span>
-                            {item.self_sponsored && (
-                              <Badge variant="outline" className="text-[10px] border-amber-300 text-amber-800 bg-amber-50">
-                                Self-sponsored
-                              </Badge>
-                            )}
+                            <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
+                              <span className="text-sm text-foreground">{item.text}</span>
+                              {item.self_sponsored && (
+                                <Badge variant="outline" className="text-[10px] border-amber-300 text-amber-800 bg-amber-50">
+                                  Self-sponsored
+                                </Badge>
+                              )}
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -541,6 +596,7 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
   );
 }
 
+
 // ─── 6. INCLUSIONS & EXCLUSIONS ───────────────────────────────────────────────
 export function InclusionsExclusionsSection({ items }: { items: PackageInclusionItem[] }) {
   const included = items.filter((i) => i.type === "include");
@@ -596,6 +652,7 @@ export function InclusionsExclusionsSection({ items }: { items: PackageInclusion
   );
 }
 
+
 // ─── 7. PICKUP & DROP POINTS ──────────────────────────────────────────────────
 export function PickupsSection({ pickups }: { pickups: PackagePickupItem[] }) {
   if (pickups.length === 0) return null;
@@ -636,6 +693,7 @@ export function PickupsSection({ pickups }: { pickups: PackagePickupItem[] }) {
   );
 }
 
+
 // ─── 8. THINGS TO CARRY ───────────────────────────────────────────────────────
 export function ThingsToCarrySection({ items }: { items: PackageCarryItem[] }) {
   if (items.length === 0) return null;
@@ -655,6 +713,7 @@ export function ThingsToCarrySection({ items }: { items: PackageCarryItem[] }) {
     </section>
   );
 }
+
 
 // ─── 9. TRIP CAPTAIN CARD ─────────────────────────────────────────────────────
 export function TripCaptainSection({
@@ -684,6 +743,7 @@ export function TripCaptainSection({
     </section>
   );
 }
+
 
 // ─── 10. REVIEWS SECTION ──────────────────────────────────────────────────────
 export function ReviewsSection({
@@ -927,6 +987,7 @@ export function WhyXplorwingSection({ items }: { items: WhyXplorwingItem[] }) {
   );
 }
 
+
 // ─── 13. ENQUIRY FORM ─────────────────────────────────────────────────────────
 export function EnquirySection({ packageId, packageName }: { packageId: string; packageName: string }) {
   const [name, setName] = useState("");
@@ -1048,6 +1109,112 @@ export function RelatedPackagesSection({ packages }: { packages: any[] }) {
             </div>
           </Link>
         ))}
+      </div>
+    </section>
+  );
+}
+
+
+// ─── 15. OFFERS / COUPONS SECTION ─────────────────────────────────────────────
+export function OffersSection({
+  eligibleCoupons,
+  appliedCode,
+  onApplyCoupon,
+  packageName,
+}: {
+  eligibleCoupons: { coupon: PublicCoupon; saving: number }[];
+  appliedCode?: string;
+  onApplyCoupon: (code: string) => void;
+  packageName: string;
+}) {
+  if (eligibleCoupons.length === 0) return null;
+
+  const formatExpiry = (validTo: string) => {
+    const diff = new Date(validTo).getTime() - getServerNowMs();
+    if (diff <= 0) return "Expired";
+    const threeDays = 3 * 86400_000;
+    if (diff > threeDays) return `Valid till ${format(new Date(validTo), "dd MMM yyyy")}`;
+    const d = Math.floor(diff / 86400_000);
+    const h = Math.floor((diff % 86400_000) / 3600_000);
+    return `Ends in ${d}d ${h}h`;
+  };
+
+  return (
+    <section id="offers" className="scroll-mt-44 space-y-4">
+      <div className="flex items-center gap-2">
+        <Tag className="h-5 w-5 text-[#0d2318]" />
+        <h2 className="font-bold text-2xl text-[#0d2318]">Available Offers & Coupons</h2>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {eligibleCoupons.map(({ coupon, saving }) => {
+          const isApplied = appliedCode?.toUpperCase() === coupon.code.toUpperCase();
+          const shareText = `Use code ${coupon.code} on Xplorwing for "${packageName}" and save ₹${saving.toLocaleString("en-IN")}! ${window.location.href}`;
+
+          return (
+            <div
+              key={coupon.id}
+              className="relative rounded-2xl border-2 border-dashed border-[#0d2318]/20 bg-white text-[#0d2318] p-4 shadow-sm flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/50 border border-[#0d2318]/15 text-[#0d2318] font-extrabold text-xs tracking-wider">
+                    {coupon.code}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground font-semibold">
+                    {formatExpiry(coupon.valid_to)}
+                  </span>
+                </div>
+                <h3 className="font-bold text-base text-[#0d2318]">{coupon.title}</h3>
+                <p className="text-xs text-emerald-700 font-semibold">
+                  {coupon.min_pax && Number(coupon.min_pax) > 1
+                    ? `Book ${coupon.min_pax}+ and ${coupon.reward_type === "wing_credits" ? "earn" : "save"} ₹${saving.toLocaleString("en-IN")}${coupon.reward_type === "wing_credits" ? " Wing Credits" : ""} with code ${coupon.code}`
+                    : coupon.reward_type === "wing_credits"
+                      ? `Earn ₹${saving.toLocaleString("en-IN")} Wing Credits on successful booking`
+                      : `Save ₹${saving.toLocaleString("en-IN")} on your current selection`}
+                </p>
+                {coupon.short_description && (
+                  <p className="text-xs text-muted-foreground">{coupon.short_description}</p>
+                )}
+                {coupon.terms_text && (
+                  <p className="text-[11px] text-muted-foreground pt-1.5 border-t border-[#0d2318]/10">
+                    {coupon.terms_text}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(coupon.code);
+                    toast.success(`Copied ${coupon.code}`);
+                  }}
+                  className="h-8 text-xs border-[#0d2318]/20 text-[#0d2318] hover:bg-[#0d2318]/5"
+                >
+                  <Copy className="h-3 w-3 mr-1" /> Copy
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => onApplyCoupon(coupon.code)}
+                  className="h-8 text-xs bg-[#E5F76D] text-[#0d2318] hover:bg-[#d8ec58] font-bold"
+                >
+                  {isApplied ? "Applied ✓" : "Apply"}
+                </Button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#0d2318]/75 hover:text-[#0d2318] hover:underline font-medium"
+                >
+                  <MessageCircle className="h-3 w-3" /> Share
+                </a>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

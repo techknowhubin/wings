@@ -76,6 +76,7 @@ export default function AdminLayout() {
         { label: 'All Packages', to: '/admin/experiences', icon: Map },
         { label: 'Assignments', to: '/admin/experiences/assignments', icon: Map },
         { label: 'Departures', to: '/admin/experiences/departures', icon: Map },
+        { label: 'Package Coupons', to: '/admin/experiences/coupons', icon: Tag },
         { label: 'Package Bookings', to: '/admin/package-bookings', icon: CalendarCheck },
       ],
     },

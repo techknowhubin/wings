@@ -56,6 +56,7 @@ export async function loadPackageFormState(packageId: string): Promise<PackageFo
     pickupsRes,
     carryRes,
     faqsRes,
+    tiersRes,
   ] = await Promise.all([
     supabase.from("tour_packages").select("*").eq("id", packageId).single(),
     supabase.from("package_gallery").select("*").eq("package_id", packageId),
@@ -69,6 +70,7 @@ export async function loadPackageFormState(packageId: string): Promise<PackageFo
     supabase.from("package_pickups" as any).select("*").eq("package_id", packageId).order("sort_order", { ascending: true }),
     supabase.from("package_carry_items" as any).select("*").eq("package_id", packageId).order("sort_order", { ascending: true }),
     supabase.from("package_faqs" as any).select("*").eq("package_id", packageId).order("sort_order", { ascending: true }),
+    supabase.from("package_group_discount_tiers" as any).select("*").eq("package_id", packageId).order("min_pax", { ascending: true }),
   ]);
 
   if (pkgRes.error || !pkgRes.data) {
@@ -230,7 +232,12 @@ export async function loadPackageFormState(packageId: string): Promise<PackageFo
     days: days.length > 0 ? days : base.days,
     inclusions,
     variants,
+    group_discount_tiers: (tiersRes.data || []) as any,
     departures: (departuresRes.data || []) as any,
+    booking_cutoff_days: pkg.booking_cutoff_days != null ? String(pkg.booking_cutoff_days) : "",
+    booking_cutoff_time: pkg.booking_cutoff_time || "",
+    seats_urgency_threshold: pkg.seats_urgency_threshold != null ? String(pkg.seats_urgency_threshold) : "",
+    filling_fast_percent: pkg.filling_fast_percent != null ? String(pkg.filling_fast_percent) : "",
 
     custom_enabled: Boolean(pkg.custom_enabled),
     custom_vehicles: customVehicles,
@@ -340,6 +347,10 @@ export async function savePackageFormState(
     meta_title: state.meta_title || null,
     meta_description: state.meta_description || null,
     og_image: state.og_image || coverImg || null,
+    booking_cutoff_days: state.booking_cutoff_days ? Number(state.booking_cutoff_days) : null,
+    booking_cutoff_time: state.booking_cutoff_time || null,
+    seats_urgency_threshold: state.seats_urgency_threshold ? Number(state.seats_urgency_threshold) : null,
+    filling_fast_percent: state.filling_fast_percent ? Number(state.filling_fast_percent) : null,
     status: finalStatus,
   };
 
@@ -536,6 +547,25 @@ export async function savePackageFormState(
         discounted_price: v.discounted_price && Number(v.discounted_price) > 0 ? Number(v.discounted_price) : null,
         badge: v.badge || null,
         sort_order: idx,
+      }))
+    );
+  }
+
+  // Sync group discount tiers
+  await supabase.from("package_group_discount_tiers" as any).delete().eq("package_id", packageId);
+  const validTiers = (state.group_discount_tiers || []).filter((t) => Number(t.min_pax) >= 2 && Number(t.discount_value) > 0);
+  if (validTiers.length > 0) {
+    await supabase.from("package_group_discount_tiers" as any).insert(
+      validTiers.map((t) => ({
+        package_id: packageId,
+        min_pax: Number(t.min_pax),
+        discount_type: t.discount_type || "percent",
+        discount_value: Number(t.discount_value),
+        pax_discount_basis: t.pax_discount_basis || "total",
+        delivery_mode: t.delivery_mode || "automatic",
+        coupon_code: t.delivery_mode === "coupon" && t.coupon_code ? t.coupon_code.trim().toUpperCase() : null,
+        combinable: Boolean(t.combinable),
+        is_active: t.is_active !== false,
       }))
     );
   }

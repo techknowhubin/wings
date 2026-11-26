@@ -38,6 +38,7 @@ import {
   PackageDeparture,
   PackageFactItem,
   PackageFaqItem,
+  PackageGroupDiscountTier,
   PackageHighlightItem,
   PackageInclusionItem,
   PackageItineraryDayFull,
@@ -63,8 +64,12 @@ import {
   TripCaptainSection,
   UpcomingDeparturesStrip,
   WhyXplorwingSection,
+  OffersSection,
   parseTripDaysCount,
 } from "@/components/package-detail/PackageSections";
+import { CountdownTimer } from "@/components/package-detail/CountdownTimer";
+import { computeCouponSaving, isCouponEligible, PublicCoupon } from "@/hooks/usePricing";
+import { getDepartureCutoffMs, getServerNowMs, syncServerTimeOffset } from "@/lib/server-time";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -90,6 +95,18 @@ export default function TourPackageDetail() {
   const [faqs, setFaqs] = useState<PackageFaqItem[]>([]);
   const [reviews, setReviews] = useState<PackageReview[]>([]);
   const [relatedPackages, setRelatedPackages] = useState<any[]>([]);
+  const [coupons, setCoupons] = useState<PublicCoupon[]>([]);
+  const [groupTiers, setGroupTiers] = useState<PackageGroupDiscountTier[]>([]);
+  const [externalCouponTrigger, setExternalCouponTrigger] = useState<{ code: string; ts: number } | null>(null);
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string>("");
+  const [globalSettings, setGlobalSettings] = useState({
+    cutoffDays: 2,
+    cutoffTime: "23:59",
+    urgencyThreshold: 5,
+    fillingFastPercent: 70,
+    wingCreditsEnabled: true,
+    wingCreditsEarnPct: 5,
+  });
 
   const [selectedDepartureId, setSelectedDepartureId] = useState<string>("");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -137,6 +154,10 @@ export default function TourPackageDetail() {
           faqsRes,
           reviewsRes,
           relatedRes,
+          couponsRes,
+          settingsRes,
+          walletSettingsRes,
+          tiersRes,
         ] = await Promise.all([
           supabase.from("package_gallery").select("*").eq("package_id", packageId),
           supabase.from("package_itineraries").select("*").eq("package_id", packageId),
@@ -157,7 +178,12 @@ export default function TourPackageDetail() {
             .eq("status", "published")
             .neq("id", packageId)
             .limit(6),
+          supabase.from("public_coupons" as any).select("*"),
+          supabase.from("platform_settings").select("*").limit(1).maybeSingle(),
+          supabase.from("wallet_settings").select("*").limit(1).maybeSingle(),
+          supabase.from("package_group_discount_tiers" as any).select("*").eq("package_id", packageId).eq("is_active", true).order("min_pax", { ascending: true }),
         ]);
+        await syncServerTimeOffset();
 
         // Gallery
         const imgs: string[] = [];
@@ -235,18 +261,39 @@ export default function TourPackageDetail() {
         }
         setVariants(varList);
 
+        const gs: any = settingsRes.data || {};
+        const ws: any = walletSettingsRes.data || {};
+        const effCutoffDays = Number((pkgRow as any).booking_cutoff_days ?? gs.package_booking_cutoff_days ?? 2);
+        const effCutoffTime = (pkgRow as any).booking_cutoff_time || gs.package_booking_cutoff_time || "23:59";
+        setGlobalSettings({
+          cutoffDays: effCutoffDays,
+          cutoffTime: effCutoffTime,
+          urgencyThreshold: Number((pkgRow as any).seats_urgency_threshold ?? gs.seats_urgency_threshold ?? 5),
+          fillingFastPercent: Number((pkgRow as any).filling_fast_percent ?? gs.filling_fast_percent ?? 70),
+          wingCreditsEnabled: Boolean(ws.program_enabled ?? true),
+          wingCreditsEarnPct: Number(ws.package_earn_percent ?? 5),
+        });
+
         const deps: PackageDeparture[] = (departuresRes.data || []) as any;
         setDepartures(deps);
         const today = new Date().toISOString().split("T")[0];
-        const firstOpen = deps.find(
-          (d) =>
+        const nowMs = getServerNowMs();
+        const firstOpen = deps.find((d) => {
+          const left = Number(d.capacity) - Number(d.booked_seats || 0);
+          const cMs = getDepartureCutoffMs(d.departure_date, effCutoffDays, effCutoffTime, (d as any).booking_closes_at);
+          return (
             d.departure_date >= today &&
             d.status !== "sold_out" &&
             d.status !== "closed" &&
             d.status !== "cancelled" &&
-            Number(d.capacity) - Number(d.booked_seats || 0) > 0
-        );
+            left > 0 &&
+            cMs > nowMs
+          );
+        });
         if (firstOpen) setSelectedDepartureId(firstOpen.id);
+
+        setCoupons((couponsRes.data || []) as any);
+        setGroupTiers((tiersRes.data || []) as any);
 
         setCustomVehicles((vehiclesRes.data || []) as any);
         setPickups((pickupsRes.data || []) as any);
@@ -269,10 +316,39 @@ export default function TourPackageDetail() {
     return keys.slice(0, 6);
   }, [inclusions]);
 
+  const lowestOfferPrice = useMemo(() => {
+    if (variants.length > 0) {
+      return Math.min(
+        ...variants.map((v) =>
+          v.discounted_price && Number(v.discounted_price) > 0 ? Number(v.discounted_price) : Number(v.regular_price)
+        )
+      );
+    }
+    return Number(pkg?.adult_price || 0);
+  }, [variants, pkg]);
+
+  const eligibleOffersForSection = useMemo(() => {
+    if (!pkg) return [];
+    const now = getServerNowMs();
+    return coupons
+      .map((c) => {
+        const minPax = c.min_pax && Number(c.min_pax) > 1 ? Number(c.min_pax) : 1;
+        const amtAtMin = lowestOfferPrice * minPax;
+        return {
+          coupon: c,
+          check: isCouponEligible(c, pkg, "group", variants[0]?.name || "Standard", amtAtMin, now, minPax),
+          saving: computeCouponSaving(c, amtAtMin, minPax),
+        };
+      })
+      .filter((x) => x.check.eligible && x.saving > 0)
+      .sort((a, b) => b.saving - a.saving);
+  }, [coupons, pkg, variants, lowestOfferPrice]);
+
   // Sticky section nav tabs (only sections that have content)
   const navTabs = useMemo<NavTabItem[]>(() => {
     const tabs: NavTabItem[] = [];
     if (pkg?.tagline || pkg?.description || facts.length > 0) tabs.push({ id: "overview", label: "Overview" });
+    if (eligibleOffersForSection.length > 0) tabs.push({ id: "offers", label: "Offers" });
     if (highlights.length > 0) tabs.push({ id: "highlights", label: "Highlights" });
     if (days.length > 0) tabs.push({ id: "itinerary", label: "Itinerary" });
     if (inclusions.length > 0) tabs.push({ id: "inclusions", label: "Inclusions" });
@@ -282,7 +358,7 @@ export default function TourPackageDetail() {
     if (faqs.length > 0) tabs.push({ id: "faqs", label: "FAQs" });
     tabs.push({ id: "policies", label: "Policies" });
     return tabs;
-  }, [pkg, facts, highlights, days, inclusions, pickups, carryItems, faqs]);
+  }, [pkg, facts, eligibleOffersForSection, highlights, days, inclusions, pickups, carryItems, faqs]);
 
   if (loading) {
     return (
@@ -319,14 +395,14 @@ export default function TourPackageDetail() {
       ? (reviews.reduce((s, r) => s + Number(r.rating), 0) / reviews.length).toFixed(1)
       : null;
 
-  const lowestOfferPrice =
-    variants.length > 0
-      ? Math.min(
-          ...variants.map((v) =>
-            v.discounted_price && Number(v.discounted_price) > 0 ? Number(v.discounted_price) : Number(v.regular_price)
-          )
-        )
-      : Number(pkg.adult_price || 0);
+  const selectedDepObj = departures.find((d) => d.id === selectedDepartureId) || null;
+  const heroSeatsLeft = selectedDepObj
+    ? Math.max(0, Number(selectedDepObj.capacity) - Number(selectedDepObj.booked_seats || 0))
+    : null;
+  const heroBookedPct = selectedDepObj
+    ? Math.round((Number(selectedDepObj.booked_seats || 0) / Math.max(1, Number(selectedDepObj.capacity))) * 100)
+    : 0;
+  const topHeroOffer = eligibleOffersForSection[0] || null;
 
   const seoTitle = pkg.meta_title || `${pkg.name} | Xplorwing`;
   const seoDescription =
@@ -539,6 +615,39 @@ export default function TourPackageDetail() {
           </div>
         )}
 
+        {/* Hero Countdown + Offer & Urgency Chips */}
+        {(selectedDepObj || topHeroOffer) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {selectedDepObj && (
+              <CountdownTimer
+                departureDate={selectedDepObj.departure_date}
+                cutoffDays={globalSettings.cutoffDays}
+                cutoffTime={globalSettings.cutoffTime}
+                bookingClosesAt={(selectedDepObj as any).booking_closes_at}
+              />
+            )}
+            {topHeroOffer && (
+              <button
+                type="button"
+                onClick={() => document.getElementById("offers")?.scrollIntoView({ behavior: "smooth" })}
+                className="inline-flex items-center rounded-full bg-[#E5F76D]/30 hover:bg-[#E5F76D]/50 text-[#0d2318] border border-[#0d2318]/15 px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Offer: {topHeroOffer.coupon.reward_type === "wing_credits" ? "earn" : "save up to"} ₹{topHeroOffer.saving.toLocaleString("en-IN")}{topHeroOffer.coupon.reward_type === "wing_credits" ? " Wing Credits" : ""} with code {topHeroOffer.coupon.code}
+              </button>
+            )}
+            {heroSeatsLeft !== null && heroSeatsLeft > 0 && heroSeatsLeft <= globalSettings.urgencyThreshold && (
+              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 text-xs font-bold">
+                Only {heroSeatsLeft} seats left
+              </Badge>
+            )}
+            {heroSeatsLeft !== null && heroSeatsLeft > globalSettings.urgencyThreshold && heroBookedPct >= globalSettings.fillingFastPercent && (
+              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 text-xs font-bold">
+                Filling fast
+              </Badge>
+            )}
+          </div>
+        )}
+
         {/* Upcoming Departures Visual Strip */}
         <UpcomingDeparturesStrip
           departures={departures}
@@ -546,18 +655,30 @@ export default function TourPackageDetail() {
           onSelect={setSelectedDepartureId}
           onEnquire={scrollToEnquiry}
           tripDays={parseTripDaysCount(pkg.duration, days)}
+          cutoffDays={globalSettings.cutoffDays}
+          cutoffTime={globalSettings.cutoffTime}
+          urgencyThreshold={globalSettings.urgencyThreshold}
+          fillingFastPercent={globalSettings.fillingFastPercent}
         />
       </div>
 
       {/* STICKY SCROLL-SPY SECTION NAVIGATION */}
       <StickySectionNav tabs={navTabs} />
 
-      {/* MAIN SPLIT LAYOUT (wide content left + compact 340px booking card right) */}
+      {/* MAIN SPLIT LAYOUT (wide content left + 442px booking card right) */}
       <div className="container mx-auto px-4 py-10 flex-1">
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_442px] gap-8">
           {/* Left Content */}
           <div className="min-w-0 space-y-12">
             <OverviewSection tagline={pkg.tagline} description={pkg.description} facts={facts} />
+            <OffersSection
+              eligibleCoupons={eligibleOffersForSection}
+              appliedCode={appliedCouponCode}
+              onApplyCoupon={(code) => {
+                setExternalCouponTrigger({ code, ts: Date.now() });
+              }}
+              packageName={pkg.name}
+            />
             <HighlightsSection highlights={highlights} />
             <ItinerarySection days={days} />
             <InclusionsExclusionsSection items={inclusions} />
@@ -580,7 +701,7 @@ export default function TourPackageDetail() {
             <RelatedPackagesSection packages={relatedPackages} />
           </div>
 
-          {/* Right Sticky Booking Card (340px) */}
+          {/* Right Sticky Booking Card (442px) */}
           <div className="min-w-0">
             <BookingCard
               pkg={pkg}
@@ -591,6 +712,16 @@ export default function TourPackageDetail() {
               pickups={pickups}
               customVehicles={customVehicles}
               cabInclusions={cabInclusions}
+              coupons={coupons}
+              groupTiers={groupTiers}
+              externalCouponTrigger={externalCouponTrigger}
+              onAppliedCouponChange={setAppliedCouponCode}
+              cutoffDays={globalSettings.cutoffDays}
+              cutoffTime={globalSettings.cutoffTime}
+              urgencyThreshold={globalSettings.urgencyThreshold}
+              fillingFastPercent={globalSettings.fillingFastPercent}
+              wingCreditsEnabled={globalSettings.wingCreditsEnabled}
+              wingCreditsEarnPct={globalSettings.wingCreditsEarnPct}
               onScrollToEnquiry={scrollToEnquiry}
             />
           </div>

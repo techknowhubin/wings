@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { supabase } from '@/integrations/supabase/client';
 import { TourPackage } from '@/types/tour-packages';
-import { Loader2, Plus, Pencil, Trash2, Archive, CheckCircle2, FileEdit } from 'lucide-react';
+import { Loader2, Plus, Pencil, Trash2, Archive, CheckCircle2, FileEdit, Eye } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -391,11 +391,21 @@ export default function PackageList() {
                           </Select>
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             <Button variant="outline" size="sm" asChild>
                               <Link to={`/admin/experiences/assignments?packageId=${pkg.id}`}>Assign</Link>
                             </Button>
-                            <Button variant="ghost" size="sm" asChild>
+                            <Button variant="ghost" size="sm" asChild title="Preview package">
+                              <a
+                                href={`/experiences/${pkg.slug || pkg.id}?preview=1`}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={`Preview ${pkg.name}`}
+                              >
+                                <Eye className="h-4 w-4 text-[#0d2318]" />
+                              </a>
+                            </Button>
+                            <Button variant="ghost" size="sm" asChild title="Edit package">
                               <Link to={`/admin/experiences/edit/${pkg.id}`}>
                                 <Pencil className="h-4 w-4" />
                               </Link>
@@ -403,6 +413,7 @@ export default function PackageList() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              title="Delete package"
                               className="text-destructive hover:text-destructive"
                               onClick={() => handleInitiateDelete([pkg.id])}
                             >

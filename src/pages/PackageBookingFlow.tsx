@@ -14,6 +14,13 @@ type BookingState = {
   selectedPackages: any[];
   totalTravellers: number;
   grandTotal: number;
+  baseAmount?: number;
+  packageDiscount?: number;
+  groupDiscount?: number;
+  groupTierId?: string | null;
+  couponCode?: string | null;
+  couponDiscount?: number;
+  couponWingCredits?: number;
   bookingMode?: "group" | "custom";
   variantName?: string;
   vehicleType?: string;
@@ -56,6 +63,7 @@ export default function PackageBookingFlow() {
   const [maxRedemptionPercentage, setMaxRedemptionPercentage] = useState(10);
   const [programEnabled, setProgramEnabled] = useState(true);
   const [useWingCredits, setUseWingCredits] = useState(false);
+  const [earnedCreditsOnBooking, setEarnedCreditsOnBooking] = useState(0);
 
   const selectedPackages = effectiveState?.selectedPackages || [];
   const totalTravellers  = effectiveState?.totalTravellers || 1;
@@ -64,10 +72,12 @@ export default function PackageBookingFlow() {
   const payNowBase       = isPartialPayment ? Math.round(grandTotal * 0.5) : grandTotal;
   const balanceDueLater  = Math.max(0, grandTotal - payNowBase);
 
-  // Credits: max based on admin config per booking
-  const allowedCredits          = Math.round(payNowBase * (maxRedemptionPercentage / 100) * 100) / 100;
+  // Credits: max 10% per booking
+  const cappedRedemptionPct     = Math.min(10, Math.max(0, maxRedemptionPercentage));
+  const allowedCredits          = Math.round(payNowBase * (cappedRedemptionPct / 100) * 100) / 100;
   const wingCreditsDiscountAmount = useWingCredits && programEnabled ? Math.min(walletBalance, allowedCredits) : 0;
   const finalPayable            = Math.max(payNowBase - wingCreditsDiscountAmount, 0);
+  const expectedCouponWingCredits = Number(effectiveState?.couponWingCredits || 0);
 
   useEffect(() => {
     if (initialized.current) return;
@@ -98,6 +108,13 @@ export default function PackageBookingFlow() {
                 selectedPackages: saved.selectedPackages,
                 totalTravellers: saved.totalTravellers,
                 grandTotal: saved.grandTotal,
+                baseAmount: saved.baseAmount,
+                packageDiscount: saved.packageDiscount,
+                groupDiscount: saved.groupDiscount,
+                groupTierId: saved.groupTierId,
+                couponCode: saved.couponCode,
+                couponDiscount: saved.couponDiscount,
+                couponWingCredits: saved.couponWingCredits,
                 bookingMode: saved.bookingMode,
                 variantName: saved.variantName,
                 vehicleType: saved.vehicleType,
@@ -134,12 +151,13 @@ export default function PackageBookingFlow() {
   const fetchWallet = async (userId: string) => {
     const [walletRes, settingsRes] = await Promise.all([
       supabase.from("wallets").select("balance").eq("user_id", userId).maybeSingle(),
-      supabase.from("wallet_settings").select("max_redemption_percentage, program_enabled").maybeSingle()
+      supabase.from("wallet_settings").select("*").maybeSingle()
     ]);
     if (walletRes.data) setWalletBalance(Number(walletRes.data.balance || 0));
     if (settingsRes.data) {
-      setMaxRedemptionPercentage(Number(settingsRes.data.max_redemption_percentage || 10));
-      setProgramEnabled(Boolean(settingsRes.data.program_enabled ?? true));
+      const ws: any = settingsRes.data;
+      setMaxRedemptionPercentage(Math.min(10, Number(ws.max_redemption_percentage ?? 10)));
+      setProgramEnabled(Boolean(ws.program_enabled ?? true));
     }
   };
 
@@ -213,6 +231,10 @@ export default function PackageBookingFlow() {
           pax_count:      totalTravellers,
           pickup_point:   effectiveState?.pickupPoint || null,
           booking_mode:   effectiveState?.bookingMode || "group",
+          group_discount: effectiveState?.groupDiscount || 0,
+          group_tier_id:  effectiveState?.groupTierId || null,
+          coupon_code:    effectiveState?.couponCode || null,
+          coupon_discount: effectiveState?.couponDiscount || 0,
         } as any)
         .select()
         .single();
@@ -232,9 +254,32 @@ export default function PackageBookingFlow() {
       const { error: tErr } = await supabase.from("package_travellers").insert(tData);
       if (tErr) throw tErr;
 
+      const recordCouponRedemption = async () => {
+        if (!effectiveState?.couponCode) return;
+        try {
+          const { data: couponRow } = await supabase
+            .from("coupons" as any)
+            .select("id")
+            .eq("code", effectiveState.couponCode.toUpperCase())
+            .maybeSingle();
+          if (couponRow?.id) {
+            await supabase.from("coupon_redemptions" as any).insert({
+              coupon_id: couponRow.id,
+              booking_id: booking.id,
+              user_id: userData.user.id,
+              customer_email: travellers[0]?.email || null,
+              customer_phone: travellers[0]?.mobile || null,
+              amount: effectiveState.couponDiscount || 0,
+            });
+          }
+        } catch (redemptionErr) {
+          console.warn("[BookingFlow] Failed to log coupon redemption:", redemptionErr);
+        }
+      };
+
       // 3. Wing-credits-only path (finalPayable = 0)
       if (finalPayable === 0) {
-        const { error: freeErr } = await supabase.functions.invoke("verify-package-payment", {
+        const { data: freeData, error: freeErr } = await supabase.functions.invoke("verify-package-payment", {
           body: {
             razorpay_order_id:   `order_mock_${Date.now()}`,
             razorpay_payment_id: `pay_mock_${Date.now()}`,
@@ -245,6 +290,8 @@ export default function PackageBookingFlow() {
           },
         });
         if (freeErr) throw new Error(freeErr.message || "Failed to confirm booking");
+        await recordCouponRedemption();
+        setEarnedCreditsOnBooking(Number(freeData?.wing_credits_earned || 0));
         setConfirmedBookingRef(refId);
         toast.success("Booking confirmed!");
         setStep(3);
@@ -261,9 +308,24 @@ export default function PackageBookingFlow() {
       }
 
       const { data: orderData, error: orderErr } = await supabase.functions.invoke("create-razorpay-order", {
-        body: { amount: finalPayable, receipt: refId },
+        body: {
+          amount: finalPayable,
+          receipt: refId,
+          packageId: id,
+          departureId: effectiveState?.departureId || null,
+          couponCode: effectiveState?.couponCode || null,
+          paxCount: totalTravellers,
+          bookingMode: effectiveState?.bookingMode || "group",
+          variantName: effectiveState?.variantName || null,
+          paymentType: effectiveState?.paymentType || "full",
+          usedWingCredits: wingCreditsDiscountAmount,
+          userId: userData.user.id,
+          customerEmail: travellers[0]?.email || null,
+          customerPhone: travellers[0]?.mobile || null,
+        },
       });
       if (orderErr || orderData?.error) {
+        await supabase.from("package_bookings").update({ booking_status: "cancelled" }).eq("id", booking.id);
         throw new Error(orderData?.error || "Failed to create payment order");
       }
 
@@ -289,7 +351,7 @@ export default function PackageBookingFlow() {
         handler: async (response: any) => {
           console.log("[BookingFlow] Razorpay success:", response.razorpay_payment_id);
           try {
-            const { error: verifyErr } = await supabase.functions.invoke("verify-package-payment", {
+            const { data: verifyData, error: verifyErr } = await supabase.functions.invoke("verify-package-payment", {
               body: {
                 razorpay_order_id:   response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
@@ -300,6 +362,8 @@ export default function PackageBookingFlow() {
               },
             });
             if (verifyErr) throw new Error(verifyErr.message || "Payment verification failed");
+            await recordCouponRedemption();
+            setEarnedCreditsOnBooking(Number(verifyData?.wing_credits_earned || expectedCouponWingCredits));
             console.log("[BookingFlow] Booking confirmed:", refId);
             setConfirmedBookingRef(refId);
             toast.success("Booking confirmed! Payment received.");
@@ -404,25 +468,36 @@ export default function PackageBookingFlow() {
               <h2 className="text-2xl font-bold text-foreground">Checkout Summary</h2>
 
               {/* Wing Credits */}
-              {programEnabled && walletBalance > 0 && (
-                <div className="border border-primary/20 bg-primary/5 rounded-xl p-4 flex items-center justify-between mt-4">
+              {programEnabled && (
+                <div className="border border-[#0d2318]/15 bg-[#f4f9ef] rounded-xl p-4 flex items-center justify-between gap-4 mt-4">
                   <div>
-                    <p className="font-bold text-[#0c3b2e] text-lg mb-1">Wing Credits</p>
-                    <p className="text-sm text-muted-foreground">Available: ₹{walletBalance.toLocaleString()}</p>
-                    <p className="text-xs text-muted-foreground">You can use up to ₹{allowedCredits.toLocaleString()} (Max {maxRedemptionPercentage}% of total).</p>
+                    <p className="font-bold text-[#0d2318] text-base mb-0.5">Wing Credits</p>
+                    <p className="text-sm text-muted-foreground">
+                      Available: <strong>₹{walletBalance.toLocaleString("en-IN")}</strong>
+                      {walletBalance > 0
+                        ? ` • You can use up to ₹${allowedCredits.toLocaleString("en-IN")} (${cappedRedemptionPct}% of this booking)`
+                        : ` • You can use up to ${cappedRedemptionPct}% of this booking`}
+                    </p>
+                    {expectedCouponWingCredits > 0 && (
+                      <p className="text-xs text-emerald-700 font-semibold mt-1">
+                        Coupon {effectiveState?.couponCode} will credit +₹{expectedCouponWingCredits.toLocaleString("en-IN")} Wing Credits on confirmation
+                      </p>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input 
-                      type="checkbox" 
-                      id="useCredits"
-                      checked={useWingCredits}
-                      onChange={(e) => setUseWingCredits(e.target.checked)}
-                      className="w-5 h-5 rounded border-gray-300 text-[#0c3b2e] focus:ring-[#0c3b2e]"
-                    />
-                    <label htmlFor="useCredits" className="font-medium text-sm text-gray-700 cursor-pointer">
-                      Apply
-                    </label>
-                  </div>
+                  {walletBalance > 0 && allowedCredits > 0 && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        type="checkbox"
+                        id="useCredits"
+                        checked={useWingCredits}
+                        onChange={(e) => setUseWingCredits(e.target.checked)}
+                        className="w-5 h-5 rounded border-gray-300 text-[#0d2318] focus:ring-[#0d2318]"
+                      />
+                      <label htmlFor="useCredits" className="font-medium text-sm text-[#0d2318] cursor-pointer">
+                        Apply
+                      </label>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -435,8 +510,32 @@ export default function PackageBookingFlow() {
 
               {/* Receipt */}
               <div className="bg-white p-4 border-b border-t border-gray-100 space-y-3">
+                {effectiveState?.baseAmount && effectiveState.baseAmount > grandTotal && (
+                  <div className="flex justify-between text-sm text-muted-foreground">
+                    <span>Regular Price</span>
+                    <span>₹{effectiveState.baseAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
+                {Number(effectiveState?.packageDiscount || 0) > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-700">
+                    <span>Package Discount</span>
+                    <span>-₹{Number(effectiveState?.packageDiscount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
+                {Number(effectiveState?.groupDiscount || 0) > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-700">
+                    <span>Group Discount</span>
+                    <span>-₹{Number(effectiveState?.groupDiscount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
+                {Number(effectiveState?.couponDiscount || 0) > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-700">
+                    <span>Coupon ({effectiveState?.couponCode})</span>
+                    <span>-₹{Number(effectiveState?.couponDiscount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[#4a6b5d]">
-                  <span>Booking Amount</span>
+                  <span>Booking Amount (After Discounts)</span>
                   <span className="font-semibold text-foreground">₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                 </div>
                 {isPartialPayment && (
@@ -505,6 +604,11 @@ export default function PackageBookingFlow() {
               <p className="text-muted-foreground text-lg max-w-md mx-auto">
                 Your booking for <strong>{pkg?.name}</strong> has been confirmed. You can view your itinerary and upload required documents in your dashboard.
               </p>
+              {earnedCreditsOnBooking > 0 && (
+                <div className="inline-flex items-center gap-2 rounded-full bg-[#E5F76D]/40 border border-[#0d2318]/15 px-4 py-2 text-sm font-bold text-[#0d2318]">
+                  🎉 You earned +₹{earnedCreditsOnBooking.toLocaleString("en-IN")} Wing Credits!
+                </div>
+              )}
               <Button onClick={() => navigate("/profile")} className="mt-8">Go to Dashboard</Button>
             </div>
           )}

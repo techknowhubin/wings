@@ -268,8 +268,8 @@ export default function UserProfile() {
 
   const buildReferralMessage = () => {
     const link = `${window.location.origin}/signup?ref=${referralCode}`;
-    const signupBonus = Number(walletSettings?.signup_bonus ?? 300);
-    return `Sign up for Xplorwing using my referral code ${referralCode} and get Rs. ${signupBonus} Wing Credits! \n${link}`;
+    const pkgRefAmt = Number((walletSettings as any)?.package_referral_referee_bonus ?? 250);
+    return `Refer a friend, you both get ₹${pkgRefAmt} on Xplorwing! Sign up with my code ${referralCode} and complete your first trip to earn ₹${pkgRefAmt} Wing Credits:\n${link}`;
   };
 
   const handleCopyReferral = () => {
@@ -1679,7 +1679,7 @@ export default function UserProfile() {
                           Invite Friends &amp; Earn Wing Credits
                         </h3>
                         <p className="text-sm text-muted-foreground mt-1">
-                          Earn up to ₹{(Number(walletSettings?.referral_bonus || 200) + Number(walletSettings?.referral_local_bonus || 300) + Number(walletSettings?.referral_outstation_bonus || 500)).toLocaleString()} Wing Credits per referral! Get ₹{Number(walletSettings?.referral_bonus || 200).toLocaleString()} when a friend signs up, plus ₹{Number(walletSettings?.referral_local_bonus || 300).toLocaleString()} (local/airport) or ₹{Number(walletSettings?.referral_outstation_bonus || 500).toLocaleString()} (outstation) when they complete their first paid booking!
+                          Refer a friend, you both get ₹{Number((walletSettings as any)?.package_referral_referrer_bonus ?? 250).toLocaleString("en-IN")} Wing Credits for each new friend who signs up with your link and completes their first trip!
                         </p>
                       </div>
                       <CardContent className="p-6 space-y-4">
@@ -1723,10 +1723,10 @@ export default function UserProfile() {
                         <div className="rounded-xl bg-muted/30 p-4 space-y-2">
                           <p className="text-sm font-semibold text-foreground">How it works</p>
                           <ol className="text-sm text-muted-foreground space-y-1 list-decimal list-inside">
-                            <li>Share your unique referral code with friends</li>
-                            <li>Friend signs up on Xplorwing using your code</li>
-                            <li>You earn ₹{Number(walletSettings?.referral_bonus || 200).toLocaleString()} Wing Credits as soon as they verify their account</li>
-                            <li>When they complete their first paid booking, you earn another ₹{Number(walletSettings?.referral_local_bonus || 300).toLocaleString()} (local/airport) or ₹{Number(walletSettings?.referral_outstation_bonus || 500).toLocaleString()} (outstation)!</li>
+                            <li>Share your unique referral link with friends who are new to Xplorwing</li>
+                            <li>Friend signs up on Xplorwing using your referral link</li>
+                            <li>Refer a friend, you both get ₹{Number((walletSettings as any)?.package_referral_referrer_bonus ?? 250).toLocaleString("en-IN")} Wing Credits once their first trip is marked Completed</li>
+                            <li>Credits are automatically reversed if the referred booking is cancelled or refunded</li>
                           </ol>
                         </div>
                       </CardContent>

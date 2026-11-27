@@ -347,7 +347,7 @@ export function StickySectionNav({ tabs }: { tabs: NavTabItem[] }) {
       aria-label="Package sections"
       className="sticky top-[104px] z-30 bg-[#0d2318] text-white border-b border-[#E5F76D]/20 shadow-sm"
     >
-      <div className="container mx-auto px-4 flex items-center gap-1 overflow-x-auto no-scrollbar">
+      <div className="container mx-auto px-4 flex items-center gap-1 overflow-x-auto hide-scrollbar">
         {tabs.map((t) => {
           const active = activeId === t.id;
           return (

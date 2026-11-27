@@ -1,5 +1,6 @@
 import {
   Utensils,
+  Coffee,
   Bus,
   BedDouble,
   UserCheck,
@@ -26,7 +27,8 @@ import {
 } from "@/types/tour-packages";
 
 export const INCLUSION_ICON_OPTIONS = [
-  { key: "meal", label: "Meals", Icon: Utensils },
+  { key: "breakfast", label: "Breakfast Only", Icon: Coffee },
+  { key: "meal", label: "Meals (Lunch / Dinner)", Icon: Utensils },
   { key: "transport", label: "Transport", Icon: Bus },
   { key: "stay", label: "Stay", Icon: BedDouble },
   { key: "guide", label: "Trip Captain / Guide", Icon: UserCheck },

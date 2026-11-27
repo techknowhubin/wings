@@ -233,7 +233,11 @@ export async function loadPackageFormState(packageId: string): Promise<PackageFo
     inclusions,
     variants,
     group_discount_tiers: (tiersRes.data || []) as any,
-    departures: (departuresRes.data || []) as any,
+    departures: Array.from(
+      new Map(
+        ((departuresRes.data || []) as any[]).map((d) => [d.departure_date, d])
+      ).values()
+    ) as any,
     booking_cutoff_days: pkg.booking_cutoff_days != null ? String(pkg.booking_cutoff_days) : "",
     booking_cutoff_time: pkg.booking_cutoff_time || "",
     seats_urgency_threshold: pkg.seats_urgency_threshold != null ? String(pkg.seats_urgency_threshold) : "",
@@ -586,26 +590,66 @@ export async function savePackageFormState(
     );
   }
 
-  // Sync departures (preserve booked_seats on existing rows where date matches)
+  // Sync departures cleanly by departure_date (update existing, insert new, delete removed unbooked)
   const { data: existingDeps } = await supabase
     .from("package_departures")
     .select("id, departure_date, booked_seats")
     .eq("package_id", packageId);
-  const bookedMap = new Map<string, number>(
-    (existingDeps || []).map((d: any) => [d.departure_date, d.booked_seats || 0])
+
+  const existingByDate = new Map<string, { id: string; booked_seats: number }>();
+  for (const row of existingDeps || []) {
+    if (!existingByDate.has(row.departure_date)) {
+      existingByDate.set(row.departure_date, {
+        id: row.id,
+        booked_seats: Number(row.booked_seats || 0),
+      });
+    }
+  }
+
+  // Deduplicate incoming departures by departure_date
+  const uniqueDepartures = Array.from(
+    new Map(state.departures.map((d) => [d.departure_date, d])).values()
   );
-  await supabase.from("package_departures").delete().eq("package_id", packageId);
-  if (state.departures.length > 0) {
-    await supabase.from("package_departures").insert(
-      state.departures.map((d) => ({
+  const incomingDates = new Set(uniqueDepartures.map((d) => d.departure_date));
+
+  const toInsert: any[] = [];
+  const keptIds = new Set<string>();
+  for (const d of uniqueDepartures) {
+    const match = existingByDate.get(d.departure_date);
+    if (match) {
+      keptIds.add(match.id);
+      await supabase
+        .from("package_departures")
+        .update({
+          capacity: Number(d.capacity) || 20,
+          status: d.status || "open",
+          variant_availability: d.variant_availability || {},
+        })
+        .eq("id", match.id);
+    } else {
+      toInsert.push({
         package_id: packageId,
         departure_date: d.departure_date,
         capacity: Number(d.capacity) || 20,
-        booked_seats: bookedMap.get(d.departure_date) ?? (Number(d.booked_seats) || 0),
+        booked_seats: Number(d.booked_seats) || 0,
         status: d.status || "open",
         variant_availability: d.variant_availability || {},
-      }))
-    );
+      });
+    }
+  }
+
+  if (toInsert.length > 0) {
+    await supabase.from("package_departures").insert(toInsert);
+  }
+
+  const idsToDelete = (existingDeps || [])
+    .filter((row: any) => !keptIds.has(row.id) && Number(row.booked_seats || 0) === 0)
+    .map((row: any) => row.id);
+  if (idsToDelete.length > 0) {
+    const { error: delErr } = await supabase.from("package_departures").delete().in("id", idsToDelete);
+    if (delErr) {
+      await supabase.from("package_departures").update({ status: "cancelled" }).in("id", idsToDelete);
+    }
   }
 
   // Sync pickups & drops

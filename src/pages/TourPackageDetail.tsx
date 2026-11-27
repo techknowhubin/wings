@@ -274,7 +274,18 @@ export default function TourPackageDetail() {
           wingCreditsEarnPct: Number(ws.package_earn_percent ?? 5),
         });
 
-        const deps: PackageDeparture[] = (departuresRes.data || []) as any;
+        const rawDeps: PackageDeparture[] = (departuresRes.data || []) as any;
+        const depByDate = new Map<string, PackageDeparture>();
+        for (const d of rawDeps) {
+          if (d.status === "cancelled") continue;
+          const prev = depByDate.get(d.departure_date);
+          if (!prev || Number(d.booked_seats || 0) > Number(prev.booked_seats || 0)) {
+            depByDate.set(d.departure_date, d);
+          }
+        }
+        const deps = Array.from(depByDate.values()).sort((a, b) =>
+          a.departure_date.localeCompare(b.departure_date)
+        );
         setDepartures(deps);
         const today = new Date().toISOString().split("T")[0];
         const nowMs = getServerNowMs();
@@ -308,12 +319,25 @@ export default function TourPackageDetail() {
     loadAll();
   }, [id, isPreview]);
 
-  // Quick feature icon pills derived from inclusion icon keys
-  const featureIcons = useMemo(() => {
-    const keys = Array.from(
-      new Set(inclusions.filter((i) => i.type === "include" && i.icon && i.icon !== "check").map((i) => i.icon!))
-    );
-    return keys.slice(0, 6);
+  // Quick feature icon pills derived from inclusions (distinguishing Breakfast Only vs Meals)
+  const featurePills = useMemo(() => {
+    const map = new Map<string, { iconKey: string; label: string }>();
+    inclusions
+      .filter((i) => i.type === "include" && i.icon && i.icon !== "check")
+      .forEach((i) => {
+        const rawKey = i.icon!;
+        const txt = (i.text || "").toLowerCase();
+        if (rawKey === "breakfast" || (rawKey === "meal" && /breakfast/.test(txt) && !/(lunch|dinner|all\s*meals)/.test(txt))) {
+          if (!map.has("meal_group")) {
+            map.set("meal_group", { iconKey: "breakfast", label: "Breakfast" });
+          }
+        } else if (rawKey === "meal") {
+          map.set("meal_group", { iconKey: "meal", label: "Meals" });
+        } else if (!map.has(rawKey)) {
+          map.set(rawKey, { iconKey: rawKey, label: rawKey });
+        }
+      });
+    return Array.from(map.values()).slice(0, 6);
   }, [inclusions]);
 
   const lowestOfferPrice = useMemo(() => {
@@ -560,11 +584,17 @@ export default function TourPackageDetail() {
 
         {/* Hero Image Gallery Grid */}
         {gallery.length > 0 && (
-          <div className="relative grid grid-cols-1 md:grid-cols-4 gap-3 rounded-3xl overflow-hidden">
+          <div
+            className={`relative grid grid-cols-1 ${
+              gallery.length === 1 ? "" : "md:grid-cols-4"
+            } gap-3 rounded-3xl overflow-hidden`}
+          >
             <button
               type="button"
               onClick={() => setLightboxIndex(0)}
-              className="md:col-span-2 md:row-span-2 h-64 md:h-[400px] bg-muted overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5F76D]"
+              className={`${
+                gallery.length === 1 ? "w-full h-64 md:h-[420px]" : "md:col-span-2 md:row-span-2 h-64 md:h-[400px]"
+              } bg-muted overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5F76D]`}
             >
               <img
                 src={gallery[0]}
@@ -592,23 +622,23 @@ export default function TourPackageDetail() {
               onClick={() => setLightboxIndex(0)}
               className="absolute bottom-3 right-3 bg-[#0d2318]/90 text-[#E5F76D] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md hover:bg-[#0d2318]"
             >
-              <Images className="h-4 w-4" /> View all photos ({gallery.length})
+              <Images className="h-4 w-4" /> {gallery.length === 1 ? "View photo" : `View all photos (${gallery.length})`}
             </button>
           </div>
         )}
 
         {/* Quick Feature Icon Row */}
-        {featureIcons.length > 0 && (
+        {featurePills.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {featureIcons.map((iconKey) => {
-              const Icon = getInclusionIcon(iconKey);
+            {featurePills.map((pill) => {
+              const Icon = getInclusionIcon(pill.iconKey);
               return (
                 <div
-                  key={iconKey}
+                  key={pill.iconKey + pill.label}
                   className="inline-flex items-center gap-1.5 bg-white border border-[#0d2318]/10 px-3 py-1.5 rounded-full text-xs font-semibold text-[#0d2318]"
                 >
                   <Icon className="h-3.5 w-3.5 text-[#0d2318]" />
-                  <span className="capitalize">{iconKey}</span>
+                  <span className="capitalize">{pill.label}</span>
                 </div>
               );
             })}

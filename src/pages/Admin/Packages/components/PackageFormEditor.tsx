@@ -4,9 +4,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { CheckCircle2, AlertCircle, Eye, Copy, Save, Send, Loader2, ArrowLeft, FileUp } from "lucide-react";
+import { CheckCircle2, AlertCircle, Eye, Copy, Save, Send, Loader2, ArrowLeft, FileUp, FileDown } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { exportPackageAsDoc, exportPackageAsPdf } from "@/lib/package-export";
 import { PackageFormState, createInitialPackageFormState } from "./PackageFormTypes";
 import { ImportPackageModal } from "./ImportPackageModal";
 import {
@@ -254,6 +255,30 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
             <FileUp className="h-3.5 w-3.5 mr-1.5" />
             Import Doc / PDF
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              exportPackageAsDoc(state);
+              toast.success("Exported as .doc");
+            }}
+          >
+            <FileDown className="h-3.5 w-3.5 mr-1.5" />
+            Export Doc
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              exportPackageAsPdf(state);
+              toast.success("Exported as .pdf");
+            }}
+          >
+            <FileDown className="h-3.5 w-3.5 mr-1.5" />
+            Export PDF
+          </Button>
           {packageId && (
             <Button type="button" variant="outline" size="sm" onClick={handleDuplicate} disabled={duplicating}>
               {duplicating ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
@@ -264,31 +289,45 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
             <Eye className="h-3.5 w-3.5 mr-1.5" />
             Preview
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => handleSave("draft")} disabled={saving}>
-            {saving ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1.5" />}
-            Save Draft
-          </Button>
           {state.status === "published" ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => handleSave("draft")}
-              disabled={saving}
-            >
-              Unpublish
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleSave("draft")}
+                disabled={saving}
+              >
+                Unpublish
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90 font-semibold"
+                onClick={() => handleSave("published")}
+                disabled={saving}
+              >
+                {saving ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1.5" />}
+                Update Package
+              </Button>
+            </>
           ) : (
-            <Button
-              type="button"
-              size="sm"
-              className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90 font-semibold"
-              onClick={() => handleSave("published")}
-              disabled={saving}
-            >
-              <Send className="h-3.5 w-3.5 mr-1.5" />
-              Publish Package
-            </Button>
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => handleSave("draft")} disabled={saving}>
+                {saving ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1.5" />}
+                Save Draft
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90 font-semibold"
+                onClick={() => handleSave("published")}
+                disabled={saving}
+              >
+                <Send className="h-3.5 w-3.5 mr-1.5" />
+                Publish Package
+              </Button>
+            </>
           )}
         </div>
       </div>

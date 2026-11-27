@@ -435,6 +435,15 @@ export function BookingCard({
           {pricing.couponError || pricing.couponWarning}
         </p>
       )}
+      {pricing.appliedCoupon && !pricing.couponError && (
+        <p className="text-[11px] text-emerald-700 font-medium px-1">
+          ✓ Coupon <strong>{pricing.appliedCoupon.code}</strong> is applied (
+          {pricing.appliedCoupon.reward_type === "wing_credits"
+            ? `+₹${pricing.couponWingCredits.toLocaleString("en-IN")} Wing Credits`
+            : `-₹${pricing.couponDiscount.toLocaleString("en-IN")}`}
+          ). Enter another code to replace it.
+        </p>
+      )}
     </div>
   );
 
@@ -534,61 +543,68 @@ export function BookingCard({
                 Departure
               </label>
               {upcomingDepartures.length > 0 ? (
-                <Popover open={departureOpen} onOpenChange={setDepartureOpen}>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      className="h-9 w-full rounded-full border border-border bg-background px-3 text-xs font-medium flex items-center justify-between gap-1.5 hover:border-primary/40 transition-colors"
-                    >
-                      <span className="flex items-center gap-1.5 truncate">
-                        <CalendarDays className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        <span className="truncate">
-                          {selectedDeparture
-                            ? format(new Date(selectedDeparture.departure_date + "T00:00:00"), "dd MMM")
-                            : "Select"}
-                        </span>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickupOpen(false);
+                      setDepartureOpen((o) => !o);
+                    }}
+                    className="h-9 w-full rounded-full border border-border bg-background px-3 text-xs font-medium flex items-center justify-between gap-1.5 hover:border-primary/40 transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <CalendarDays className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      <span className="truncate">
+                        {selectedDeparture
+                          ? format(new Date(selectedDeparture.departure_date + "T00:00:00"), "dd MMM")
+                          : "Select"}
                       </span>
-                      <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground shrink-0 transition-transform", departureOpen && "rotate-180")} />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[240px] p-1.5 rounded-2xl shadow-xl z-[80]" align="start">
-                    <div className="max-h-56 overflow-y-auto hide-scrollbar space-y-1">
-                      {upcomingDepartures.map((d) => {
-                        const left = Math.max(0, Number(d.capacity) - Number(d.booked_seats || 0));
-                        const cMs = getDepartureCutoffMs(d.departure_date, cutoffDays, cutoffTime, (d as any).booking_closes_at);
-                        const closed = d.status === "closed" || getServerNowMs() >= cMs;
-                        const soldOut = d.status === "sold_out" || left <= 0;
-                        const disabled = closed || soldOut;
-                        const active = d.id === selectedDepartureId;
-                        return (
-                          <button
-                            key={d.id}
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => {
-                              onSelectDepartureId(d.id);
-                              setDepartureOpen(false);
-                            }}
-                            className={cn(
-                              "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors text-left",
-                              disabled ? "opacity-45 cursor-not-allowed" : active ? "bg-[#0d2318] text-[#E5F76D] font-semibold" : "hover:bg-muted"
-                            )}
-                          >
-                            <div>
-                              <div className="font-semibold">{format(new Date(d.departure_date + "T00:00:00"), "dd MMM yyyy")}</div>
-                              <div className={cn("text-[10px]", active ? "text-[#E5F76D]/80" : "text-muted-foreground")}>
-                                {format(new Date(d.departure_date + "T00:00:00"), "EEEE")}
-                              </div>
-                            </div>
-                            <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full", disabled ? "bg-red-100 text-red-700" : active ? "bg-[#E5F76D] text-[#0d2318]" : "bg-emerald-100 text-emerald-700")}>
-                              {closed ? "Closed" : soldOut ? "Full" : `${left} left`}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </PopoverContent>
-                </Popover>
+                    </span>
+                    <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground shrink-0 transition-transform", departureOpen && "rotate-180")} />
+                  </button>
+                  {departureOpen && (
+                    <>
+                      <div className="fixed inset-0 z-[110]" onClick={() => setDepartureOpen(false)} />
+                      <div className="absolute left-0 top-full mt-1.5 w-[240px] p-1.5 rounded-2xl shadow-xl border border-border bg-popover text-popover-foreground z-[120]">
+                        <div className="max-h-56 overflow-y-auto hide-scrollbar space-y-1">
+                          {upcomingDepartures.map((d) => {
+                            const left = Math.max(0, Number(d.capacity) - Number(d.booked_seats || 0));
+                            const cMs = getDepartureCutoffMs(d.departure_date, cutoffDays, cutoffTime, (d as any).booking_closes_at);
+                            const closed = d.status === "closed" || getServerNowMs() >= cMs;
+                            const soldOut = d.status === "sold_out" || left <= 0;
+                            const disabled = closed || soldOut;
+                            const active = d.id === selectedDepartureId;
+                            return (
+                              <button
+                                key={d.id}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => {
+                                  onSelectDepartureId(d.id);
+                                  setDepartureOpen(false);
+                                }}
+                                className={cn(
+                                  "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors text-left",
+                                  disabled ? "opacity-45 cursor-not-allowed" : active ? "bg-[#0d2318] text-[#E5F76D] font-semibold" : "hover:bg-muted"
+                                )}
+                              >
+                                <div>
+                                  <div className="font-semibold">{format(new Date(d.departure_date + "T00:00:00"), "dd MMM yyyy")}</div>
+                                  <div className={cn("text-[10px]", active ? "text-[#E5F76D]/80" : "text-muted-foreground")}>
+                                    {format(new Date(d.departure_date + "T00:00:00"), "EEEE")}
+                                  </div>
+                                </div>
+                                <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full", disabled ? "bg-red-100 text-red-700" : active ? "bg-[#E5F76D] text-[#0d2318]" : "bg-emerald-100 text-emerald-700")}>
+                                  {closed ? "Closed" : soldOut ? "Full" : `${left} left`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               ) : (
                 <div className="h-9 rounded-full border border-border px-3 flex items-center text-xs text-muted-foreground">
                   No dates
@@ -660,47 +676,54 @@ export function BookingCard({
               <label className="text-[10px] font-semibold text-muted-foreground uppercase block mb-0.5">
                 Pickup Point
               </label>
-              <Popover open={pickupOpen} onOpenChange={setPickupOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="h-9 w-full rounded-full border border-border bg-background px-3 text-xs font-medium flex items-center justify-between gap-1.5 hover:border-primary/40 transition-colors"
-                  >
-                    <span className="flex items-center gap-1.5 truncate">
-                      <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      <span className="truncate">{selectedPickup || "Select pickup"}</span>
-                    </span>
-                    <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground shrink-0 transition-transform", pickupOpen && "rotate-180")} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[280px] p-1.5 rounded-2xl shadow-xl z-[80]" align="start">
-                  <div className="max-h-56 overflow-y-auto hide-scrollbar space-y-1">
-                    {pickupOptions.map((pt, i) => {
-                      const active = selectedPickup === pt.name;
-                      return (
-                        <button
-                          key={pt.name + i}
-                          type="button"
-                          onClick={() => {
-                            setSelectedPickup(pt.name);
-                            setPickupOpen(false);
-                          }}
-                          className={cn(
-                            "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors text-left",
-                            active ? "bg-[#0d2318] text-[#E5F76D] font-semibold" : "hover:bg-muted"
-                          )}
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-semibold">{pt.name}</div>
-                            {pt.time && <div className={cn("text-[10px]", active ? "text-[#E5F76D]/80" : "text-muted-foreground")}>{pt.time}</div>}
-                          </div>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDepartureOpen(false);
+                    setPickupOpen((o) => !o);
+                  }}
+                  className="h-9 w-full rounded-full border border-border bg-background px-3 text-xs font-medium flex items-center justify-between gap-1.5 hover:border-primary/40 transition-colors"
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <span className="truncate">{selectedPickup || "Select pickup"}</span>
+                  </span>
+                  <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground shrink-0 transition-transform", pickupOpen && "rotate-180")} />
+                </button>
+                {pickupOpen && (
+                  <>
+                    <div className="fixed inset-0 z-[110]" onClick={() => setPickupOpen(false)} />
+                    <div className="absolute left-0 top-full mt-1.5 w-[280px] max-w-full p-1.5 rounded-2xl shadow-xl border border-border bg-popover text-popover-foreground z-[120]">
+                      <div className="max-h-56 overflow-y-auto hide-scrollbar space-y-1">
+                        {pickupOptions.map((pt, i) => {
+                          const active = selectedPickup === pt.name;
+                          return (
+                            <button
+                              key={pt.name + i}
+                              type="button"
+                              onClick={() => {
+                                setSelectedPickup(pt.name);
+                                setPickupOpen(false);
+                              }}
+                              className={cn(
+                                "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors text-left",
+                                active ? "bg-[#0d2318] text-[#E5F76D] font-semibold" : "hover:bg-muted"
+                              )}
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate font-semibold">{pt.name}</div>
+                                {pt.time && <div className={cn("text-[10px]", active ? "text-[#E5F76D]/80" : "text-muted-foreground")}>{pt.time}</div>}
+                              </div>
+                              {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           )}
 
@@ -1017,7 +1040,7 @@ export function BookingCard({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.22 }}
               onClick={() => setMobileSheetOpen(false)}
-              className="lg:hidden fixed inset-0 z-[55] bg-black/45 backdrop-blur-[2px]"
+              className="lg:hidden fixed inset-0 z-[90] bg-black/45 backdrop-blur-[2px]"
             />
             <motion.div
               role="dialog"
@@ -1027,9 +1050,9 @@ export function BookingCard({
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 32, stiffness: 340, mass: 0.85 }}
-              className="lg:hidden fixed inset-x-0 bottom-0 z-[60] max-h-[88vh] overflow-y-auto hide-scrollbar bg-white dark:bg-card rounded-t-3xl p-5 shadow-2xl border-t border-border"
+              className="lg:hidden fixed inset-x-0 bottom-0 z-[100] h-[80dvh] max-h-[80dvh] flex flex-col bg-white dark:bg-card rounded-t-3xl shadow-2xl border-t border-border overflow-hidden"
             >
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-border/60 shrink-0 bg-white dark:bg-card">
                 <h3 className="font-bold text-base text-foreground truncate pr-3">{pkg?.name}</h3>
                 <button
                   type="button"
@@ -1040,7 +1063,9 @@ export function BookingCard({
                   <ChevronDown className="h-4 w-4" /> Close
                 </button>
               </div>
-              {cardBody}
+              <div className="flex-1 overflow-y-auto hide-scrollbar p-5 pt-3">
+                {cardBody}
+              </div>
             </motion.div>
           </>
         )}

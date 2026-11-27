@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { Clock, AlertTriangle } from "lucide-react";
 import {
@@ -18,8 +18,103 @@ interface CountdownTimerProps {
 }
 
 /**
- * Lightweight, isolated countdown timer.
- * Uses server time offset and updates itself via a single interval without
+ * Single split-flap card that performs a 3D top-to-bottom flap flip
+ * whenever its displayed value changes (zero parent re-renders).
+ */
+function FlipUnit({
+  value,
+  label,
+  urgent,
+  compact,
+}: {
+  value: string;
+  label: string;
+  urgent: boolean;
+  compact?: boolean;
+}) {
+  const prevRef = useRef(value);
+  const [prevValue, setPrevValue] = useState(value);
+  const [flipping, setFlipping] = useState(false);
+
+  useEffect(() => {
+    if (prevRef.current !== value) {
+      setPrevValue(prevRef.current);
+      prevRef.current = value;
+      setFlipping(true);
+      const t = window.setTimeout(() => setFlipping(false), 380);
+      return () => window.clearTimeout(t);
+    }
+  }, [value]);
+
+  const cardSize = compact
+    ? "w-[36px] h-[30px] rounded-lg text-xs"
+    : "w-[50px] h-[44px] rounded-xl text-xl";
+
+  const topBg = urgent
+    ? "bg-[#143324] text-[#E5F76D]"
+    : "bg-[#ebfb86] text-[#0d2318]";
+  const botBg = urgent
+    ? "bg-[#0d2318] text-[#E5F76D]"
+    : "bg-[#dff660] text-[#0d2318]";
+  const borderClr = urgent ? "border-[#E5F76D]/30" : "border-[#c8e44b]/70";
+  const hingeClr = urgent ? "bg-black/45" : "bg-[#0d2318]/12";
+
+  return (
+    <div className="flex flex-col items-center">
+      <div
+        className={`relative select-none font-extrabold tabular-nums tracking-tight ${cardSize} shadow-[0_2px_6px_rgba(13,35,24,0.08)] border ${borderClr} overflow-hidden`}
+        style={{ perspective: "260px" }}
+      >
+        {/* Static top half (shows new value) */}
+        <div className={`absolute inset-x-0 top-0 h-1/2 overflow-hidden flex items-end justify-center ${topBg}`}>
+          <span className="translate-y-1/2 leading-none">{value}</span>
+        </div>
+
+        {/* Static bottom half (shows previous value while flipping, then new value) */}
+        <div className={`absolute inset-x-0 bottom-0 h-1/2 overflow-hidden flex items-start justify-center ${botBg}`}>
+          <span className="-translate-y-1/2 leading-none">{flipping ? prevValue : value}</span>
+        </div>
+
+        {/* Animated top flap folding down (old value) */}
+        {flipping && (
+          <div
+            key={`top-${value}`}
+            className={`absolute inset-x-0 top-0 h-1/2 overflow-hidden flex items-end justify-center origin-bottom ${topBg} animate-[flapTop_0.19s_ease-in_forwards]`}
+            style={{ backfaceVisibility: "hidden" }}
+          >
+            <span className="translate-y-1/2 leading-none">{prevValue}</span>
+          </div>
+        )}
+
+        {/* Animated bottom flap unfolding down (new value) */}
+        {flipping && (
+          <div
+            key={`bot-${value}`}
+            className={`absolute inset-x-0 bottom-0 h-1/2 overflow-hidden flex items-start justify-center origin-top ${botBg} animate-[flapBottom_0.19s_0.19s_ease-out_both]`}
+            style={{ backfaceVisibility: "hidden" }}
+          >
+            <span className="-translate-y-1/2 leading-none">{value}</span>
+          </div>
+        )}
+
+        {/* Center split-flap hinge line */}
+        <span className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] z-20 ${hingeClr}`} />
+      </div>
+
+      <span
+        className={`mt-1 font-bold uppercase tracking-wider ${
+          compact ? "text-[8px]" : "text-[9px]"
+        } ${urgent ? "text-[#0d2318]" : "text-[#435c4e]"}`}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Lightweight, isolated split-flap countdown timer.
+ * Uses server time offset and updates itself via a single 1s interval without
  * triggering re-renders of the parent page.
  */
 export function CountdownTimer({
@@ -66,63 +161,76 @@ export function CountdownTimer({
     );
   }
 
-  if (compact) {
-    return (
-      <div
-        className={`rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 ${
-          isUrgent
-            ? "bg-[#0d2318] text-[#E5F76D] animate-pulse"
-            : "bg-[#0d2318]/[0.05] text-[#0d2318] border border-[#0d2318]/15"
-        }`}
-      >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Clock className="h-3.5 w-3.5 shrink-0" />
-          <div className="truncate">
-            <span className="font-bold">Booking closes in </span>
-            <span className="font-extrabold tabular-nums">
-              {days}d : {String(hours).padStart(2, "0")}h : {String(minutes).padStart(2, "0")}m : {String(seconds).padStart(2, "0")}s
-            </span>
-          </div>
-        </div>
-        <span className={`text-[10px] shrink-0 ${isUrgent ? "text-[#E5F76D]/80" : "text-muted-foreground"}`}>
-          Departs {departsLabel}
-        </span>
-      </div>
-    );
-  }
+  const dStr = String(days).padStart(2, "0");
+  const hStr = String(hours).padStart(2, "0");
+  const mStr = String(minutes).padStart(2, "0");
+  const sStr = String(seconds).padStart(2, "0");
 
   return (
-    <div
-      className={`inline-flex flex-wrap items-center gap-3 rounded-2xl px-3.5 py-2 border ${
-        isUrgent
-          ? "bg-[#0d2318] text-[#E5F76D] border-[#E5F76D]/40 animate-pulse"
-          : "bg-white text-[#0d2318] border-[#0d2318]/15 shadow-sm"
-      }`}
-    >
-      <div className="flex items-center gap-1.5 text-xs font-bold">
-        <Clock className="h-3.5 w-3.5" />
-        <span>Booking closes in</span>
-      </div>
-      <div className="flex items-center gap-1 font-extrabold text-sm tabular-nums">
-        <span className={`px-2 py-0.5 rounded-lg ${isUrgent ? "bg-[#E5F76D] text-[#0d2318]" : "bg-[#0d2318]/[0.06] text-[#0d2318]"}`}>
-          {days}d
-        </span>
-        <span>:</span>
-        <span className={`px-2 py-0.5 rounded-lg ${isUrgent ? "bg-[#E5F76D] text-[#0d2318]" : "bg-[#0d2318]/[0.06] text-[#0d2318]"}`}>
-          {String(hours).padStart(2, "0")}h
-        </span>
-        <span>:</span>
-        <span className={`px-2 py-0.5 rounded-lg ${isUrgent ? "bg-[#E5F76D] text-[#0d2318]" : "bg-[#0d2318]/[0.06] text-[#0d2318]"}`}>
-          {String(minutes).padStart(2, "0")}m
-        </span>
-        <span>:</span>
-        <span className={`px-2 py-0.5 rounded-lg ${isUrgent ? "bg-[#E5F76D] text-[#0d2318]" : "bg-[#0d2318]/[0.06] text-[#0d2318]"}`}>
-          {String(seconds).padStart(2, "0")}s
-        </span>
-      </div>
-      <span className={`text-[11px] ${isUrgent ? "text-[#E5F76D]/80" : "text-muted-foreground"}`}>
-        Departs on {departsLabel}
-      </span>
-    </div>
+    <>
+      <style>{`
+        @keyframes flapTop {
+          0% { transform: rotateX(0deg); }
+          100% { transform: rotateX(-90deg); }
+        }
+        @keyframes flapBottom {
+          0% { transform: rotateX(90deg); }
+          100% { transform: rotateX(0deg); }
+        }
+      `}</style>
+      {compact ? (
+        <div
+          className={`rounded-2xl px-3 py-2 flex items-center justify-between gap-2 border ${
+            isUrgent
+              ? "bg-[#f4fbe0] border-[#0d2318]/25 text-[#0d2318]"
+              : "bg-[#f4fbe0] border-[#d9ec9c] text-[#0d2318]"
+          }`}
+        >
+          <div className="flex flex-col leading-tight min-w-0">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#0d2318]">
+              <Clock className="h-3 w-3 shrink-0" /> Closes in
+            </span>
+            <span className="text-[10px] text-[#435c4e] truncate">
+              {departsLabel}
+            </span>
+          </div>
+          <div className="flex items-start gap-1.5 shrink-0">
+            <FlipUnit value={dStr} label="Days" urgent={isUrgent} compact />
+            <FlipUnit value={hStr} label="Hrs" urgent={isUrgent} compact />
+            <FlipUnit value={mStr} label="Min" urgent={isUrgent} compact />
+            <FlipUnit value={sStr} label="Sec" urgent={isUrgent} compact />
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`inline-flex flex-wrap items-center gap-3.5 rounded-2xl px-4 py-2.5 border shadow-sm ${
+            isUrgent
+              ? "bg-[#f4fbe0] border-[#0d2318]/25 text-[#0d2318]"
+              : "bg-[#f4fbe0] border-[#d9ec9c] text-[#0d2318]"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-xl bg-[#e1f868] border border-[#c8e44b]/70 text-[#0d2318] flex items-center justify-center shrink-0">
+              <Clock className="h-4 w-4" />
+            </div>
+            <div className="leading-tight">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#0d2318]">
+                Booking closes in
+              </p>
+              <p className="text-[11px] text-[#435c4e]">
+                Departs on {departsLabel}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2">
+            <FlipUnit value={dStr} label="Days" urgent={isUrgent} />
+            <FlipUnit value={hStr} label="Hours" urgent={isUrgent} />
+            <FlipUnit value={mStr} label="Minutes" urgent={isUrgent} />
+            <FlipUnit value={sStr} label="Seconds" urgent={isUrgent} />
+          </div>
+        </div>
+      )}
+    </>
   );
 }

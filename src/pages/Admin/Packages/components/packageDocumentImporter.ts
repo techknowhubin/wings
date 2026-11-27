@@ -1,8 +1,8 @@
 import mammoth from "mammoth";
 import * as pdfjs from "pdfjs-dist";
-import { jsPDF } from "jspdf";
 import { parseItineraryPaste, slugifyTitle } from "@/lib/package-helpers";
-import { PackageFormState } from "./PackageFormTypes";
+import { exportPackageAsDoc, exportPackageAsPdf } from "@/lib/package-export";
+import { createInitialPackageFormState, PackageFormState } from "./PackageFormTypes";
 import {
   PackageCarryItem,
   PackageFactItem,
@@ -134,24 +134,48 @@ export function parsePackageDocument(rawText: string): ParsedPackageResult {
   let premDisc = 0;
 
   const sectionMatchers: { pattern: RegExp; section: Section }[] = [
-    { pattern: /^(?:overview|about(?:\s+this\s+trip)?|description)\s*:?$/i, section: "overview" },
+    { pattern: /^(?:package\s+overview|overview|about(?:\s+this\s+trip)?|description)\s*:?$/i, section: "overview" },
     { pattern: /^(?:highlights|trip\s+highlights)\s*:?$/i, section: "highlights" },
     { pattern: /^(?:quick\s+facts|key\s+facts)\s*:?$/i, section: "facts" },
     { pattern: /^(?:itinerary|day[- ]wise\s+itinerary|schedule)\s*:?$/i, section: "itinerary" },
-    { pattern: /^(?:inclusions|what'?s\s+included|included)\s*:?$/i, section: "inclusions" },
-    { pattern: /^(?:exclusions|what'?s\s+excluded|excluded)\s*:?$/i, section: "exclusions" },
+    { pattern: /^(?:package\s+inclusions|inclusions|what'?s\s+included|included)\s*:?$/i, section: "inclusions" },
+    { pattern: /^(?:exclusions(?:\s*\/\s*important\s+conditions)?|important\s+conditions|what'?s\s+excluded|excluded)\s*:?$/i, section: "exclusions" },
     { pattern: /^(?:pickup\s+points|boarding\s+points|pickups)\s*:?$/i, section: "pickups" },
     { pattern: /^(?:drop\s+points|drop-off\s+points|drops)\s*:?$/i, section: "drops" },
     { pattern: /^(?:things\s+to\s+carry|packing\s+list)\s*:?$/i, section: "carry" },
     { pattern: /^(?:faqs|frequently\s+asked\s+questions)\s*:?$/i, section: "faqs" },
-    { pattern: /^(?:pricing|variants|package\s+pricing)\s*:?$/i, section: "pricing" },
+    { pattern: /^(?:package\s+cost(?:\s*&\s*quotation)?|pricing|variants|package\s+pricing)\s*:?$/i, section: "pricing" },
   ];
 
-  const kvRegex = /^([A-Za-z][A-Za-z0-9 /()_-]{1,35})\s*:\s*(.+)$/;
+  const kvRegex = /^([A-Za-z][A-Za-z0-9 /()_-]{1,35})\s*(?::|\|)\s*(.+)$/;
   const dayHeadingRegex = /^Day\s*(\d+)\s*(?:[-–—:|]\s*(.+))?$/i;
 
-  for (const line of lines) {
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
     if (!line) continue;
+
+    // Support XPLORWING banner header format:
+    // Line 1: XPLORWING -> Line 2: PACKAGE TITLE -> Line 3: 2 DAYS / 1 NIGHT | GROUP TOUR QUOTATION
+    if (currentSection === "header" && /^XPLORWING$/i.test(line)) {
+      const nextLine = lines[idx + 1] || "";
+      if (nextLine && !/^(quotation|tour\s+details|package)/i.test(nextLine)) {
+        patch.name = nextLine.trim();
+        patch.slug = slugifyTitle(nextLine);
+        idx++;
+        const subLine = lines[idx + 1] || "";
+        const durMatch = subLine.match(/(\d+\s*DAYS?\s*\/\s*\d+\s*NIGHTS?)/i);
+        if (durMatch) {
+          patch.duration = durMatch[1];
+          idx++;
+        }
+      }
+      continue;
+    }
+
+    // Skip table header rows from quotation tables
+    if (/^(?:quotation\s+details|time\s*\|?\s*duration\s*\|?\s*plan|cost\s+details)/i.test(line)) {
+      continue;
+    }
 
     // Check section header transitions
     const matchedSection = sectionMatchers.find((m) => m.pattern.test(line));
@@ -160,8 +184,32 @@ export function parsePackageDocument(rawText: string): ParsedPackageResult {
       continue;
     }
 
-    // Check key: value in header or pricing
+    // Check key: value or pipe-delimited table cells in header or pricing
     if (currentSection === "header" || currentSection === "pricing") {
+      // Handle 4-column table row like "Destination | Coimbatore, Tamil Nadu | Group Size | Up to 25 guests"
+      const pipeParts = line.split("|").map((s) => s.trim()).filter(Boolean);
+      if (pipeParts.length >= 2) {
+        let handledPipe = false;
+        for (let p = 0; p + 1 < pipeParts.length; p += 2) {
+          const k = pipeParts[p].toLowerCase();
+          const v = pipeParts[p + 1];
+          if (/^destination$/.test(k)) { patch.destination = v; handledPipe = true; }
+          else if (/^(departure|start\s*city|origin)$/.test(k)) { patch.departure_city = v; handledPipe = true; }
+          else if (/^group\s*size$/.test(k)) {
+            const n = v.match(/\d+/);
+            if (n) patch.max_capacity = Number(n[0]);
+            handledPipe = true;
+          } else if (/^category$/.test(k)) { patch.category = v; handledPipe = true; }
+          else if (/^difficulty$/.test(k)) { patch.difficulty = v; handledPipe = true; }
+          else if (/^(package\s*cost(?:\s*per\s*person|\s*\([^)]+\))?)$/.test(k)) {
+            const n = v.replace(/,/g, "").match(/\d+/);
+            if (n && stdReg === 0) stdReg = Number(n[0]);
+            handledPipe = true;
+          }
+        }
+        if (handledPipe) continue;
+      }
+
       const kv = line.match(kvRegex);
       if (kv) {
         const key = kv[1].trim().toLowerCase();
@@ -264,6 +312,14 @@ export function parsePackageDocument(rawText: string): ParsedPackageResult {
         if (/^places(?:\s+covered)?\s*:/i.test(line)) {
           const list = line.replace(/^places(?:\s+covered)?\s*:/i, "").split(",").map((s) => s.trim()).filter(Boolean);
           activeDay.places.push(...list);
+        } else if (line.includes("|")) {
+          // Support quotation itinerary table rows: "8:00 PM – 8:30 PM | 30 mins | Guest boarding..."
+          const cols = line.split("|").map((c) => c.trim()).filter(Boolean);
+          if (cols.length >= 2) {
+            const startTime = cols[0].split(/[–—-]/)[0].trim();
+            const planText = cols[cols.length - 1];
+            activeDay.rawLines.push(`${startTime} - ${planText}`);
+          }
         } else {
           activeDay.rawLines.push(stripBullet(line));
         }
@@ -478,58 +534,54 @@ export const PREDEFINED_TEMPLATE_LINES = [
   "A: Yes, twin/triple sharing rooms are provided; separate rooms for solo women.",
 ];
 
+function buildSampleTemplateState(): PackageFormState {
+  const base = createInitialPackageFormState();
+  return {
+    ...base,
+    name: "Coorg Misty Weekend Getaway",
+    destination: "Coorg",
+    state: "Karnataka",
+    departure_city: "Bengaluru",
+    duration: "2 Days / 1 Night",
+    category: "Group Tour Quotation",
+    max_capacity: 25,
+    tagline: "Wake up amidst coffee plantations and misty hills of Kodagu",
+    description:
+      "A comfortable group trip covering Abbey Falls, Raja's Seat, Dubare Elephant Camp, and Mandalpatti Peak. The group travels overnight from Bengaluru, freshens up at a verified homestay, and returns after Day 2 sightseeing.",
+    variants: [
+      { name: "Standard (without food)", has_meals: false, regular_price: 4999, discounted_price: 4499, sort_order: 0 },
+      { name: "Premium (with food)", has_meals: true, regular_price: 5999, discounted_price: 5499, sort_order: 1 },
+    ],
+    days: [
+      {
+        day_number: 0,
+        title: "Overnight Journey | Bengaluru to Coorg",
+        images: [],
+        places: [],
+        items: [
+          { time: "09:30 PM", text: "Guest boarding and pickup in Bengaluru", self_sponsored: false, sort_order: 0 },
+          { time: "10:30 PM", text: "Overnight journey to Coorg with en-route comfort stops", self_sponsored: false, sort_order: 1 },
+        ],
+      },
+      {
+        day_number: 1,
+        title: "Coffee Estates, Abbey Falls & Raja's Seat",
+        images: [],
+        places: [{ name: "Abbey Falls" }, { name: "Raja's Seat" }],
+        items: [
+          { time: "06:30 AM", text: "Early check-in, freshen up and breakfast", self_sponsored: false, sort_order: 0 },
+          { time: "09:30 AM", text: "Guided coffee plantation walk & Abbey Falls visit", self_sponsored: false, sort_order: 1 },
+          { time: "05:30 PM", text: "Sunset at Raja's Seat & campfire", self_sponsored: false, sort_order: 2 },
+        ],
+      },
+    ],
+  };
+}
+
 export function downloadPackageTemplateDoc() {
-  const htmlBody = PREDEFINED_TEMPLATE_LINES.map((line) => {
-    if (!line) return "<br/>";
-    if (/^[A-Z\s]+$/.test(line)) {
-      return `<h2 style="color:#0d2318;font-family:Arial,sans-serif;margin-top:16px;margin-bottom:4px;font-size:14pt;">${line}</h2>`;
-    }
-    if (/^Day\s+\d+/i.test(line)) {
-      return `<h3 style="color:#1b4332;font-family:Arial,sans-serif;margin-top:10px;margin-bottom:4px;font-size:12pt;">${line}</h3>`;
-    }
-    return `<p style="font-family:Arial,sans-serif;margin:2px 0;font-size:10.5pt;">${line}</p>`;
-  }).join("\n");
-
-  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head><meta charset="utf-8"><title>Xplorwing Package Import Template</title></head>
-<body>${htmlBody}</body></html>`;
-
-  const blob = new Blob(["\ufeff", docHtml], { type: "application/msword" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "Xplorwing_Package_Template.doc";
-  a.click();
-  URL.revokeObjectURL(url);
+  exportPackageAsDoc(buildSampleTemplateState(), "Xplorwing_Package_Template.doc");
 }
 
 export function downloadPackageTemplatePdf() {
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  let y = 44;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text("XPLORWING PACKAGE IMPORT TEMPLATE", 40, y);
-  y += 22;
-
-  for (const line of PREDEFINED_TEMPLATE_LINES) {
-    if (y > pageHeight - 44) {
-      doc.addPage();
-      y = 44;
-    }
-    if (!line) {
-      y += 8;
-      continue;
-    }
-    const isHeading = /^[A-Z\s]+$/.test(line) || /^Day\s+\d+/i.test(line);
-    doc.setFont("helvetica", isHeading ? "bold" : "normal");
-    doc.setFontSize(isHeading ? 11 : 10);
-    const wrapped = doc.splitTextToSize(line, pageWidth - 80);
-    doc.text(wrapped, 40, y);
-    y += wrapped.length * 14 + (isHeading ? 4 : 2);
-  }
-
-  doc.save("Xplorwing_Package_Template.pdf");
+  exportPackageAsPdf(buildSampleTemplateState(), "Xplorwing_Package_Template.pdf");
 }

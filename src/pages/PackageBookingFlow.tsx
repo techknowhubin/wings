@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Header from "@/components/Header";
+import Marquee from "@/components/Marquee";
 import Footer from "@/components/Footer";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Wallet, CreditCard } from "lucide-react";
@@ -56,6 +57,7 @@ export default function PackageBookingFlow() {
   const [paying, setPaying] = useState(false);
   const [step, setStep] = useState(1);
   const [travellers, setTravellers] = useState<{ name: string; age: string; gender: string; email?: string; mobile?: string }[]>([]);
+  const [savedTravellers, setSavedTravellers] = useState<{ name: string; age: string; gender: string; email?: string; mobile?: string }[]>([]);
   const [effectiveState, setEffectiveState] = useState<BookingState | null>(null);
   const [confirmedBookingRef, setConfirmedBookingRef] = useState('');
 
@@ -136,6 +138,10 @@ export default function PackageBookingFlow() {
       const { data: profile } = await supabase
         .from("profiles").select("full_name, phone").eq("id", user.id).maybeSingle();
       const mobile = profile?.phone?.replace(/^\+91/, "").trim() || "";
+      const metaSaved = Array.isArray(user.user_metadata?.saved_travellers)
+        ? user.user_metadata.saved_travellers
+        : [];
+      setSavedTravellers(metaSaved);
       setTravellers([
         { name: profile?.full_name || "", age: "", gender: "", email: user.email || "", mobile },
         ...Array.from({ length: state.totalTravellers - 1 }, () => ({ name: "", age: "", gender: "" }))
@@ -253,6 +259,34 @@ export default function PackageBookingFlow() {
       }));
       const { error: tErr } = await supabase.from("package_travellers").insert(tData);
       if (tErr) throw tErr;
+
+      // Sync co-travellers to user metadata so they appear in Profile Settings
+      try {
+        const existingSaved: any[] = Array.isArray(userData.user.user_metadata?.saved_travellers)
+          ? userData.user.user_metadata.saved_travellers
+          : [];
+        const merged = [...existingSaved];
+        for (const tr of travellers) {
+          if (!tr.name?.trim()) continue;
+          const dup = merged.some(
+            (m) =>
+              m.name?.trim().toLowerCase() === tr.name.trim().toLowerCase() &&
+              String(m.age || "") === String(tr.age || "")
+          );
+          if (!dup) {
+            merged.push({
+              name: tr.name.trim(),
+              age: String(tr.age || ""),
+              gender: tr.gender || "",
+              email: tr.email || "",
+              mobile: tr.mobile || "",
+            });
+          }
+        }
+        await supabase.auth.updateUser({ data: { saved_travellers: merged } });
+      } catch {
+        /* non-fatal */
+      }
 
       const recordCouponRedemption = async () => {
         if (!effectiveState?.couponCode) return;
@@ -396,18 +430,19 @@ export default function PackageBookingFlow() {
 
   return (
     <div className="min-h-screen flex flex-col bg-muted/30">
+      <Marquee />
       <Header />
 
-      <div className="container mx-auto px-4 py-12 max-w-3xl flex-1">
-        <h1 className="text-3xl font-bold mb-8">Book: {pkg?.name}</h1>
+      <div className="container mx-auto px-4 py-6 sm:py-10 max-w-3xl flex-1">
+        <h1 className="text-xl sm:text-3xl font-bold mb-5 sm:mb-8 leading-snug">Book: {pkg?.name}</h1>
 
-        <div className="flex gap-2 mb-8">
+        <div className="flex gap-2 mb-6 sm:mb-8">
           {[1, 2, 3].map((s) => (
             <div key={s} className={`h-2 flex-1 rounded-full ${s <= step ? "bg-primary" : "bg-muted"}`} />
           ))}
         </div>
 
-        <div className="bg-card p-6 md:p-8 rounded-2xl border border-border shadow-sm">
+        <div className="bg-card p-4 sm:p-6 md:p-8 rounded-2xl border border-border shadow-sm">
 
           {/* ── STEP 1: Traveller Information ─────────────────────────────── */}
           {step === 1 && (
@@ -415,9 +450,35 @@ export default function PackageBookingFlow() {
               <h2 className="text-xl font-bold">Step 1: Traveller Information</h2>
               {travellers.map((t, i) => (
                 <div key={i} className="p-4 border border-border rounded-xl space-y-4">
-                  <h3 className="font-semibold text-sm text-muted-foreground uppercase">
-                    {i === 0 ? "Traveller 1 (Primary Contact)" : `Traveller ${i + 1}`}
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold text-sm text-muted-foreground uppercase">
+                      {i === 0 ? "Traveller 1 (Primary Contact)" : `Traveller ${i + 1}`}
+                    </h3>
+                    {i > 0 && savedTravellers.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-muted-foreground">Quick fill:</span>
+                        {savedTravellers.slice(0, 4).map((sv, sIdx) => (
+                          <button
+                            key={sIdx}
+                            type="button"
+                            onClick={() => {
+                              const copy = [...travellers];
+                              copy[i] = {
+                                ...copy[i],
+                                name: sv.name || "",
+                                age: String(sv.age || ""),
+                                gender: sv.gender || "",
+                              };
+                              setTravellers(copy);
+                            }}
+                            className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary/15 text-primary-text hover:bg-primary/25 transition-colors"
+                          >
+                            {sv.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
 
                   {i === 0 && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pb-4 border-b">
@@ -455,9 +516,30 @@ export default function PackageBookingFlow() {
                   </div>
                 </div>
               ))}
-              <div className="flex gap-4">
-                <Button variant="outline" onClick={() => navigate(`/experiences/${id}`)}>Back to Package</Button>
-                <Button onClick={() => setStep(2)} className="flex-1">Continue to Payment</Button>
+              <div className="flex flex-col-reverse sm:flex-row gap-3">
+                <Button variant="outline" onClick={() => navigate(`/experiences/${id}`)} className="w-full sm:w-auto">
+                  Back to Package
+                </Button>
+                <Button
+                  onClick={() => {
+                    const primary = travellers[0];
+                    if (!primary?.email?.trim() || !primary?.mobile?.trim()) {
+                      toast.error("Please enter primary contact email and mobile number.");
+                      return;
+                    }
+                    for (let idx = 0; idx < travellers.length; idx++) {
+                      const tr = travellers[idx];
+                      if (!tr.name?.trim() || !tr.age?.toString().trim() || !tr.gender) {
+                        toast.error(`Please complete all required details for Traveller ${idx + 1}.`);
+                        return;
+                      }
+                    }
+                    setStep(2);
+                  }}
+                  className="w-full sm:flex-1"
+                >
+                  Continue to Payment
+                </Button>
               </div>
             </div>
           )}
@@ -469,7 +551,7 @@ export default function PackageBookingFlow() {
 
               {/* Wing Credits */}
               {programEnabled && (
-                <div className="border border-[#0d2318]/15 bg-[#f4f9ef] rounded-xl p-4 flex items-center justify-between gap-4 mt-4">
+                <div className="border border-[#0d2318]/15 bg-[#f4f9ef] dark:bg-emerald-950/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mt-4">
                   <div>
                     <p className="font-bold text-[#0d2318] text-base mb-0.5">Wing Credits</p>
                     <p className="text-sm text-muted-foreground">
@@ -509,7 +591,7 @@ export default function PackageBookingFlow() {
               )}
 
               {/* Receipt */}
-              <div className="bg-white p-4 border-b border-t border-gray-100 space-y-3">
+              <div className="bg-muted/30 dark:bg-muted/20 rounded-xl p-4 border border-border/60 space-y-3">
                 {effectiveState?.baseAmount && effectiveState.baseAmount > grandTotal && (
                   <div className="flex justify-between text-sm text-muted-foreground">
                     <span>Regular Price</span>
@@ -563,14 +645,14 @@ export default function PackageBookingFlow() {
                 </div>
               </div>
 
-              <div className="flex gap-4 pt-2">
-                <Button variant="outline" onClick={() => setStep(1)} disabled={paying}>
+              <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
+                <Button variant="outline" onClick={() => setStep(1)} disabled={paying} className="w-full sm:w-auto h-11 sm:h-14">
                   Back
                 </Button>
                 <Button
                   onClick={handlePay}
                   disabled={paying}
-                  className="flex-1 h-14 text-lg font-bold bg-[#c1d06e] hover:bg-[#a8b85b] text-[#0c3b2e] rounded-xl shadow-md"
+                  className="w-full sm:flex-1 h-12 sm:h-14 text-base sm:text-lg font-bold bg-[#c1d06e] hover:bg-[#a8b85b] text-[#0c3b2e] rounded-xl shadow-md"
                 >
                   {paying
                     ? <><Loader2 className="h-5 w-5 mr-2 animate-spin" /> Processing…</>
@@ -589,27 +671,34 @@ export default function PackageBookingFlow() {
 
           {/* ── STEP 3: Confirmation ─────────────────────────────────────── */}
           {step === 3 && (
-            <div className="text-center py-12 space-y-6">
-              <div className="h-20 w-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
-                <svg className="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <div className="text-center py-6 sm:py-10 space-y-5 sm:space-y-6">
+              <div className="h-16 w-16 sm:h-20 sm:w-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto">
+                <svg className="h-8 w-8 sm:h-10 sm:w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <h2 className="text-3xl font-bold">Booking Confirmed!</h2>
+              <h2 className="text-2xl sm:text-3xl font-bold">Booking Confirmed!</h2>
               {confirmedBookingRef && (
-                <p className="text-sm font-mono bg-muted rounded-lg px-4 py-2 inline-block">
+                <p className="text-xs sm:text-sm font-mono bg-muted rounded-lg px-3.5 py-2 inline-block break-all">
                   Ref: {confirmedBookingRef}
                 </p>
               )}
-              <p className="text-muted-foreground text-lg max-w-md mx-auto">
-                Your booking for <strong>{pkg?.name}</strong> has been confirmed. You can view your itinerary and upload required documents in your dashboard.
+              <p className="text-muted-foreground text-sm sm:text-base max-w-md mx-auto">
+                Your booking for <strong>{pkg?.name}</strong> has been confirmed. You can view your itinerary and booking details in your profile.
               </p>
               {earnedCreditsOnBooking > 0 && (
-                <div className="inline-flex items-center gap-2 rounded-full bg-[#E5F76D]/40 border border-[#0d2318]/15 px-4 py-2 text-sm font-bold text-[#0d2318]">
+                <div className="inline-flex items-center gap-2 rounded-full bg-[#E5F76D]/40 border border-[#0d2318]/15 px-4 py-2 text-xs sm:text-sm font-bold text-[#0d2318]">
                   🎉 You earned +₹{earnedCreditsOnBooking.toLocaleString("en-IN")} Wing Credits!
                 </div>
               )}
-              <Button onClick={() => navigate("/profile")} className="mt-8">Go to Dashboard</Button>
+              <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+                <Button onClick={() => navigate("/profile/bookings")} className="w-full sm:w-auto">
+                  View My Bookings
+                </Button>
+                <Button variant="outline" onClick={() => navigate("/experiences")} className="w-full sm:w-auto">
+                  Explore More Packages
+                </Button>
+              </div>
             </div>
           )}
         </div>

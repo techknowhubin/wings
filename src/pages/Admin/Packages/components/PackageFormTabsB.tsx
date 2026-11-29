@@ -1069,7 +1069,7 @@ export function PoliciesTab({ state, setState }: TabProps) {
               <Label>Cancellation Policy</Label>
               <button
                 type="button"
-                className="text-xs text-primary underline"
+                className="text-xs text-primary-text underline"
                 onClick={() => setState((p) => ({ ...p, cancellation_policy: DEFAULT_CANCELLATION_POLICY }))}
               >
                 Reset to template
@@ -1086,7 +1086,7 @@ export function PoliciesTab({ state, setState }: TabProps) {
               <Label>Refund Policy</Label>
               <button
                 type="button"
-                className="text-xs text-primary underline"
+                className="text-xs text-primary-text underline"
                 onClick={() => setState((p) => ({ ...p, refund_policy: DEFAULT_REFUND_POLICY }))}
               >
                 Reset to template
@@ -1103,7 +1103,7 @@ export function PoliciesTab({ state, setState }: TabProps) {
               <Label>Terms & Notes</Label>
               <button
                 type="button"
-                className="text-xs text-primary underline"
+                className="text-xs text-primary-text underline"
                 onClick={() => setState((p) => ({ ...p, terms_notes: DEFAULT_TERMS_NOTES }))}
               >
                 Reset to template

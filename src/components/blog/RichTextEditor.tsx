@@ -89,7 +89,7 @@ export default function RichTextEditor({ content, onChange, placeholder, minHeig
         orderedList: { HTMLAttributes: { class: 'list-decimal pl-6 space-y-1' } },
       }),
       Image.configure({ HTMLAttributes: { class: 'rounded-xl max-w-full my-4 mx-auto block' }, allowBase64: false }),
-      Link.configure({ openOnClick: false, HTMLAttributes: { class: 'text-primary underline underline-offset-2 cursor-pointer' }, autolink: true }),
+      Link.configure({ openOnClick: false, HTMLAttributes: { class: 'text-primary-text underline underline-offset-2 cursor-pointer' }, autolink: true }),
       Placeholder.configure({ placeholder: placeholder ?? 'Start writing your blog post...' }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       TextStyle,

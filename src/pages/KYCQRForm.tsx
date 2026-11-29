@@ -217,7 +217,7 @@ export default function KYCQRForm() {
   if (tokenValid === null) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-text" />
       </div>
     );
   }
@@ -253,7 +253,7 @@ export default function KYCQRForm() {
       <div className="max-w-2xl mx-auto px-4 py-8">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <ShieldCheck className="h-5 w-5 text-primary" />
+            <ShieldCheck className="h-5 w-5 text-primary-text" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-foreground">KYC Verification</h1>

@@ -272,7 +272,7 @@ export default function PackageList() {
                 <button
                   type="button"
                   onClick={() => setSelectedIds(new Set())}
-                  className="text-xs text-primary hover:underline"
+                  className="text-xs text-primary-text hover:underline"
                 >
                   Clear
                 </button>

@@ -151,7 +151,7 @@ export default function HubHosts() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={7} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow><TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
                   <Users className="h-8 w-8 mx-auto mb-2 opacity-30" /><p>No hosts found</p>
@@ -161,7 +161,7 @@ export default function HubHosts() {
                   <TableRow key={h.id} className="hover:bg-muted/30 transition-colors">
                     <TableCell>
                       <div className="flex items-center gap-2.5">
-                        <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 font-bold text-sm text-primary">
+                        <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 font-bold text-sm text-primary-text">
                           {h.full_name?.charAt(0)?.toUpperCase() || 'H'}
                         </div>
                         <div>
@@ -245,7 +245,7 @@ export default function HubHosts() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-sm text-primary">
+              <div className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-sm text-primary-text">
                 {viewHost?.full_name?.charAt(0)?.toUpperCase()}
               </div>
               {viewHost?.full_name}

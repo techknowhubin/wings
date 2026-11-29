@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { DynamicLogo } from "@/components/DynamicLogo";
+import Header from "@/components/Header";
+import Marquee from "@/components/Marquee";
 import Footer from "@/components/Footer";
 
 const SECTIONS = [
@@ -76,22 +77,8 @@ export default function Terms() {
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-primary/10">
-      {/* Header */}
-      <div className="border-b border-border bg-card/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <button onClick={() => navigate("/")} className="transition-transform hover:scale-105 active:scale-95">
-            <DynamicLogo />
-          </button>
-          <div className="flex items-center gap-4">
-            <span className="hidden sm:inline-flex text-[10px] font-bold tracking-widest uppercase text-muted-foreground bg-muted px-3 py-1 rounded-full">Legal Document</span>
-            <Button variant="ghost" size="sm" asChild className="text-muted-foreground hover:text-foreground">
-              <Link to="/">
-                <ArrowLeft className="h-4 w-4 mr-2" /> Back to Home
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </div>
+      <Marquee />
+      <Header />
 
       <div className="max-w-7xl mx-auto px-4 py-8 flex flex-col lg:grid lg:grid-cols-[280px_1fr] gap-8">
 
@@ -100,7 +87,7 @@ export default function Terms() {
           <Card className="sticky top-24 max-h-[calc(100vh-120px)] overflow-hidden flex flex-col border-border/60 shadow-sm">
             <div className="p-5 border-b border-border bg-muted/30">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+                <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary-text border border-primary/20">
                   <Scale className="h-5 w-5" />
                 </div>
                 <div>
@@ -123,7 +110,7 @@ export default function Terms() {
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                     )}
                   >
-                    <item.icon className={cn("h-3.5 w-3.5 shrink-0", activeSection === item.id ? "text-primary-foreground" : "text-muted-foreground group-hover:text-primary transition-colors")} />
+                    <item.icon className={cn("h-3.5 w-3.5 shrink-0", activeSection === item.id ? "text-primary-foreground" : "text-muted-foreground group-hover:text-primary-text transition-colors")} />
                     <span className="truncate">{item.label}</span>
                   </button>
                 ))}
@@ -165,10 +152,10 @@ export default function Terms() {
               <Scale className="h-32 w-32" />
             </div>
             <div className="relative z-10 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[10px] font-bold tracking-widest uppercase mb-6">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary-text text-[10px] font-bold tracking-widest uppercase mb-6">
                 <Shield className="h-3 w-3" /> Compliance Document
               </div>
-              <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight mb-4">Terms of <span className="text-primary">Service</span></h1>
+              <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight mb-4">Terms of <span className="text-primary-text">Service</span></h1>
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
                 <span className="flex items-center gap-1.5"><RefreshCw className="h-3 w-3" /> Effective: Nov 17, 2023</span>
                 <span className="flex items-center gap-1.5"><MapPin className="h-3 w-3" /> Bangalore, India</span>
@@ -183,7 +170,7 @@ export default function Terms() {
               <section id="s1" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">01</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">01</span>
                     <h2 className="text-2xl font-bold tracking-tight">Definitions</h2>
                   </div>
                   <p className="text-muted-foreground leading-relaxed italic">In these Terms of Service, the following terms shall have the meanings ascribed to them below:</p>
@@ -199,7 +186,7 @@ export default function Terms() {
                       { t: "X-Points", m: "Virtual loyalty reward points earned through eligible transactions on the Platform, redeemable for discounts and cross-service benefits." }
                     ].map((row, i) => (
                       <div key={i} className="p-5 rounded-xl border border-border bg-muted/20 hover:bg-muted/40 transition-colors">
-                        <p className="font-bold text-primary mb-1 text-sm">{row.t}</p>
+                        <p className="font-bold text-primary-text mb-1 text-sm">{row.t}</p>
                         <p className="text-xs text-muted-foreground leading-relaxed">{row.m}</p>
                       </div>
                     ))}
@@ -213,7 +200,7 @@ export default function Terms() {
               <section id="s2" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">02</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">02</span>
                     <h2 className="text-2xl font-bold tracking-tight">Acceptance of Terms</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed">
@@ -235,14 +222,14 @@ export default function Terms() {
               <section id="s3" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">03</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">03</span>
                     <h2 className="text-2xl font-bold tracking-tight">About Xplorwing</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed">
                     <p>Xplorwing acts as an integrated travel marketplace and technology layer for India's travel and hospitality sector. We facilitate the discovery, booking, and identity verification process between Travelers and independent Service Providers.</p>
                     <p>Xplorwing operates as an intermediary under Section 2(1)(w) of the Information Technology Act, 2000. While we facilitate the transaction and identity layer, the actual contract for service is directly between the Traveler and the Service Provider.</p>
                     <div className="p-6 rounded-2xl bg-primary/5 border border-primary/10">
-                      <p className="font-bold text-primary text-sm mb-2">The Trust Protocol</p>
+                      <p className="font-bold text-primary-text text-sm mb-2">The Trust Protocol</p>
                       <p className="text-xs m-0">Our platform is built on the "Trust Protocol" — a standardized system for identity verification that enables paperless guest check-ins (WingID) and verified transactions across different service categories.</p>
                     </div>
                   </div>
@@ -255,7 +242,7 @@ export default function Terms() {
               <section id="s4" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">04</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">04</span>
                     <h2 className="text-2xl font-bold tracking-tight">Eligibility</h2>
                   </div>
                   <p className="text-muted-foreground mb-4">You represent and warrant that you satisfy the following eligibility criteria:</p>
@@ -268,7 +255,7 @@ export default function Terms() {
                       "You have not been previously suspended or removed from the Platform."
                     ].map((item, i) => (
                       <div key={i} className="flex items-start gap-3 p-4 rounded-xl border border-border bg-muted/5 group hover:border-primary/30 transition-all">
-                        <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                        <CheckCircle2 className="h-4 w-4 text-primary-text shrink-0 mt-0.5" />
                         <span className="text-sm text-muted-foreground leading-tight group-hover:text-foreground transition-colors">{item}</span>
                       </div>
                     ))}
@@ -282,7 +269,7 @@ export default function Terms() {
               <section id="s5" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">05</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">05</span>
                     <h2 className="text-2xl font-bold tracking-tight">Account Registration</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -299,7 +286,7 @@ export default function Terms() {
               <section id="s6" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">06</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">06</span>
                     <h2 className="text-2xl font-bold tracking-tight">WingID & Verification</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -307,9 +294,9 @@ export default function Terms() {
                     <p><strong className="text-foreground">6.2 WingID Generation:</strong> Upon successful verification, your account will be upgraded with a WingID — a unique digital token representing your verified identity within the Xplorwing ecosystem.</p>
                     <p><strong className="text-foreground">6.3 Review Period:</strong> KYC submissions are typically reviewed within 2 hours. Xplorwing reserves the right to request additional information or reject submissions if they appear fraudulent, incomplete, or tampered with.</p>
                     <div className="bg-primary/5 p-5 rounded-xl border border-primary/10 flex gap-4">
-                      <Lock className="h-5 w-5 text-primary shrink-0 mt-1" />
+                      <Lock className="h-5 w-5 text-primary-text shrink-0 mt-1" />
                       <div>
-                        <p className="font-bold text-primary text-xs uppercase tracking-wider mb-1">Data Minimization</p>
+                        <p className="font-bold text-primary-text text-xs uppercase tracking-wider mb-1">Data Minimization</p>
                         <p className="text-[11px] m-0">Xplorwing does not store raw biometrics or Aadhaar records. We store identity documents only until verification is complete, after which only a cryptographic hash is retained to prevent identity theft.</p>
                       </div>
                     </div>
@@ -323,7 +310,7 @@ export default function Terms() {
               <section id="s7" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">07</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">07</span>
                     <h2 className="text-2xl font-bold tracking-tight">Services & Bookings</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -340,7 +327,7 @@ export default function Terms() {
               <section id="s8" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">08</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">08</span>
                     <h2 className="text-2xl font-bold tracking-tight">Payments & Refunds</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -357,7 +344,7 @@ export default function Terms() {
               <section id="s9" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">09</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">09</span>
                     <h2 className="text-2xl font-bold tracking-tight">Cancellation Policy</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -396,7 +383,7 @@ export default function Terms() {
               <section id="s10" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">10</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">10</span>
                     <h2 className="text-2xl font-bold tracking-tight">QR Codes & Check-in</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm font-medium pr-4">
@@ -413,7 +400,7 @@ export default function Terms() {
               <section id="s11" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">11</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">11</span>
                     <h2 className="text-2xl font-bold tracking-tight">Rewards & Coupons</h2>
                   </div>
                   <p className="text-sm text-muted-foreground leading-relaxed">Xplorwing operates a loyalty programme where Travelers earn X-Points on eligible transactions. X-Points are a virtual currency with no monetary value outside the Platform. Cross-service coupons (e.g., dining transaction generating a rental coupon) are subject to specific validity periods and provider terms.</p>
@@ -426,7 +413,7 @@ export default function Terms() {
               <section id="s12" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">12</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">12</span>
                     <h2 className="text-2xl font-bold tracking-tight">Service Providers</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -442,7 +429,7 @@ export default function Terms() {
               <section id="s13" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">13/14</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">13/14</span>
                     <h2 className="text-2xl font-bold tracking-tight">Hubs & Partner Establishments</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -458,7 +445,7 @@ export default function Terms() {
               <section id="s15" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">15</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">15</span>
                     <h2 className="text-2xl font-bold tracking-tight">Prohibited Conduct</h2>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -485,7 +472,7 @@ export default function Terms() {
               <section id="s16" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">16</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">16</span>
                     <h2 className="text-2xl font-bold tracking-tight">Intellectual Property</h2>
                   </div>
                   <p className="text-sm text-muted-foreground leading-relaxed">All intellectual property rights in the Platform — including logos, teal/chartreuse design system, software, QR infrastructure, and WingID system — are owned by Xplorwing Technologies. Your submission of reviews or photos grants Xplorwing a royalty-free license to use such content for platform promotion.</p>
@@ -498,7 +485,7 @@ export default function Terms() {
               <section id="s17" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">17</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">17</span>
                     <h2 className="text-2xl font-bold tracking-tight">Data Privacy</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -514,12 +501,12 @@ export default function Terms() {
               <section id="s18" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">18+</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">18+</span>
                     <h2 className="text-2xl font-bold tracking-tight">Legal Provisions</h2>
                   </div>
                   <div className="space-y-5 text-muted-foreground leading-relaxed text-sm">
                     <div className="p-5 rounded-xl border border-border bg-muted/40 font-medium">
-                      <p className="text-foreground font-bold mb-2 flex items-center gap-2"><Info className="h-4 w-4 text-primary" /> Disclaimer</p>
+                      <p className="text-foreground font-bold mb-2 flex items-center gap-2"><Info className="h-4 w-4 text-primary-text" /> Disclaimer</p>
                       <p className="m-0 leading-relaxed italic opacity-80">The Platform is provided on an "as is" and "as available" basis. To the maximum extent permitted by law, Xplorwing disclaims all warranties of merchantability, fitness for a particular purpose, and uninterrupted availability.</p>
                     </div>
                     <div>
@@ -540,7 +527,7 @@ export default function Terms() {
               <section id="s21" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">21+</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">21+</span>
                     <h2 className="text-2xl font-bold tracking-tight">Governance & Resolution</h2>
                   </div>
                   <div className="space-y-5 text-muted-foreground leading-relaxed text-sm font-medium">
@@ -558,12 +545,12 @@ export default function Terms() {
               <section id="s25" className="scroll-mt-24">
                 <div className="flex flex-col gap-8">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">25</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">25</span>
                     <h2 className="text-2xl font-bold tracking-tight">Contact Us</h2>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     <div className="p-6 rounded-2xl border border-border bg-card shadow-sm hover:border-primary/50 transition-all flex flex-col gap-4">
-                      <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
+                      <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary-text">
                         <Mail className="h-6 w-6" />
                       </div>
                       <div>
@@ -585,7 +572,7 @@ export default function Terms() {
                     </div>
 
                     <div className="p-6 rounded-2xl border border-border bg-card shadow-sm hover:border-primary/50 transition-all flex flex-col gap-4">
-                      <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
+                      <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary-text">
                         <Scale className="h-6 w-6" />
                       </div>
                       <div>

@@ -187,7 +187,7 @@ export default function HubWalkInEnquiries() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={9} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow><TableCell colSpan={9} className="h-32 text-center text-muted-foreground">
                   <PhoneIncoming className="h-8 w-8 mx-auto mb-2 opacity-30" /><p>No enquiries found</p>
@@ -251,7 +251,7 @@ export default function HubWalkInEnquiries() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <PhoneIncoming className="h-5 w-5 text-primary" />New Walk-In Enquiry
+              <PhoneIncoming className="h-5 w-5 text-primary-text" />New Walk-In Enquiry
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">

@@ -107,7 +107,7 @@ export default function HubListingRevenue() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
-          <Building2 className="h-6 w-6 text-primary" /> Hub Listing Revenue
+          <Building2 className="h-6 w-6 text-primary-text" /> Hub Listing Revenue
         </h1>
         <p className="text-muted-foreground text-sm mt-1">Revenue generated from listings operating within your hub coverage.</p>
       </div>
@@ -190,7 +190,7 @@ export default function HubListingRevenue() {
                   <TableRow key={l.name}>
                     <TableCell className="font-medium text-xs max-w-[150px] truncate">{l.name}</TableCell>
                     <TableCell className="text-right text-xs">{l.bookings}</TableCell>
-                    <TableCell className="text-right font-bold text-xs text-primary">{INR(l.rev)}</TableCell>
+                    <TableCell className="text-right font-bold text-xs text-primary-text">{INR(l.rev)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -210,7 +210,7 @@ export default function HubListingRevenue() {
                   <TableRow key={h.name}>
                     <TableCell className="font-medium text-xs max-w-[150px] truncate">{h.name}</TableCell>
                     <TableCell className="text-right text-xs">{h.bookings}</TableCell>
-                    <TableCell className="text-right font-bold text-xs text-primary">{INR(h.rev)}</TableCell>
+                    <TableCell className="text-right font-bold text-xs text-primary-text">{INR(h.rev)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

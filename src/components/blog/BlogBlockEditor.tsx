@@ -133,7 +133,7 @@ export default function BlogBlockEditor({ blocks, onChange }: BlogBlockEditorPro
               onOpenChange={(open) => setAddMenuIndex(open ? index : null)}
             >
               <PopoverTrigger asChild>
-                <button className="flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors opacity-0 group-hover/add:opacity-100 focus:opacity-100">
+                <button className="flex items-center gap-2 text-muted-foreground hover:text-primary-text transition-colors opacity-0 group-hover/add:opacity-100 focus:opacity-100">
                   <div className="h-px w-16 bg-border" />
                   <Plus className="h-5 w-5 rounded-full border border-dashed border-current p-0.5" />
                   <div className="h-px w-16 bg-border" />
@@ -148,7 +148,7 @@ export default function BlogBlockEditor({ blocks, onChange }: BlogBlockEditorPro
                       className="flex items-center gap-2.5 p-2.5 rounded-lg text-left hover:bg-muted transition-colors"
                     >
                       <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                        <opt.icon className="h-4 w-4 text-primary" />
+                        <opt.icon className="h-4 w-4 text-primary-text" />
                       </div>
                       <div>
                         <p className="text-xs font-semibold text-foreground">{opt.label}</p>

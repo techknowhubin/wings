@@ -175,7 +175,7 @@ export default function HubMarketplaceBookings() {
           >
             {tab}
             {tab !== 'All' && typeCounts[tab] > 0 && (
-              <span className="ml-1.5 bg-primary/20 text-primary text-[9px] px-1.5 py-0.5 rounded-full">{typeCounts[tab]}</span>
+              <span className="ml-1.5 bg-primary/20 text-primary-text text-[9px] px-1.5 py-0.5 rounded-full">{typeCounts[tab]}</span>
             )}
           </button>
         ))}
@@ -200,7 +200,7 @@ export default function HubMarketplaceBookings() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={8} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow><TableCell colSpan={8} className="h-32 text-center text-muted-foreground">
                   <ShoppingBag className="h-8 w-8 mx-auto mb-2 opacity-30" /><p>No marketplace bookings found</p>

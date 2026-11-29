@@ -36,7 +36,7 @@ function AdminLoadingScreen() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4 text-muted-foreground">
-        <Shield className="h-10 w-10 animate-pulse text-primary" />
+        <Shield className="h-10 w-10 animate-pulse text-primary-text" />
         <div className="space-y-2 w-48">
           <Skeleton className="h-3 w-full" />
           <Skeleton className="h-3 w-3/4" />

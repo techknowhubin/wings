@@ -1,257 +1,458 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Marquee from "@/components/Marquee";
-import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, X, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  ArrowLeft,
+  BadgePercent,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  MessageCircle,
+  Search,
+  Sparkles,
+  Tag,
+} from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 
-const categoryColorMap: Record<string, any> = {
-  Stay: { cardBg: "bg-[#f7d6da]", badgeBg: "bg-[#9B1B30]", badgeText: "text-white", title: "text-[#4a0a14]", validity: "text-[#7a2030]", couponBorder: "border-[#9B1B30]", couponText: "text-[#9B1B30]" },
-  Cab: { cardBg: "bg-[#fdedc4]", badgeBg: "bg-[#E07B00]", badgeText: "text-white", title: "text-[#5a3000]", validity: "text-[#a05800]", couponBorder: "border-[#E07B00]", couponText: "text-[#E07B00]" },
-  Tour: { cardBg: "bg-[#d0dcf5]", badgeBg: "bg-[#1A3A6B]", badgeText: "text-white", title: "text-[#0a1e40]", validity: "text-[#2a4a8a]", couponBorder: "border-[#1A3A6B]", couponText: "text-[#1A3A6B]" },
-  Default: { cardBg: "bg-[#c8e6c4]", badgeBg: "bg-[#1C3D1E]", badgeText: "text-white", title: "text-[#0e200f]", validity: "text-[#2a5a2c]", couponBorder: "border-[#1C3D1E]", couponText: "text-[#1C3D1E]" }
-};
+interface UnifiedOffer {
+  id: string;
+  code: string;
+  title: string;
+  description?: string;
+  category: "Packages" | "Cabs" | "Stays" | "Wing Credits";
+  badgeLabel: string;
+  benefitLabel: string;
+  validityLabel: string;
+  isFeatured?: boolean;
+  terms: string[];
+  ctaLink: string;
+  ctaLabel: string;
+  isWingCredits?: boolean;
+  minPax?: number | null;
+}
 
-const mapListingTypeToCategory = (types: string[] | null) => {
-  if (!types || types.length === 0) return 'Stay';
-  if (types.includes('stays')) return 'Stay';
-  if (types.includes('cars') || types.includes('bikes')) return 'Cab';
-  if (types.includes('experiences')) return 'Tour';
-  return 'Stay';
-};
+function formatValidity(dateStr?: string | null): string {
+  if (!dateStr) return "Valid indefinitely";
+  const dt = new Date(dateStr);
+  const diff = dt.getTime() - Date.now();
+  if (diff <= 0) return "Expired";
+  const threeDays = 3 * 86400_000;
+  if (diff <= threeDays) {
+    const d = Math.floor(diff / 86400_000);
+    const h = Math.floor((diff % 86400_000) / 3600_000);
+    return `Ends in ${d}d ${h}h`;
+  }
+  return `Valid till ${dt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
+}
 
-const getValidityText = (endsAt: string | null) => {
-  if (!endsAt) return "Valid indefinitely";
-  const date = new Date(endsAt);
-  return `Valid till ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
-};
+function mapHostCategory(types: string[] | null): "Packages" | "Cabs" | "Stays" {
+  if (!types || types.length === 0) return "Stays";
+  if (types.includes("experiences")) return "Packages";
+  if (types.includes("cars") || types.includes("bikes")) return "Cabs";
+  return "Stays";
+}
 
-const filters = ["All", "Stay", "Cab", "Tour"];
+const FILTERS = ["All", "Featured", "Packages", "Wing Credits", "Cabs", "Stays"] as const;
 
-const Offers = () => {
-  const [activeFilter, setActiveFilter] = useState("All");
-  const [selectedOffer, setSelectedOffer] = useState<any | null>(null);
+export default function Offers() {
+  const { user } = useAuth();
   const navigate = useNavigate();
-  const [offers, setOffers] = useState<any[]>([]);
+  const [offers, setOffers] = useState<UnifiedOffer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeFilter, setActiveFilter] = useState<(typeof FILTERS)[number]>("All");
+  const [search, setSearch] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedOffer, setSelectedOffer] = useState<UnifiedOffer | null>(null);
 
   useEffect(() => {
-    async function fetchOffers() {
-      const { data, error } = await supabase
-        .from('host_coupons')
-        .select('*')
-        .eq('is_platform_offer', true)
-        .eq('is_active', true);
-        
-      if (!error && data) {
-        const mappedOffers = data.map((dbOffer, idx) => {
-          const cat = mapListingTypeToCategory(dbOffer.listing_types);
-          const colorSet = idx % 2 === 0 && cat === 'Stay' ? categoryColorMap['Default'] : categoryColorMap[cat] || categoryColorMap['Default'];
-          return {
-            id: dbOffer.id,
-            type: cat,
-            title: dbOffer.title || `${dbOffer.discount_percent}% off`,
-            validity: getValidityText(dbOffer.ends_at),
-            code: dbOffer.code,
-            emoji: dbOffer.emoji || "🏷️",
-            category: cat,
-            terms: dbOffer.terms || ["Standard T&C Apply"],
-            colors: colorSet
-          };
-        });
-        setOffers(mappedOffers);
-      }
-      setLoading(false);
-    }
-    fetchOffers();
-  }, []);
+    async function loadAllOffers() {
+      setLoading(true);
+      try {
+        const [{ data: viewCoupons, error: viewErr }, { data: hostPlatform }] = await Promise.all([
+          supabase.from("public_coupons" as any).select("*"),
+          supabase
+            .from("host_coupons" as any)
+            .select("*")
+            .eq("is_platform_offer", true)
+            .eq("is_active", true),
+        ]);
 
-  const filteredOffers = offers.filter(
-    offer => activeFilter === "All" || offer.category === activeFilter
-  );
+        let pkgCoupons: any[] = viewCoupons || [];
+        if (viewErr || pkgCoupons.length === 0) {
+          const { data: directCoupons } = await supabase
+            .from("coupons" as any)
+            .select("*")
+            .eq("status", "active");
+          if (directCoupons) {
+            const nowMs = Date.now();
+            pkgCoupons = directCoupons.filter(
+              (c: any) => !c.valid_to || new Date(c.valid_to).getTime() >= nowMs
+            );
+          }
+        }
+
+        // Logged-in VIP host coupons
+        let vipHostCoupons: any[] = [];
+        if (user) {
+          const { data: assigned } = await supabase
+            .from("host_coupons" as any)
+            .select("*, assignments!inner(user_id)")
+            .eq("is_active", true)
+            .eq("assignments.user_id", user.id);
+          vipHostCoupons = assigned || [];
+        }
+
+        const mappedPkg: UnifiedOffer[] = [...pkgCoupons]
+          .sort((a: any, b: any) => Number(b.priority || 0) - Number(a.priority || 0))
+          .map((c: any) => {
+            const isFlat = c.type === "flat";
+            const val = Number(c.value || 0);
+            const isCredits = c.reward_type === "wing_credits";
+            const capText =
+              !isFlat && c.max_discount_cap && Number(c.max_discount_cap) > 0
+                ? ` (up to ₹${Number(c.max_discount_cap).toLocaleString("en-IN")})`
+                : "";
+            const benefitLabel = isFlat
+              ? `${isCredits ? "Earn" : "Save"} ₹${val.toLocaleString("en-IN")}${isCredits ? " Wing Credits" : " OFF"}`
+              : `${isCredits ? "Earn" : "Save"} ${val}%${capText}${isCredits ? " Wing Credits" : " OFF"}`;
+
+            return {
+              id: `pkg-${c.id}`,
+              code: c.code,
+              title: c.title || benefitLabel,
+              description: c.short_description || undefined,
+              category: isCredits ? "Wing Credits" : "Packages",
+              badgeLabel: isCredits
+                ? "Wing Credits"
+                : c.min_pax && Number(c.min_pax) > 1
+                  ? `Group ${c.min_pax}+`
+                  : "Packages",
+              benefitLabel,
+              validityLabel: formatValidity(c.valid_to),
+              isFeatured: Boolean(c.is_featured),
+              terms: [
+                c.short_description,
+                `Use code ${c.code} on Experience Packages.`,
+                c.min_pax && Number(c.min_pax) > 1 ? `Requires ${c.min_pax} or more travelers.` : null,
+                c.min_booking_amount && Number(c.min_booking_amount) > 0
+                  ? `Minimum booking value: ₹${Number(c.min_booking_amount).toLocaleString("en-IN")}.`
+                  : null,
+                c.first_booking_only ? "Valid on first package booking only." : null,
+                ...(c.terms_text ? String(c.terms_text).split(/\r?\n/) : []),
+              ].filter(Boolean) as string[],
+              ctaLink: "/experiences",
+              ctaLabel: "Browse Packages",
+              isWingCredits: isCredits,
+              minPax: c.min_pax ? Number(c.min_pax) : null,
+            };
+          });
+
+        const seenHost = new Set<string>();
+        const mappedHost: UnifiedOffer[] = [...(hostPlatform || []), ...vipHostCoupons]
+          .filter((h: any) => {
+            if (seenHost.has(h.id)) return false;
+            seenHost.add(h.id);
+            if (h.ends_at && new Date(h.ends_at) < new Date()) return false;
+            if (h.usage_limit && h.used_count >= h.usage_limit) return false;
+            return true;
+          })
+          .map((h: any) => {
+            const cat = mapHostCategory(h.listing_types);
+            const isFlat = h.discount_type === "flat";
+            const val = Number(isFlat ? h.discount_value : h.discount_percent ?? h.discount_value ?? 0);
+            const benefitLabel = isFlat ? `Save ₹${val.toLocaleString("en-IN")} OFF` : `Save ${val}% OFF`;
+            return {
+              id: `host-${h.id}`,
+              code: h.code,
+              title: h.title || benefitLabel,
+              category: cat,
+              badgeLabel: cat,
+              benefitLabel,
+              validityLabel: formatValidity(h.ends_at),
+              isFeatured: Boolean(h.is_featured),
+              terms: Array.isArray(h.terms) && h.terms.length > 0 ? h.terms : [`Use code ${h.code} at checkout.`],
+              ctaLink: cat === "Cabs" ? "/outstation-cabs" : cat === "Packages" ? "/experiences" : "/stays",
+              ctaLabel: cat === "Cabs" ? "Book a Cab" : cat === "Packages" ? "Browse Packages" : "Explore Stays",
+            };
+          });
+
+        setOffers([...mappedPkg, ...mappedHost]);
+      } catch (err) {
+        console.error("[Offers] Failed to load offers:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadAllOffers();
+  }, [user?.id]);
+
+  const filteredOffers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return offers.filter((o) => {
+      const matchesTab =
+        activeFilter === "All" ||
+        (activeFilter === "Featured" ? Boolean(o.isFeatured) : false) ||
+        o.category === activeFilter ||
+        (activeFilter === "Packages" && o.isWingCredits);
+      const matchesSearch =
+        !q ||
+        o.code.toLowerCase().includes(q) ||
+        o.title.toLowerCase().includes(q) ||
+        (o.description || "").toLowerCase().includes(q);
+      return matchesTab && matchesSearch;
+    });
+  }, [offers, activeFilter, search]);
+
+  const handleCopy = (offer: UnifiedOffer) => {
+    navigator.clipboard.writeText(offer.code);
+    setCopiedId(offer.id);
+    toast.success(`Copied code ${offer.code}`);
+    setTimeout(() => setCopiedId((prev) => (prev === offer.id ? null : prev)), 2000);
+  };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50/50">
+    <div className="min-h-screen flex flex-col bg-[#f8faf7]">
+      <Helmet>
+        <title>Offers and Coupon Codes | Xplorwing</title>
+        <meta
+          name="description"
+          content="Browse active Xplorwing promo codes, group discounts, and Wing Credits offers for curated packages, cabs, and stays."
+        />
+      </Helmet>
+
       <Marquee />
       <Header />
 
-      <main className="flex-grow container mx-auto px-4 py-8 md:py-24 max-w-7xl">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-          <div className="mb-6 md:mb-8">
-            <button 
-              onClick={() => navigate(-1)} 
-              className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back
-            </button>
-          </div>
+      <main className="flex-1 container mx-auto px-4 py-8 md:py-12 max-w-7xl space-y-8">
+        <div>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-[#0d2318] transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+        </div>
 
-          <div className="mb-10 text-center">
-            <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-4">Exclusive Offers</h1>
-            <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              Save big on your next journey with these handpicked deals for stays, cabs, and curated experiences.
+        {/* Hero Banner */}
+        <section className="rounded-3xl bg-[#0d2318] text-white p-6 md:p-10 shadow-sm relative overflow-hidden">
+          <div className="relative z-10 max-w-2xl space-y-3">
+            <Badge className="bg-[#E5F76D] text-[#0d2318] font-bold hover:bg-[#E5F76D]">
+              <Sparkles className="h-3 w-3 mr-1" /> Xplorwing Deals
+            </Badge>
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
+              Offers and Coupon Codes
+            </h1>
+            <p className="text-white/80 text-sm md:text-base">
+              Save on curated group experiences, unlock extra savings for groups, and earn Wing Credits on eligible bookings.
             </p>
           </div>
+        </section>
 
-          <div className="flex justify-center gap-3 mb-10 overflow-x-auto pb-2 scrollbar-hide">
-            {filters.map(filter => (
-              <button
-                key={filter}
-                onClick={() => setActiveFilter(filter)}
-                className={`whitespace-nowrap rounded-full px-6 py-2 text-sm font-semibold transition-all border-[1.5px] ${
-                  activeFilter === filter
-                    ? "bg-primary text-white border-primary shadow-sm"
-                    : "bg-white text-muted-foreground border-border hover:bg-slate-50 hover:text-foreground"
-                }`}
-              >
-                {filter}
-              </button>
-            ))}
+        {/* Filter Bar + Search */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+            {FILTERS.map((filter) => {
+              const active = activeFilter === filter;
+              return (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => setActiveFilter(filter)}
+                  className={`whitespace-nowrap rounded-full px-4 py-2 text-xs md:text-sm font-semibold transition-colors border ${
+                    active
+                      ? "bg-[#0d2318] text-[#E5F76D] border-[#0d2318]"
+                      : "bg-white text-[#0d2318]/80 border-[#0d2318]/15 hover:border-[#0d2318]/40"
+                  }`}
+                >
+                  {filter}
+                </button>
+              );
+            })}
           </div>
 
-          {loading ? (
-            <div className="flex justify-center items-center py-20">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : (
-            <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            <AnimatePresence>
-              {filteredOffers.map((offer) => (
-                <motion.div
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.2 }}
+          <div className="relative w-full md:w-72">
+            <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search code or offer..."
+              className="pl-9 rounded-full bg-white border-[#0d2318]/15"
+            />
+          </div>
+        </div>
+
+        {/* Coupons Grid */}
+        {loading ? (
+          <div className="flex justify-center items-center py-20">
+            <Loader2 className="h-8 w-8 animate-spin text-[#0d2318]" />
+          </div>
+        ) : filteredOffers.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-[#0d2318]/10 p-12 text-center space-y-3">
+            <Tag className="h-8 w-8 text-muted-foreground mx-auto" />
+            <h2 className="text-lg font-bold text-[#0d2318]">No matching offers right now</h2>
+            <p className="text-sm text-muted-foreground">
+              Try switching category filters or explore our upcoming curated packages.
+            </p>
+            <Button asChild className="bg-[#0d2318] text-[#E5F76D] rounded-full">
+              <Link to="/experiences">Explore Experiences</Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredOffers.map((offer) => {
+              const waText = `Use code ${offer.code} on Xplorwing (${offer.benefitLabel})! ${window.location.origin}${offer.ctaLink}`;
+              const feat = Boolean(offer.isFeatured);
+              return (
+                <div
                   key={offer.id}
-                  onClick={() => setSelectedOffer(offer)}
-                  className={`relative overflow-hidden rounded-[20px] p-6 min-h-[190px] cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-xl ${offer.colors.cardBg}`}
+                  className="relative overflow-hidden rounded-2xl border p-5 flex flex-col justify-between gap-4 backdrop-blur-md shadow-none hover:-translate-y-1.5 transition-all duration-300 bg-white/55 border-[#0d2318]/[0.07] hover:bg-white/75 hover:border-[#0d2318]/12 hover:shadow-sm"
                 >
-                  {/* Big background emoji */}
-                  <div className="absolute -right-2 -bottom-2 text-[100px] opacity-[0.12] leading-none select-none pointer-events-none">
-                    {offer.emoji}
-                  </div>
-
-                  {/* Badge */}
-                  <div className={`inline-block rounded-md px-3 py-1 text-xs font-bold tracking-wide mb-3 ${offer.colors.badgeBg} ${offer.colors.badgeText}`}>
-                    {offer.category}
-                  </div>
-
-                  {/* Title */}
-                  <h3 className={`text-lg font-bold leading-tight mb-2 whitespace-pre-line ${offer.colors.title}`}>
-                    {offer.title}
-                  </h3>
-
-                  {/* Validity */}
-                  <p className={`text-xs mb-5 font-medium ${offer.colors.validity}`}>
-                    {offer.validity}
-                  </p>
-
-                  <div className="flex flex-col gap-2">
-                    {/* Coupon */}
-                    <div className={`inline-flex items-center gap-2 bg-white rounded-full px-4 py-2 border-[1.5px] border-dashed shadow-sm ${offer.colors.couponBorder} self-start`}>
-                      <span className={`text-sm ${offer.colors.couponText}`}>🏷</span>
-                      <span className={`text-sm font-bold tracking-wider ${offer.colors.couponText}`}>
-                        {offer.code}
-                      </span>
+                  <div className="relative z-10 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="h-8 w-8 rounded-full flex items-center justify-center bg-gradient-to-br from-[#e5fe96]/75 to-[#aef45f]/75 text-[#0d2318]">
+                        <BadgePercent className="h-4 w-4" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          feat
+                            ? "bg-[#0d2318] text-[#E5F76D]"
+                            : "bg-[#e5fe96]/55 border border-[#0d2318]/8 text-[#0d2318]"
+                        }`}>
+                          {feat ? "★ Featured" : offer.badgeLabel}
+                        </span>
+                        <span className="text-[11px] font-semibold text-muted-foreground">
+                          {offer.validityLabel}
+                        </span>
+                      </div>
                     </div>
-                    {/* T&C */}
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedOffer(offer);
-                      }}
-                      className={`text-[11px] font-semibold opacity-70 hover:opacity-100 hover:underline inline-block mt-1 bg-transparent border-none p-0 cursor-pointer text-left ${offer.colors.title}`}
+
+                    <div>
+                      <p className="text-xs font-bold mb-0.5 text-emerald-700">{offer.benefitLabel}</p>
+                      <h2 className="font-bold text-base text-[#0d2318] leading-snug">{offer.title}</h2>
+                    </div>
+
+                    {offer.description && (
+                      <p className="text-xs leading-relaxed text-muted-foreground">{offer.description}</p>
+                    )}
+
+                    {/* Frosted Coupon Code Button (Destinations Explore Now style) */}
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(offer)}
+                      aria-label={`Copy ${offer.code}`}
+                      className="w-full flex items-center justify-center gap-1.5 backdrop-blur-sm rounded-lg px-3 py-2 text-xs font-medium transition-colors bg-[#0d2318]/[0.06] hover:bg-[#0d2318]/[0.11] text-[#0d2318]"
                     >
-                      *T&amp;C Apply
+                      {copiedId === offer.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                          <span className="font-bold">Copied {offer.code}!</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="truncate">
+                            Code: <strong className="font-bold tracking-wide">{offer.code}</strong>
+                          </span>
+                          <Copy className="h-3.5 w-3.5 opacity-75 shrink-0" />
+                        </>
+                      )}
                     </button>
+
+                    {offer.terms.slice(0, 2).length > 0 && (
+                      <ul className="space-y-1">
+                        {offer.terms.slice(0, 2).map((t, idx) => (
+                          <li key={idx} className="flex items-center gap-1.5 text-xs text-[#0d2318]/80">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span className="truncate">{t}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
 
-                  {/* Foreground emoji */}
-                  <div className="absolute right-5 bottom-6 text-[56px] leading-none select-none pointer-events-none drop-shadow-md">
-                    {offer.emoji}
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </motion.div>
-          )}
-          
-          {!loading && filteredOffers.length === 0 && (
-            <div className="text-center py-20 text-muted-foreground">
-              No offers available for this category right now.
-            </div>
-          )}
-        </motion.div>
-
-        {/* Custom Terms & Conditions Modal */}
-        <AnimatePresence>
-          {selectedOffer && (
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-              onClick={() => setSelectedOffer(null)}
-            >
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                className="relative w-full max-w-md overflow-hidden bg-white rounded-3xl p-6 shadow-2xl dark:bg-slate-900 border border-slate-100 dark:border-slate-800"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Close button */}
-                <button 
-                  onClick={() => setSelectedOffer(null)}
-                  className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-all duration-200"
-                  aria-label="Close modal"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-
-                <div className="flex items-center gap-3 mb-4">
-                  <span className="text-3xl">{selectedOffer.emoji}</span>
-                  <div>
-                    <span className="text-xs font-bold text-primary tracking-wider uppercase">{selectedOffer.category} Offer</span>
-                    <h3 className="text-lg font-bold text-slate-850 dark:text-white leading-tight">
-                      Code: <span className="font-mono text-primary bg-primary/5 px-2 py-0.5 rounded-md border border-primary/20">{selectedOffer.code}</span>
-                    </h3>
+                  <div className="relative z-10 flex items-center gap-2 pt-2">
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="ghost"
+                      className="flex-1 h-9 text-xs rounded-lg font-semibold backdrop-blur-sm border transition-all shadow-none bg-gradient-to-r from-[#e5fe96]/55 to-[#aef45f]/55 hover:from-[#e5fe96]/80 hover:to-[#aef45f]/80 text-[#0d2318] border-[#0d2318]/10"
+                    >
+                      <Link to={offer.ctaLink}>{offer.ctaLabel}</Link>
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOffer(offer)}
+                      className="px-3 h-9 rounded-lg border text-[11px] font-semibold text-[#0d2318] transition-colors bg-[#0d2318]/[0.04] hover:bg-[#0d2318]/[0.08] border-[#0d2318]/10"
+                    >
+                      T&amp;C
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(waText)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Share ${offer.code} on WhatsApp`}
+                      className="h-9 w-9 rounded-lg border inline-flex items-center justify-center text-[#0d2318]/75 hover:text-[#0d2318] transition-colors bg-[#0d2318]/[0.04] hover:bg-[#0d2318]/[0.08] border-[#0d2318]/10"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                    </a>
                   </div>
                 </div>
-
-                <div className="mb-6">
-                  <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-2">Terms &amp; Conditions:</h4>
-                  <ul className="space-y-2">
-                    {selectedOffer.terms.map((term: string, idx: number) => (
-                      <li key={idx} className="flex gap-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        <span className="text-primary font-bold">•</span>
-                        <span>{term}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="flex justify-end">
-                  <button 
-                    onClick={() => setSelectedOffer(null)}
-                    className="w-full py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 active:scale-[0.98] transition-all duration-200"
-                  >
-                    Got it, thanks!
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              );
+            })}
+          </div>
+        )}
       </main>
+
+      <Dialog open={Boolean(selectedOffer)} onOpenChange={(o) => !o && setSelectedOffer(null)}>
+        <DialogContent className="sm:max-w-md">
+          {selectedOffer && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-[#0d2318]">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-[#E5F76D]/50 text-xs font-extrabold">
+                    {selectedOffer.code}
+                  </span>
+                  <span className="text-base">{selectedOffer.benefitLabel}</span>
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3 text-sm">
+                <p className="font-semibold text-[#0d2318]">{selectedOffer.title}</p>
+                <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
+                  {selectedOffer.terms.map((t, idx) => (
+                    <li key={idx}>{t}</li>
+                  ))}
+                </ul>
+                <div className="flex gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => handleCopy(selectedOffer)}
+                    className="flex-1 rounded-full"
+                  >
+                    <Copy className="h-3.5 w-3.5 mr-1.5" /> Copy Code
+                  </Button>
+                  <Button asChild className="flex-1 bg-[#0d2318] text-[#E5F76D] rounded-full">
+                    <Link to={selectedOffer.ctaLink}>{selectedOffer.ctaLabel}</Link>
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Footer />
     </div>
   );
-};
-
-export default Offers;
+}

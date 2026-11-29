@@ -701,8 +701,8 @@ export default function LocalAirportCabsSection() {
 
               {/* Price & Fare Summary UI */}
               {activeBookingType === "Airport Transfer" ? (
-                <div className="rounded-xl md:rounded-2xl border border-[#e2e8f0] p-3 md:p-4 bg-muted/20 space-y-1.5 md:space-y-2 text-xs md:text-sm shadow-sm">
-                  <p className="font-bold text-[#013220] mb-1">Fare Breakdown</p>
+                <div className="rounded-xl md:rounded-2xl border border-border p-3 md:p-4 bg-muted/20 space-y-1.5 md:space-y-2 text-xs md:text-sm shadow-sm">
+                  <p className="font-bold text-[#013220] dark:text-[#E5F76D] mb-1">Fare Breakdown</p>
 
                   {isCalculatingDistance ? (
                     <div className="flex items-center justify-center py-4 gap-2 text-muted-foreground">
@@ -830,7 +830,7 @@ export default function LocalAirportCabsSection() {
                 <Button
                   type="button"
                   disabled={isBookDisabled}
-                  className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#013220] text-white rounded-xl hover:bg-[#013220]/90 shadow-md disabled:opacity-50 disabled:pointer-events-none"
+                  className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#013220] text-white dark:bg-[#E5F76D] dark:text-[#0d2318] rounded-xl hover:bg-[#013220]/90 dark:hover:bg-[#d6ea5c] shadow-md disabled:opacity-50 disabled:pointer-events-none"
                   onClick={() => {
                     setIsVehicleSelectOpen(false);
                     handleOnlinePayment();
@@ -847,55 +847,73 @@ export default function LocalAirportCabsSection() {
   );
 
   return (
-    <section className="py-4 md:py-16 px-4">
-      <div className="container mx-auto max-w-6xl">
+    <section className="py-6 md:py-10 px-4">
+      <div className="container mx-auto max-w-5xl">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="text-center mb-6 md:mb-10"
+          className="text-center mb-5 md:mb-7"
         >
-          <h2 className="text-3xl font-bold text-foreground mb-4">Local & Airport Transfer</h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+          <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-2">Local & Airport Transfer</h2>
+          <p className="text-sm md:text-base text-muted-foreground max-w-xl mx-auto">
             Hassle-free airport drops, pickups, and local hourly rentals. Choose your vehicle and book instantly.
           </p>
         </motion.div>
 
         {vehicleSelectDialog}
 
-        {/* Mobile: swipe slider; Desktop: 2-column grid */}
+        {/* Mobile: swipe slider; Desktop: 2-column compact grid */}
         <div className="overflow-hidden w-full md:overflow-visible">
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth gap-0 md:gap-12 w-full"
+          className="flex md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth gap-0 md:gap-6 w-full"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none", paddingBottom: 20, marginBottom: -20 }}
         >
           {/* Airport Transfer card */}
           <div className="flex-shrink-0 w-full md:w-auto snap-center">
-            <div className="relative w-full rounded-[24px] overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.15)]">
-              <img src={airportCabsOriginalImg} alt="Airport Transfer Cabs" className="w-full h-[65vw] md:h-[400px] object-cover object-center block" />
-              <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
-              <button
-                onClick={() => openBookingFor("Airport Transfer")}
-                className="absolute bottom-4 right-4 px-5 py-2.5 rounded-full bg-[#013220] hover:bg-[#035939] text-white text-sm font-bold shadow-lg transition-all duration-200 hover:scale-105"
-              >
-                Book Airport Transfer
-              </button>
+            <div className="relative w-full h-[210px] sm:h-[225px] md:h-[235px] rounded-2xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.12)] group">
+              <img src={airportCabsOriginalImg} alt="Airport Transfer Cabs" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#0d2318] text-[11px] font-bold shadow-sm">
+                ✈ Airport Pickup & Drop
+              </span>
+              <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
+                <div className="text-white leading-tight">
+                  <p className="text-xs text-white/80">Starting from</p>
+                  <p className="text-base font-extrabold">₹1,099</p>
+                </div>
+                <button
+                  onClick={() => openBookingFor("Airport Transfer")}
+                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#0d2318] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
+                >
+                  Book Airport Transfer
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Local Rental card */}
           <div className="flex-shrink-0 w-full md:w-auto snap-center">
-            <div className="relative w-full rounded-[24px] overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.15)]">
-              <img src={airportCabsImg} alt="Local Cabs (4hrs & 8hrs)" className="w-full h-[65vw] md:h-[400px] object-cover object-center block" />
-              <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
-              <button
-                onClick={() => openBookingFor("4 Hours Local")}
-                className="absolute bottom-4 right-4 px-5 py-2.5 rounded-full bg-[#013220] hover:bg-[#035939] text-white text-sm font-bold shadow-lg transition-all duration-200 hover:scale-105"
-              >
-                Book Local Rental
-              </button>
+            <div className="relative w-full h-[210px] sm:h-[225px] md:h-[235px] rounded-2xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.12)] group">
+              <img src={airportCabsImg} alt="Local Cabs (4hrs & 8hrs)" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#0d2318] text-[11px] font-bold shadow-sm">
+                🕒 4 Hrs & 8 Hrs Local
+              </span>
+              <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
+                <div className="text-white leading-tight">
+                  <p className="text-xs text-white/80">Starting from</p>
+                  <p className="text-base font-extrabold">₹1,399</p>
+                </div>
+                <button
+                  onClick={() => openBookingFor("4 Hours Local")}
+                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#0d2318] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
+                >
+                  Book Local Rental
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -906,7 +924,7 @@ export default function LocalAirportCabsSection() {
           {[0, 1].map((i) => (
             <div
               key={i}
-              className={`h-2 rounded-full transition-all duration-300 ${activeIndex === i ? "w-6 bg-[#013220]" : "w-2 bg-[#013220]/20"
+              className={`h-2 rounded-full transition-all duration-300 ${activeIndex === i ? "w-6 bg-[#013220] dark:bg-[#E5F76D]" : "w-2 bg-[#013220]/20 dark:bg-[#E5F76D]/25"
                 }`}
             />
           ))}

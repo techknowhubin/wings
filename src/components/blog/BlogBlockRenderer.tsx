@@ -121,7 +121,7 @@ function EmbedCard({ block }: { block: ListingEmbedBlock }) {
           </div>
           {/* Details */}
           <div className="flex-1 p-5 flex flex-col justify-center">
-            <h4 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
+            <h4 className="text-lg font-bold text-foreground group-hover:text-primary-text transition-colors line-clamp-1">
               {title}
             </h4>
             <p className="text-sm text-muted-foreground mt-1">{location}</p>
@@ -314,7 +314,7 @@ export function BlogTableOfContents({ blocks }: { blocks: ContentBlock[] }) {
             >
               <a
                 href={`#${anchor}`}
-                className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                className="text-sm text-muted-foreground hover:text-primary-text transition-colors"
               >
                 {h.text}
               </a>

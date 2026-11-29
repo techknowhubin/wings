@@ -13,6 +13,7 @@ import { uploadDocument } from "@/lib/r2-upload";
 import { toast } from "sonner";
 import { DynamicLogo } from "@/components/DynamicLogo";
 import { useQueryClient } from "@tanstack/react-query";
+import { executeRoleBasedRedirect } from "@/lib/auth-routing";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -513,9 +514,32 @@ export default function UserOnboarding() {
       }).eq("id", user.id);
 
       toast.success("Welcome to Xplorwing! Your journey begins now.");
-      navigate("/");
+      await executeRoleBasedRedirect(user, navigate);
     } catch (err: any) {
       toast.error(err.message || "Something went wrong");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSkipRemaining = async () => {
+    if (!user) {
+      navigate("/");
+      return;
+    }
+    setSaving(true);
+    try {
+      const savedRole = (localStorage.getItem("pending_role") ?? "user") as "user" | "host";
+      const roleToAssign = savedRole === "host" ? "host" : "user";
+      await supabase.from("user_roles").upsert(
+        { user_id: user.id, role: roleToAssign },
+        { onConflict: "user_id,role" }
+      );
+      localStorage.removeItem("pending_role");
+      toast.info("You can complete this anytime from your Profile.");
+      await executeRoleBasedRedirect(user, navigate);
+    } catch {
+      navigate("/");
     } finally {
       setSaving(false);
     }
@@ -603,11 +627,9 @@ export default function UserOnboarding() {
                     </button>
                     <button
                       type="button"
+                      disabled={saving}
                       className="w-full text-xs text-gray-400 hover:text-gray-700 transition-colors py-1"
-                      onClick={() => {
-                        navigate("/");
-                        toast.info("You can complete this anytime from your Profile.");
-                      }}
+                      onClick={handleSkipRemaining}
                     >
                       Skip for now
                     </button>
@@ -893,15 +915,24 @@ export default function UserOnboarding() {
             </motion.div>
           </AnimatePresence>
 
-          {/* Back button */}
+          {/* Back & Skip remaining */}
           {step > 0 && step < TOTAL_STEPS - 1 && (
-            <div className="mt-5 text-center">
+            <div className="mt-5 flex items-center justify-center gap-4">
               <button
                 type="button"
                 onClick={goBack}
                 className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 transition-colors"
               >
                 <ChevronLeft className="h-3.5 w-3.5" /> Go back
+              </button>
+              <span className="text-gray-300">·</span>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSkipRemaining}
+                className="text-xs text-gray-500 hover:text-gray-800 underline underline-offset-2 transition-colors"
+              >
+                Skip remaining &amp; continue
               </button>
             </div>
           )}

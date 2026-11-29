@@ -2,61 +2,114 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Marquee from "@/components/Marquee";
 import SEOHead from "@/components/SEOHead";
+import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import CabFareSection from "@/components/CabFareSection";
+import HomeFAQ from "@/components/HomeFAQ";
 import { motion } from "framer-motion";
-import { Plane, Clock, Shield, MapPin, Phone } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ShieldCheck, Clock, Plane, Sparkles, CheckCircle2 } from "lucide-react";
 
-const features = [
-  { icon: Plane, title: "All Major Airports", desc: "Hyderabad, Bangalore, Chennai, Vizag, Goa & more" },
-  { icon: Clock, title: "24/7 Availability", desc: "Early morning or late night — we've got you covered" },
-  { icon: Shield, title: "Verified Drivers", desc: "Background-checked, professional chauffeurs" },
-  { icon: MapPin, title: "Flight Tracking", desc: "We monitor your flight for on-time pickup" },
+const PREMIUM_FEATURES = [
+  {
+    icon: ShieldCheck,
+    title: "Verified Chauffeurs",
+    desc: "Background-checked, uniformed drivers trained for safe and courteous highway & city travel.",
+  },
+  {
+    icon: Plane,
+    title: "24/7 Flight Tracking",
+    desc: "Real-time flight monitoring ensures punctual airport pickups and zero waiting stress.",
+  },
+  {
+    icon: Clock,
+    title: "Transparent Fixed Fares",
+    desc: "Upfront pricing with zero hidden surges across local hourly, airport, and outstation rides.",
+  },
+  {
+    icon: Sparkles,
+    title: "Sanitized Executive Fleet",
+    desc: "Well-maintained Sedans, MUVs, and SUVs inspected before every trip for comfort.",
+  },
 ];
 
 const AirportCabs = () => (
   <div className="min-h-screen flex flex-col">
     <SEOHead
-      title="Airport Cabs"
-      description="Book reliable airport cab services across India. Available 24/7 at Hyderabad, Bangalore, Chennai, Vizag, Goa and more airports. Verified drivers, flight tracking, and transparent pricing."
-      canonicalPath="/airport-cabs"
-      breadcrumbs={[{ name: "Home", url: "/" }, { name: "Airport Cabs", url: "/airport-cabs" }]}
+      title="Premium Cabs"
+      description="Book reliable local, airport transfer, and outstation premium cab services across India. Available 24/7 with verified chauffeurs and transparent pricing."
+      canonicalPath="/premium-cabs"
+      breadcrumbs={[{ name: "Home", url: "/" }, { name: "Premium Cabs", url: "/premium-cabs" }]}
     />
     <Marquee />
     <Header />
 
-    {/* Hero */}
-    <section className="bg-gradient-to-br from-primary/10 via-accent/5 to-primary/5 py-20">
-      <div className="container mx-auto px-4">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="text-center max-w-3xl mx-auto">
-          <h1 className="text-4xl md:text-5xl font-bold text-foreground mb-4">Airport Cab Services</h1>
-          <p className="text-lg text-muted-foreground mb-8">Hassle-free airport transfers across India's top cities</p>
-          <a href="https://wa.me/919492986413?text=Hi%2C%20I%20need%20an%20airport%20cab" target="_blank" rel="noreferrer">
-            <Button variant="gradient" className="rounded-full h-14 px-8 text-base gap-2">
-              <Phone className="h-4 w-4" /> Book Airport Cab via WhatsApp
-            </Button>
-          </a>
+    <main className="flex-grow flex flex-col">
+      {/* About Premium Cabs Section */}
+      <section className="container mx-auto px-4 pt-10 pb-6 md:pt-14 md:pb-8">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45 }}
+          className="rounded-3xl border border-border bg-card/70 backdrop-blur-sm p-6 md:p-10 text-center max-w-4xl mx-auto"
+        >
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E5F76D]/55 border border-[#0d2318]/10 text-[#0d2318] text-xs font-bold mb-4">
+            About Xplorwing Premium Cabs
+          </span>
+          <h1 className="text-3xl md:text-4xl font-bold text-foreground tracking-tight mb-3">
+            Seamless Chauffeur-Driven Rides Across India
+          </h1>
+          <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto leading-relaxed mb-5">
+            Whether you need an on-time airport pickup, flexible local hourly rental, or a comfortable intercity outstation trip, Xplorwing Premium Cabs pairs clean executive vehicles with verified local drivers and upfront pricing.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs md:text-sm font-medium text-foreground/85">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 text-primary-text" /> On-Time Guarantee
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 text-primary-text" /> Instant Online &amp; WhatsApp Booking
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 text-primary-text" /> 24/7 Live Trip Support
+            </span>
+          </div>
         </motion.div>
-      </div>
-    </section>
+      </section>
 
-    {/* Features */}
-    <section className="container mx-auto px-4 py-16">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {features.map((f, i) => (
-          <motion.div key={f.title} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.1 }} className="glass-effect rounded-2xl p-6 text-center hover-lift">
-            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
-              <f.icon className="h-5 w-5 text-primary-text" />
-            </div>
-            <h3 className="text-base font-bold text-foreground mb-2">{f.title}</h3>
-            <p className="text-sm text-muted-foreground">{f.desc}</p>
-          </motion.div>
-        ))}
-      </div>
-    </section>
+      {/* Key Features of Premium Cabs */}
+      <section className="container mx-auto px-4 py-8 md:py-10">
+        <div className="text-center mb-6 md:mb-8">
+          <h2 className="text-2xl md:text-3xl font-bold text-foreground">
+            Why Ride With Premium Cabs
+          </h2>
+          <p className="text-sm md:text-base text-muted-foreground mt-1">
+            Built for comfort, reliability, and peace of mind on every kilometer.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+          {PREMIUM_FEATURES.map((f, i) => (
+            <motion.div
+              key={f.title}
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.35, delay: i * 0.08 }}
+              className="glass-effect rounded-2xl p-5 md:p-6 text-center hover-lift border border-border/60"
+            >
+              <div className="w-11 h-11 rounded-xl bg-primary/15 flex items-center justify-center mx-auto mb-3.5">
+                <f.icon className="h-5 w-5 text-primary-text" />
+              </div>
+              <h3 className="text-base font-bold text-foreground mb-1.5">{f.title}</h3>
+              <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
+            </motion.div>
+          ))}
+        </div>
+      </section>
 
-    {/* Fare Calculator */}
-    <CabFareSection />
+      <LocalAirportCabsSection />
+      <div className="pt-2 md:pt-16">
+        <CabFareSection />
+      </div>
+      <HomeFAQ variant="outstation-cabs" />
+    </main>
 
     <Footer />
   </div>

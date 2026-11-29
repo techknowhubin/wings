@@ -69,7 +69,7 @@ export function HubPackageDetailsModal({ pkg, assignment, isOpen, onClose, onTog
 
               <div>
                 <div className="flex items-center gap-2 mb-2">
-                  <span className="bg-primary/10 text-primary px-2.5 py-0.5 rounded-full text-xs font-bold uppercase">{pkg.category}</span>
+                  <span className="bg-primary/10 text-primary-text px-2.5 py-0.5 rounded-full text-xs font-bold uppercase">{pkg.category}</span>
                   <span className="text-xs text-muted-foreground uppercase font-bold">Status: {pkg.status}</span>
                 </div>
                 <h1 className="text-3xl md:text-4xl font-bold mb-3">{pkg.name}</h1>

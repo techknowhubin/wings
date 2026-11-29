@@ -265,7 +265,7 @@ export default function AdminTravellerKYC() {
         <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
-              <User className="h-5 w-5 text-primary" />
+              <User className="h-5 w-5 text-primary-text" />
               {selected?.full_name}
             </SheetTitle>
           </SheetHeader>

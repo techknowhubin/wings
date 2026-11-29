@@ -185,7 +185,7 @@ const HelpCenter = () => {
           <p className="text-muted-foreground text-sm mb-4">
             By using Xplorwing, you agree to our terms of service. Please read the full document carefully before booking or listing services on our platform.
           </p>
-          <a href="/terms" className="text-primary font-semibold text-sm hover:underline">Read Full Terms &amp; Conditions →</a>
+          <a href="/terms" className="text-primary-text font-semibold text-sm hover:underline">Read Full Terms &amp; Conditions →</a>
         </motion.div>
       </section>
 
@@ -201,7 +201,7 @@ const HelpCenter = () => {
           <p className="text-muted-foreground text-sm mb-4">
             Your privacy matters to us. We are committed to protecting your personal data and being transparent about how we collect, use, and share information.
           </p>
-          <a href="/privacy" className="text-primary font-semibold text-sm hover:underline">Read Full Privacy Policy →</a>
+          <a href="/privacy" className="text-primary-text font-semibold text-sm hover:underline">Read Full Privacy Policy →</a>
         </motion.div>
       </section>
 

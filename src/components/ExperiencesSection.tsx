@@ -19,14 +19,21 @@ export default function ExperiencesSection() {
   const [packages, setPackages] = useState<PackageCard[]>([]);
 
   useEffect(() => {
-    const fetch = async () => {
+    const loadPackages = async () => {
       try {
-        // Show packages that are published via assignments AND have status === 'published'
-        const { data: assignments } = await supabase
-          .from("package_assignments")
-          .select("tour_packages (id, slug, name, destination, adult_price, cover_image, category, duration, status)")
-          .eq("status", "published")
-          .limit(6);
+        const [{ data: assignments }, { data: allPkgs }] = await Promise.all([
+          supabase
+            .from("package_assignments")
+            .select("tour_packages (id, slug, name, destination, adult_price, cover_image, category, duration, status)")
+            .eq("status", "published")
+            .limit(6),
+          supabase
+            .from("tour_packages")
+            .select("id, slug, name, destination, adult_price, cover_image, category, duration")
+            .eq("status", "published")
+            .order("created_at", { ascending: false })
+            .limit(6),
+        ]);
 
         if (assignments && assignments.length > 0) {
           const seen = new Set<string>();
@@ -43,14 +50,6 @@ export default function ExperiencesSection() {
           }
         }
 
-        // Fallback: show published tour packages even without hub assignment
-        const { data: allPkgs } = await supabase
-          .from("tour_packages")
-          .select("id, slug, name, destination, adult_price, cover_image, category, duration")
-          .eq("status", "published")
-          .order("created_at", { ascending: false })
-          .limit(6);
-
         if (allPkgs && allPkgs.length > 0) {
           setPackages(allPkgs as PackageCard[]);
         }
@@ -58,19 +57,14 @@ export default function ExperiencesSection() {
         console.warn("ExperiencesSection: failed to load packages", err);
       }
     };
-    fetch();
+    loadPackages();
   }, []);
 
   if (packages.length === 0) return null;
 
   return (
-    <section className="container mx-auto px-4 py-16">
-      <motion.div
-        initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }}
-        transition={{ duration: 0.5 }}
-        viewport={{ once: true }}
-      >
+    <section className="container mx-auto px-4 py-12">
+      <div>
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-3xl font-bold text-foreground">Featured Experiences</h2>
@@ -100,6 +94,8 @@ export default function ExperiencesSection() {
                     <img
                       src={pkg.cover_image}
                       alt={pkg.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                     />
                   ) : (
@@ -128,7 +124,7 @@ export default function ExperiencesSection() {
             </Link>
           ))}
         </div>
-      </motion.div>
+      </div>
     </section>
   );
 }

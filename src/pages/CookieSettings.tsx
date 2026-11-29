@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Footerdemo } from "@/components/ui/footer-section";
-import { DynamicLogo } from "@/components/DynamicLogo";
+import Header from "@/components/Header";
+import Marquee from "@/components/Marquee";
 import { useCookieConsent } from "@/contexts/CookieConsentContext";
 import { useToast } from "@/hooks/use-toast";
 
@@ -22,7 +23,7 @@ interface CategoryProps {
 const Category = ({ icon, title, description, bullets, checked, disabled, onToggle }: CategoryProps) => (
   <div className="flex flex-col sm:flex-row sm:items-start gap-4 py-6">
     <div className="flex items-center gap-3 sm:w-8 shrink-0">
-      <span className="text-primary">{icon}</span>
+      <span className="text-primary-text">{icon}</span>
     </div>
     <div className="flex-1 min-w-0">
       <div className="flex items-center justify-between gap-4 mb-2">
@@ -71,17 +72,8 @@ const CookieSettings = () => {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* Nav */}
-      <header className="border-b border-border bg-background/95 backdrop-blur sticky top-0 z-40">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link to="/">
-            <DynamicLogo lightHeightClass="h-8" darkHeightClass="h-[43px]" />
-          </Link>
-          <Link to="/" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-            ← Back to Home
-          </Link>
-        </div>
-      </header>
+      <Marquee />
+      <Header />
 
       <main className="container mx-auto px-4 py-12 max-w-2xl">
         <div className="mb-8">
@@ -95,7 +87,7 @@ const CookieSettings = () => {
         {/* Status badge */}
         {hasResponded && (
           <div className="mb-6 px-4 py-3 rounded-xl bg-primary/8 border border-primary/20 text-sm text-foreground flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+            <ShieldCheck className="h-4 w-4 text-primary-text shrink-0" />
             Your preferences are saved.{" "}
             {consent?.timestamp && (
               <span className="text-muted-foreground">

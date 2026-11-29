@@ -1,11 +1,10 @@
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { Moon, Sun, Menu, User, Heart, X, Home, Car, Bike, Compass, MapPin, ChevronRight, Building, Palmtree, LogOut, LayoutDashboard, Settings } from "lucide-react";
+import { Moon, Sun, Menu, User, Heart, X, Home, Car, Bike, Compass, MapPin, ChevronRight, Building, Palmtree, LogOut, LayoutDashboard, Settings, Tag, Info, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/ThemeProvider";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import MegaMenu from "./MegaMenu";
 import { DynamicLogo } from "./DynamicLogo";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useListings";
@@ -20,18 +19,36 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import ButtonWithIcon from "@/components/ui/button-with-icon";
+import { OfferSealIcon } from "@/components/ui/offer-seal-icon";
+import { useAvailableServices, type ServiceKey } from "@/hooks/useAvailableServices";
 
+const desktopNavLinks: { label: string; to: string; serviceKey?: ServiceKey; hasOfferBadge?: boolean }[] = [
+  { label: "Home", to: "/" },
+  { label: "Home Stays", to: "/stays", serviceKey: "stays" },
+  { label: "Hotels", to: "/hotels", serviceKey: "hotels" },
+  { label: "Resorts", to: "/resorts", serviceKey: "resorts" },
+  { label: "Bike Rentals", to: "/bikes", serviceKey: "bikes" },
+  { label: "Car Rentals", to: "/cars", serviceKey: "cars" },
+  { label: "Experiences", to: "/experiences" },
+  { label: "Cabs", to: "/premium-cabs" },
+  { label: "Offers", to: "/offers", hasOfferBadge: true },
+  { label: "About", to: "/about" },
+  { label: "Contact Us", to: "/contact" },
+];
 
-
-const mobileNavLinks = [
-  { label: "Home Stays", icon: Home, to: "/stays" },
-  { label: "Hotels", icon: Building, to: "/hotels" },
-  { label: "Resorts", icon: Palmtree, to: "/resorts" },
+const mobileNavLinks: { label: string; icon: typeof Home; to: string; serviceKey?: ServiceKey; hasOfferBadge?: boolean }[] = [
+  { label: "Home", icon: Home, to: "/" },
+  { label: "Home Stays", icon: Home, to: "/stays", serviceKey: "stays" },
+  { label: "Hotels", icon: Building, to: "/hotels", serviceKey: "hotels" },
+  { label: "Resorts", icon: Palmtree, to: "/resorts", serviceKey: "resorts" },
   { label: "Packages/Experiences", icon: Compass, to: "/experiences" },
-  { label: "Outstation Cabs", icon: Car, to: "/outstation-cabs" },
-  { label: "Bike Rentals", icon: Bike, to: "/bikes" },
-  { label: "Car Rentals", icon: Car, to: "/cars" },
+  { label: "Cabs", icon: Car, to: "/premium-cabs" },
+  { label: "Offers", icon: Tag, to: "/offers", hasOfferBadge: true },
+  { label: "Bike Rentals", icon: Bike, to: "/bikes", serviceKey: "bikes" },
+  { label: "Car Rentals", icon: Car, to: "/cars", serviceKey: "cars" },
   { label: "Destinations", icon: MapPin, to: "/destinations" },
+  { label: "About", icon: Info, to: "/about" },
+  { label: "Contact Us", icon: Phone, to: "/contact" },
 ];
 
 const Header = () => {
@@ -40,6 +57,13 @@ const Header = () => {
   const { user, signOut, getUserRole } = useAuth();
   const { data: profile } = useProfile(user?.id);
   const { selectedCity, setShowCityPicker } = useCity();
+  const availableServices = useAvailableServices();
+  const visibleDesktopLinks = desktopNavLinks.filter(
+    (item) => !item.serviceKey || availableServices[item.serviceKey]
+  );
+  const visibleMobileLinks = mobileNavLinks.filter(
+    (item) => !item.serviceKey || availableServices[item.serviceKey]
+  );
   const [role, setRole] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
@@ -95,43 +119,16 @@ const Header = () => {
 
             {/* Navigation */}
             <nav className="hidden xl:flex flex-none items-center justify-center gap-1">
-              <MegaMenu />
-              <Link
-                to="/stays"
-                className="text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 2xl:px-3 py-2 rounded-lg nav-link-hover whitespace-nowrap"
-              >
-                Home Stays
-              </Link>
-              <Link
-                to="/hotels"
-                className="text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 2xl:px-3 py-2 rounded-lg nav-link-hover whitespace-nowrap"
-              >
-                Hotels
-              </Link>
-              <Link
-                to="/resorts"
-                className="text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 2xl:px-3 py-2 rounded-lg nav-link-hover whitespace-nowrap"
-              >
-                Resorts
-              </Link>
-              <Link
-                to="/bikes"
-                className="text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 2xl:px-3 py-2 rounded-lg nav-link-hover whitespace-nowrap"
-              >
-                Bike Rentals
-              </Link>
-              <Link
-                to="/cars"
-                className="text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 2xl:px-3 py-2 rounded-lg nav-link-hover whitespace-nowrap"
-              >
-                Car Rentals
-              </Link>
-              <Link
-                to="/experiences"
-                className="text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 xl:px-3 py-2 rounded-lg nav-link-hover whitespace-nowrap"
-              >
-                Experiences
-              </Link>
+              {visibleDesktopLinks.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="inline-flex items-center justify-center gap-1.5 text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 2xl:px-3 py-1.5 rounded-lg nav-link-hover whitespace-nowrap leading-tight"
+                >
+                  <span>{item.label}</span>
+                  {item.hasOfferBadge && <OfferSealIcon className="h-4 w-4" />}
+                </Link>
+              ))}
             </nav>
 
             {/* Right Side Actions */}
@@ -151,18 +148,16 @@ const Header = () => {
                 )}
               </Button>
 
-              {location.pathname === '/' && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="md:hidden rounded-full text-[#013220] dark:text-[#E5F76E]"
-                  onClick={() => setShowCityPicker(true)}
-                  aria-label="Change city"
-                  title="Change city"
-                >
-                  <MapPin className="h-5 w-5" />
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden rounded-full text-[#013220] dark:text-[#E5F76E]"
+                onClick={() => setShowCityPicker(true)}
+                aria-label="Change city"
+                title="Change city"
+              >
+                <MapPin className="h-5 w-5" />
+              </Button>
 
               <Button
                 variant="ghost"
@@ -246,19 +241,17 @@ const Header = () => {
                 </>
               )}
 
-              {location.pathname === '/' && (
-                <Button
-                  variant="ghost"
-                  className="hidden md:flex items-center gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all group"
-                  onClick={() => setShowCityPicker(true)}
-                  title="Click to change city"
-                >
-                  <MapPin className="h-4 w-4" />
-                  <span className="text-sm font-medium capitalize truncate max-w-[120px]">
-                    {selectedCity || "Select City"}
-                  </span>
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                className="hidden md:flex items-center gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all group"
+                onClick={() => setShowCityPicker(true)}
+                title="Click to change city"
+              >
+                <MapPin className="h-4 w-4" />
+                <span className="text-sm font-medium capitalize truncate max-w-[120px]">
+                  {selectedCity || "Select City"}
+                </span>
+              </Button>
 
               <Button
                 variant="ghost"
@@ -312,7 +305,7 @@ const Header = () => {
               {/* Nav links */}
               <div className="flex-1 overflow-y-auto py-4 px-3">
                 <div className="space-y-1">
-                  {mobileNavLinks.map((link, i) => (
+                  {visibleMobileLinks.map((link, i) => (
                     <motion.div
                       key={link.to}
                       initial={{ opacity: 0, x: 20 }}
@@ -327,9 +320,12 @@ const Header = () => {
                         <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                           <link.icon className="h-4 w-4 text-primary-text group-hover:text-primary-foreground transition-colors" />
                         </div>
-                        <span className="text-sm font-semibold text-foreground group-hover:text-primary-text transition-colors">
-                          {link.label}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-foreground group-hover:text-primary-text transition-colors">
+                            {link.label}
+                          </span>
+                          {link.hasOfferBadge && <OfferSealIcon className="h-4 w-4" />}
+                        </div>
                         <ChevronRight className="h-4 w-4 ml-auto text-muted-foreground group-hover:text-primary-text transition-colors" />
                       </Link>
                     </motion.div>

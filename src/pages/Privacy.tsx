@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { DynamicLogo } from "@/components/DynamicLogo";
+import Header from "@/components/Header";
+import Marquee from "@/components/Marquee";
 import Footer from "@/components/Footer";
 
 const SECTIONS = [
@@ -58,20 +59,8 @@ export default function Privacy() {
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-primary/10" style={{ '--primary': '156 25% 35%', '--primary-foreground': '0 0% 100%' } as React.CSSProperties}>
-      {/* Header */}
-      <div className="border-b border-border bg-card/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <button onClick={() => navigate("/")} className="transition-transform hover:scale-105 active:scale-95">
-            <DynamicLogo />
-          </button>
-          <div className="flex items-center gap-4">
-            <span className="hidden sm:inline-flex text-[10px] font-bold tracking-widest uppercase text-muted-foreground bg-muted px-3 py-1 rounded-full">Legal Document</span>
-            <Button variant="ghost" size="sm" asChild className="text-muted-foreground hover:text-foreground">
-              <Link to="/"><ArrowLeft className="h-4 w-4 mr-2" /> Back to Home</Link>
-            </Button>
-          </div>
-        </div>
-      </div>
+      <Marquee />
+      <Header />
 
       <div className="max-w-7xl mx-auto px-4 py-8 flex flex-col lg:grid lg:grid-cols-[280px_1fr] gap-8">
 
@@ -80,7 +69,7 @@ export default function Privacy() {
           <Card className="sticky top-24 max-h-[calc(100vh-120px)] overflow-hidden flex flex-col border-border/60 shadow-sm">
             <div className="p-5 border-b border-border bg-muted/30">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+                <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary-text border border-primary/20">
                   <Shield className="h-5 w-5" />
                 </div>
                 <div>
@@ -102,7 +91,7 @@ export default function Privacy() {
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                     )}
                   >
-                    <item.icon className={cn("h-3.5 w-3.5 shrink-0", activeSection === item.id ? "text-primary-foreground" : "text-muted-foreground group-hover:text-primary transition-colors")} />
+                    <item.icon className={cn("h-3.5 w-3.5 shrink-0", activeSection === item.id ? "text-primary-foreground" : "text-muted-foreground group-hover:text-primary-text transition-colors")} />
                     <span className="truncate">{item.label}</span>
                   </button>
                 ))}
@@ -144,10 +133,10 @@ export default function Privacy() {
               <Shield className="h-32 w-32" />
             </div>
             <div className="relative z-10 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[10px] font-bold tracking-widest uppercase mb-6">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary-text text-[10px] font-bold tracking-widest uppercase mb-6">
                 <Lock className="h-3 w-3" /> Data Protection
               </div>
-              <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight mb-4">Privacy <span className="text-primary">Policy</span></h1>
+              <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight mb-4">Privacy <span className="text-primary-text">Policy</span></h1>
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
                 <span className="flex items-center gap-1.5"><RefreshCw className="h-3 w-3" /> Effective: May 1, 2025</span>
                 <span className="flex items-center gap-1.5"><MapPin className="h-3 w-3" /> Bangalore, India</span>
@@ -162,7 +151,7 @@ export default function Privacy() {
               <section id="p1" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">01</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">01</span>
                     <h2 className="text-2xl font-bold tracking-tight">Overview</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -181,7 +170,7 @@ export default function Privacy() {
               <section id="p2" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">02</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">02</span>
                     <h2 className="text-2xl font-bold tracking-tight">Information We Collect</h2>
                   </div>
                   <div className="space-y-6 text-muted-foreground leading-relaxed text-sm">
@@ -198,7 +187,7 @@ export default function Privacy() {
                         { t: "Provider Data", m: "For Service Providers: business name, GST/PAN, bank account details for payouts, listing content, and KYC documents." },
                       ].map((row, i) => (
                         <div key={i} className="p-5 rounded-xl border border-border bg-muted/20 hover:bg-muted/40 transition-colors">
-                          <p className="font-bold text-primary mb-1 text-sm">{row.t}</p>
+                          <p className="font-bold text-primary-text mb-1 text-sm">{row.t}</p>
                           <p className="text-xs text-muted-foreground leading-relaxed">{row.m}</p>
                         </div>
                       ))}
@@ -213,7 +202,7 @@ export default function Privacy() {
               <section id="p3" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">03</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">03</span>
                     <h2 className="text-2xl font-bold tracking-tight">How We Use Your Data</h2>
                   </div>
                   <div className="space-y-3 text-muted-foreground text-sm">
@@ -230,7 +219,7 @@ export default function Privacy() {
                       "Run loyalty programs (X-Points) and promotional campaigns where you have opted in.",
                     ].map((item, i) => (
                       <div key={i} className="flex items-start gap-3 p-3 rounded-lg hover:bg-muted/30 transition-colors">
-                        <span className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[9px] font-bold shrink-0 mt-0.5">{String(i + 1).padStart(2, "0")}</span>
+                        <span className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center text-primary-text text-[9px] font-bold shrink-0 mt-0.5">{String(i + 1).padStart(2, "0")}</span>
                         <p className="leading-relaxed">{item}</p>
                       </div>
                     ))}
@@ -244,7 +233,7 @@ export default function Privacy() {
               <section id="p4" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">04</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">04</span>
                     <h2 className="text-2xl font-bold tracking-tight">Legal Basis for Processing (DPDP Act, 2023)</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -258,7 +247,7 @@ export default function Privacy() {
                       ].map((row, i) => (
                         <div key={i} className="p-5 rounded-xl border border-border bg-muted/20 flex gap-4">
                           <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                            <UserCheck className="h-4 w-4 text-primary" />
+                            <UserCheck className="h-4 w-4 text-primary-text" />
                           </div>
                           <div>
                             <p className="font-bold text-foreground text-sm mb-1">{row.t}</p>
@@ -277,7 +266,7 @@ export default function Privacy() {
               <section id="p5" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">05</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">05</span>
                     <h2 className="text-2xl font-bold tracking-tight">Sharing of Data</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -292,7 +281,7 @@ export default function Privacy() {
                         { t: "Business Transfers", m: "In the event of a merger, acquisition, or asset sale, personal data may be transferred. We will notify you before your data becomes subject to a different privacy policy." },
                       ].map((row, i) => (
                         <div key={i} className="p-5 rounded-xl border border-border bg-muted/20 hover:bg-muted/40 transition-colors">
-                          <p className="font-bold text-primary mb-1 text-sm">{row.t}</p>
+                          <p className="font-bold text-primary-text mb-1 text-sm">{row.t}</p>
                           <p className="text-xs text-muted-foreground leading-relaxed">{row.m}</p>
                         </div>
                       ))}
@@ -307,7 +296,7 @@ export default function Privacy() {
               <section id="p6" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">06</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">06</span>
                     <h2 className="text-2xl font-bold tracking-tight">Cookies &amp; Tracking</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -319,7 +308,7 @@ export default function Privacy() {
                         { t: "Preference Cookies", m: "Store your choices such as dark mode, language, and selected region." },
                       ].map((row, i) => (
                         <div key={i} className="p-4 rounded-xl border border-border bg-muted/20 flex gap-3 items-start">
-                          <Cookie className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                          <Cookie className="h-4 w-4 text-primary-text mt-0.5 shrink-0" />
                           <div>
                             <p className="font-semibold text-foreground text-xs mb-0.5">{row.t}</p>
                             <p className="text-xs leading-relaxed">{row.m}</p>
@@ -338,7 +327,7 @@ export default function Privacy() {
               <section id="p7" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">07</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">07</span>
                     <h2 className="text-2xl font-bold tracking-tight">Data Retention</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -378,7 +367,7 @@ export default function Privacy() {
               <section id="p8" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">08</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">08</span>
                     <h2 className="text-2xl font-bold tracking-tight">Your Rights</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -393,12 +382,12 @@ export default function Privacy() {
                         { t: "Right to Withdraw Consent", m: "Withdraw consent for processing at any time. Withdrawal will not affect the legality of prior processing." },
                       ].map((row, i) => (
                         <div key={i} className="p-4 rounded-xl border border-border bg-muted/20 hover:bg-muted/40 transition-colors">
-                          <p className="font-bold text-primary text-xs mb-1">{row.t}</p>
+                          <p className="font-bold text-primary-text text-xs mb-1">{row.t}</p>
                           <p className="text-xs text-muted-foreground leading-relaxed">{row.m}</p>
                         </div>
                       ))}
                     </div>
-                    <p>To exercise any right, email <a href="mailto:privacy@xplorwing.com" className="text-primary underline underline-offset-2 hover:opacity-80">privacy@xplorwing.com</a>. We will respond within <strong>30 days</strong>.</p>
+                    <p>To exercise any right, email <a href="mailto:privacy@xplorwing.com" className="text-primary-text underline underline-offset-2 hover:opacity-80">privacy@xplorwing.com</a>. We will respond within <strong>30 days</strong>.</p>
                   </div>
                 </div>
               </section>
@@ -409,7 +398,7 @@ export default function Privacy() {
               <section id="p9" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">09</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">09</span>
                     <h2 className="text-2xl font-bold tracking-tight">Security</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -429,7 +418,7 @@ export default function Privacy() {
                         </div>
                       ))}
                     </div>
-                    <p className="text-xs">No system is completely secure. If you believe your account has been compromised, contact us immediately at <a href="mailto:security@xplorwing.com" className="text-primary underline underline-offset-2">security@xplorwing.com</a>.</p>
+                    <p className="text-xs">No system is completely secure. If you believe your account has been compromised, contact us immediately at <a href="mailto:security@xplorwing.com" className="text-primary-text underline underline-offset-2">security@xplorwing.com</a>.</p>
                   </div>
                 </div>
               </section>
@@ -440,7 +429,7 @@ export default function Privacy() {
               <section id="p10" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">10</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">10</span>
                     <h2 className="text-2xl font-bold tracking-tight">Children's Privacy</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -460,7 +449,7 @@ export default function Privacy() {
               <section id="p11" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">11</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">11</span>
                     <h2 className="text-2xl font-bold tracking-tight">Policy Updates</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -488,7 +477,7 @@ export default function Privacy() {
               <section id="p12" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">12</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">12</span>
                     <h2 className="text-2xl font-bold tracking-tight">Account &amp; Data Deletion</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -499,7 +488,7 @@ export default function Privacy() {
                         "Email us at privacy@xplorwing.com with your registered email address and the subject line 'Account Deletion Request'.",
                       ].map((item, i) => (
                         <li key={i} className="flex items-start gap-3 p-3 rounded-lg bg-muted/20">
-                          <span className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[9px] font-bold shrink-0">{i + 1}</span>
+                          <span className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center text-primary-text text-[9px] font-bold shrink-0">{i + 1}</span>
                           <span>{item}</span>
                         </li>
                       ))}
@@ -515,7 +504,7 @@ export default function Privacy() {
               <section id="p13" className="scroll-mt-24">
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
-                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary shrink-0 border border-primary/20 shadow-sm">13</span>
+                    <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">13</span>
                     <h2 className="text-2xl font-bold tracking-tight">Contact Us</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
@@ -523,8 +512,8 @@ export default function Privacy() {
                     <div className="p-6 rounded-2xl border border-border bg-muted/20 space-y-3">
                       <p className="font-bold text-foreground">WINGSNNESTS ECO SOLUTIONS PVT LTD</p>
                       <div className="space-y-2 text-sm">
-                        <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary shrink-0" />#161, 1st Floor, 9th Cross, Somasandrapalya, Sector 2 HSR Layout, Bangalore – 560102, Karnataka, India</p>
-                        <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-primary shrink-0" /><a href="mailto:privacy@xplorwing.com" className="text-primary underline underline-offset-2 hover:opacity-80">privacy@xplorwing.com</a></p>
+                        <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary-text shrink-0" />#161, 1st Floor, 9th Cross, Somasandrapalya, Sector 2 HSR Layout, Bangalore – 560102, Karnataka, India</p>
+                        <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-primary-text shrink-0" /><a href="mailto:privacy@xplorwing.com" className="text-primary-text underline underline-offset-2 hover:opacity-80">privacy@xplorwing.com</a></p>
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">We aim to respond to all privacy-related queries within <strong>30 business days</strong>. If you are unsatisfied with our response, you may escalate to the Data Protection Board of India once it is constituted under the DPDP Act, 2023.</p>

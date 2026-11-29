@@ -337,7 +337,7 @@ export default function HostNotifications() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-primary/10 via-background to-background p-6 rounded-3xl border border-border/80 shadow-sm">
         <div>
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary relative">
+            <div className="h-10 w-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary-text relative">
               <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 h-3.5 w-3.5 bg-rose-500 rounded-full flex items-center justify-center text-[9px] text-white font-bold animate-pulse">
@@ -357,7 +357,7 @@ export default function HostNotifications() {
               onClick={handleMarkAllAsRead}
               variant="outline"
               size="sm"
-              className="rounded-2xl h-10 gap-2 border-primary/20 hover:bg-primary/5 hover:text-primary transition-all duration-200"
+              className="rounded-2xl h-10 gap-2 border-primary/20 hover:bg-primary/5 hover:text-primary-text transition-all duration-200"
             >
               <CheckCheck className="h-4 w-4" />
               Mark all as read
@@ -433,7 +433,7 @@ export default function HostNotifications() {
               {count > 0 && (
                 <span
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                    isSelected ? 'bg-primary-foreground text-primary' : 'bg-muted text-muted-foreground'
+                    isSelected ? 'bg-primary-foreground text-primary-text' : 'bg-muted text-muted-foreground'
                   }`}
                 >
                   {count}
@@ -511,7 +511,7 @@ export default function HostNotifications() {
                           <div className="flex items-center gap-2">
                             <h4
                               className={`text-sm font-bold truncate ${
-                                n.is_read ? 'text-foreground' : 'text-primary'
+                                n.is_read ? 'text-foreground' : 'text-primary-text'
                               }`}
                             >
                               {n.title}
@@ -536,7 +536,7 @@ export default function HostNotifications() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 rounded-xl hover:bg-primary/10 hover:text-primary"
+                            className="h-8 w-8 rounded-xl hover:bg-primary/10 hover:text-primary-text"
                             onClick={(e) => handleMarkAsRead(e, n.id)}
                             title="Mark as read"
                           >
@@ -594,7 +594,7 @@ export default function HostNotifications() {
                             ? 'payments'
                             : selectedNotification.type || 'default'
                         ]?.icon || Bell;
-                      return <CatIcon className="h-4.5 w-4.5 text-primary" />;
+                      return <CatIcon className="h-4.5 w-4.5 text-primary-text" />;
                     })()}
                   </div>
                   <div>
@@ -619,7 +619,7 @@ export default function HostNotifications() {
                 {/* Reference Details Section */}
                 {detailLoading ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-2">
-                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <Loader2 className="h-6 w-6 animate-spin text-primary-text" />
                     <p className="text-xs text-muted-foreground font-semibold">Loading associated details...</p>
                   </div>
                 ) : (
@@ -680,7 +680,7 @@ export default function HostNotifications() {
 
                           <div className="flex justify-between items-center bg-primary/5 p-3 rounded-2xl border border-primary/10">
                             <span className="text-xs font-semibold text-foreground">Total Price (Commission Paid)</span>
-                            <span className="text-sm font-black text-primary">₹{refDetails.total_price?.toLocaleString('en-IN')}</span>
+                            <span className="text-sm font-black text-primary-text">₹{refDetails.total_price?.toLocaleString('en-IN')}</span>
                           </div>
                         </div>
                       )}

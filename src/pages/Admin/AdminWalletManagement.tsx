@@ -178,7 +178,7 @@ export default function AdminWalletManagement() {
             </CardHeader>
             <CardContent>
               {settingsLoading ? (
-                <div className="flex items-center justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+                <div className="flex items-center justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-primary-text" /></div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl">
                   <div className="space-y-2 col-span-full">
@@ -317,7 +317,7 @@ export default function AdminWalletManagement() {
                     <button
                       key={u.id}
                       onClick={() => setSelectedUser(u)}
-                      className={`w-full text-left p-3 text-sm transition-colors ${selectedUser?.id === u.id ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
+                      className={`w-full text-left p-3 text-sm transition-colors ${selectedUser?.id === u.id ? "bg-primary/10 text-primary-text" : "hover:bg-muted"}`}
                     >
                       <p className="font-semibold truncate">{u.full_name || u.display_name || "Unknown"}</p>
                       <p className="text-xs text-muted-foreground truncate">{u.email || u.phone}</p>
@@ -355,7 +355,7 @@ export default function AdminWalletManagement() {
                     </CardHeader>
                     <CardContent>
                       {walletLoading ? (
-                        <div className="py-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></div>
+                        <div className="py-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></div>
                       ) : !userWallet ? (
                         <div className="py-4 text-center">
                           <p className="text-muted-foreground text-sm mb-4">This user does not have a wallet yet.</p>
@@ -417,7 +417,7 @@ export default function AdminWalletManagement() {
                     <CardContent className="p-0">
                       <div className="divide-y divide-border">
                         {txLoading ? (
-                          <div className="py-8 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-primary" /></div>
+                          <div className="py-8 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-primary-text" /></div>
                         ) : userTransactions?.length === 0 ? (
                           <p className="py-8 text-center text-sm text-muted-foreground">No transactions found.</p>
                         ) : (

@@ -753,7 +753,7 @@ export default function HubDrivers() {
               </TableHeader>
               <TableBody>
                 {loadingDrivers ? (
-                  <TableRow><TableCell colSpan={9} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
                 ) : filteredDrivers.length === 0 ? (
                   <TableRow><TableCell colSpan={9} className="h-32 text-center text-muted-foreground"><User className="h-8 w-8 mx-auto mb-2 opacity-30" /><p>No drivers yet. Use Excel Import to add in bulk.</p></TableCell></TableRow>
                 ) : filteredDrivers.map((d: any) => (
@@ -814,7 +814,7 @@ export default function HubDrivers() {
               </TableHeader>
               <TableBody>
                 {loadingVehicles ? (
-                  <TableRow><TableCell colSpan={8} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
                 ) : filteredVehicles.length === 0 ? (
                   <TableRow><TableCell colSpan={8} className="h-32 text-center text-muted-foreground"><Car className="h-8 w-8 mx-auto mb-2 opacity-30" /><p>No vehicles yet</p></TableCell></TableRow>
                 ) : filteredVehicles.map((v: any) => (
@@ -852,7 +852,7 @@ export default function HubDrivers() {
       {/* ── Manual Add Dialog ─────────────────────────────────────────────── */}
       <Dialog open={showAdd} onOpenChange={setShowAdd}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><Plus className="h-5 w-5 text-primary" />Add {tab === 'drivers' ? 'Driver' : 'Vehicle'}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><Plus className="h-5 w-5 text-primary-text" />Add {tab === 'drivers' ? 'Driver' : 'Vehicle'}</DialogTitle></DialogHeader>
           {tab === 'drivers' ? (
             <div className="space-y-4 py-2">
               <div className="grid grid-cols-2 gap-3">

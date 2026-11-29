@@ -362,7 +362,7 @@ export default function HubCoupons() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="space-y-2">
                   <Label>Coupon Code</Label>
-                  <Input value={code} onChange={e => setCode(e.target.value)} placeholder="e.g. SUMMER50" required className="uppercase font-mono font-bold text-primary" />
+                  <Input value={code} onChange={e => setCode(e.target.value)} placeholder="e.g. SUMMER50" required className="uppercase font-mono font-bold text-primary-text" />
                 </div>
                 
                 <div className="space-y-2">
@@ -543,7 +543,7 @@ export default function HubCoupons() {
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <TableRow><TableCell colSpan={8} className="text-center py-12"><Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="text-center py-12"><Loader2 className="h-8 w-8 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
                 ) : coupons.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center text-muted-foreground py-12">

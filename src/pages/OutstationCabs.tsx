@@ -11,6 +11,7 @@ import CabFareSection from "@/components/CabFareSection";
 import CabDriverCTA from "@/components/CabDriverCTA";
 import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import ExperiencesSection from "@/components/ExperiencesSection";
+import OffersSection from "@/components/OffersSection";
 import WhatsNewSection from "@/components/WhatsNewSection";
 import JourneyCTA from "@/components/JourneyCTA";
 import { motion, AnimatePresence } from "framer-motion";
@@ -347,6 +348,7 @@ const OutstationCabs = () => {
 
 
       <main className="flex-grow flex flex-col">
+        <OffersSection />
         <LocalAirportCabsSection />
         <ExperiencesSection />
         <div className="pt-2 md:pt-16">

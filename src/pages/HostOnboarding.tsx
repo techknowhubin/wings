@@ -508,7 +508,7 @@ export default function HostOnboarding() {
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-text" />
       </div>
     );
   }
@@ -695,10 +695,10 @@ export default function HostOnboarding() {
                           >
                             <span className="text-2xl leading-none">{opt.emoji}</span>
                             <div>
-                              <p className={`text-sm font-semibold ${selected ? "text-primary" : "text-foreground"}`}>{opt.label}</p>
+                              <p className={`text-sm font-semibold ${selected ? "text-primary-text" : "text-foreground"}`}>{opt.label}</p>
                               <p className="text-xs text-muted-foreground mt-0.5">{opt.desc}</p>
                             </div>
-                            {selected && <Check className="h-4 w-4 text-primary ml-auto shrink-0 mt-0.5" />}
+                            {selected && <Check className="h-4 w-4 text-primary-text ml-auto shrink-0 mt-0.5" />}
                           </button>
                         );
                       })}
@@ -873,7 +873,7 @@ export default function HostOnboarding() {
                   {/* PAN */}
                   <div className="space-y-4 p-4 rounded-xl border border-border">
                     <div className="flex items-center gap-3">
-                      <FileText className="h-5 w-5 text-primary" />
+                      <FileText className="h-5 w-5 text-primary-text" />
                       <div>
                         <h3 className="font-semibold text-foreground text-sm">PAN Card {biz.hostType === "business" ? "*" : "(Optional)"}</h3>
                         <p className="text-xs text-muted-foreground">For TDS compliance</p>
@@ -985,7 +985,7 @@ export default function HostOnboarding() {
                           {doc.status === "verified" ? (
                             <ShieldCheck className="h-4 w-4 text-accent" />
                           ) : doc.status === "submitted" ? (
-                            <Check className="h-4 w-4 text-primary" />
+                            <Check className="h-4 w-4 text-primary-text" />
                           ) : (
                             <Clock className="h-4 w-4 text-muted-foreground" />
                           )}

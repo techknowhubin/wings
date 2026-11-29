@@ -144,7 +144,7 @@ export function PackageBookingsSheet({ packageId, packageName, hubId, open, onCl
                       {details.length > 0 && (
                         <div className="flex flex-wrap gap-2">
                           {details.map((d: any, i: number) => (
-                            <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-medium">
+                            <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary-text text-xs font-medium">
                               {d.type} × {d.quantity}
                             </span>
                           ))}

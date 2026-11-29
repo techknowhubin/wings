@@ -78,7 +78,7 @@ const BecomeHost = () => (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
           {steps.map((s, i) => (
             <motion.div key={s.step} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.15 }} className="text-center">
-              <div className="text-5xl font-black text-primary/20 mb-3">{s.step}</div>
+              <div className="text-5xl font-black text-primary-text/20 mb-3">{s.step}</div>
               <h3 className="text-xl font-bold text-foreground mb-2">{s.title}</h3>
               <p className="text-sm text-muted-foreground">{s.desc}</p>
             </motion.div>

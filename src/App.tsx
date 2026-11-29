@@ -64,6 +64,7 @@ import { ProtectedTravelerRoute } from "./components/ProtectedTravelerRoute";
 import { RoleGuard } from "./components/RoleGuard";
 import { CityProvider } from "./contexts/CityContext";
 import { CitySelectionModal } from "./components/CitySelectionModal";
+import { FloatingOffersButton } from "./components/FloatingOffersButton";
 
 // Host Dashboard
 import HostLayout from "./pages/HostLayout";
@@ -103,6 +104,7 @@ import PackageList from "./pages/Admin/Packages/PackageList";
 import PackageAssignments from "./pages/Admin/Packages/PackageAssignments";
 import Departures from "./pages/Admin/Packages/Departures";
 import PackageCoupons from "./pages/Admin/Packages/PackageCoupons";
+import AdminCities from "./pages/Admin/AdminCities";
 import AdminPackageBookings from "./pages/Admin/AdminPackageBookings";
 
 // Hub Partner Dashboard
@@ -175,6 +177,7 @@ const App = () =>
           <ReferralCapture />
           <AuthRedirectHandler />
           <CitySelectionModal />
+          <FloatingOffersButton />
           <SEOSchema />
           <Routes>
             <Route path="/" element={<RoleGuard><OutstationCabs /></RoleGuard>} />
@@ -210,7 +213,8 @@ const App = () =>
             <Route path="/bike-rentals" element={<Bikes />} />
             <Route path="/car-rentals" element={<Cars />} />
             <Route path="/outstation-cabs" element={<Navigate to="/" replace />} />
-            <Route path="/airport-cabs" element={<AirportCabs />} />
+            <Route path="/premium-cabs" element={<AirportCabs />} />
+            <Route path="/airport-cabs" element={<Navigate to="/premium-cabs" replace />} />
             <Route path="/packages" element={<Navigate to="/experiences" replace />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/kyc/verify/:token" element={<KYCQRForm />} />
@@ -311,6 +315,7 @@ const App = () =>
               <Route path="gst" element={<AdminGSTSettings />} />
               <Route path="coupons" element={<AdminCoupons />} />
               <Route path="settings" element={<AdminSettings />} />
+              <Route path="cities" element={<AdminCities />} />
               <Route path="feature-requests" element={<AdminFeatureRequests />} />
               <Route path="qr-requests" element={<AdminQRRequests />} />
               <Route path="traveller-kyc" element={<AdminTravellerKYC />} />

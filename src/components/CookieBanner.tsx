@@ -11,7 +11,7 @@ const CookieBanner = () => {
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 sm:left-4 sm:translate-x-0 z-[60] w-[calc(100%-2rem)] sm:w-auto max-w-[360px] bg-card border border-border shadow-2xl rounded-2xl p-4 flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-5 duration-300">
       <div className="flex items-start gap-3">
-        <Cookie className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+        <Cookie className="h-5 w-5 text-primary-text shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-foreground mb-0.5">We use cookies</p>
           <p className="text-xs text-muted-foreground leading-relaxed">

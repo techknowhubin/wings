@@ -334,7 +334,7 @@ export default function HostCoupons() {
                       key={type}
                       type="button"
                       onClick={() => toggleListingType(type)}
-                      className={`rounded-lg border px-3 py-2 text-sm text-left capitalize transition-colors ${selected ? "border-primary bg-primary/10 text-primary font-medium" : "border-border text-muted-foreground hover:border-primary/50"}`}
+                      className={`rounded-lg border px-3 py-2 text-sm text-left capitalize transition-colors ${selected ? "border-primary bg-primary/10 text-primary-text font-medium" : "border-border text-muted-foreground hover:border-primary/50"}`}
                     >
                       {type}
                     </button>
@@ -397,7 +397,7 @@ export default function HostCoupons() {
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">
                       {coupon.listing_id
-                        ? <>For: <span className="text-primary font-medium capitalize">[{attachedListing?.type || coupon.listing_type}] {attachedListing?.title || `Listing …${coupon.listing_id.slice(-6)}`}</span></>
+                        ? <>For: <span className="text-primary-text font-medium capitalize">[{attachedListing?.type || coupon.listing_type}] {attachedListing?.title || `Listing …${coupon.listing_id.slice(-6)}`}</span></>
                         : <>Types: {coupon.listing_types?.join(", ") || "All"}</>}
                     </p>
                     <p className="text-xs text-muted-foreground">

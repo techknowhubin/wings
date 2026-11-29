@@ -24,6 +24,7 @@ import {
   BarChart3,
   Clock,
   ShieldAlert,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PACKAGE_CATEGORIES } from "@/lib/package-helpers";
@@ -53,6 +54,7 @@ interface CouponForm {
   first_booking_only: boolean;
   auto_display: boolean;
   auto_apply: boolean;
+  is_featured: boolean;
   priority: string;
   status: "active" | "paused";
   terms_text: string;
@@ -91,6 +93,7 @@ const emptyCouponForm = (): CouponForm => {
     first_booking_only: false,
     auto_display: true,
     auto_apply: false,
+    is_featured: false,
     priority: "10",
     status: "active",
     terms_text: "",
@@ -248,6 +251,7 @@ export default function PackageCoupons() {
         first_booking_only: form.first_booking_only,
         auto_display: form.auto_display,
         auto_apply: form.auto_apply,
+        is_featured: form.is_featured,
         priority: Number(form.priority) || 0,
         status: form.status,
         terms_text: form.terms_text.trim() || null,
@@ -278,6 +282,20 @@ export default function PackageCoupons() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const toggleFeatured = async (c: any) => {
+    const next = !Boolean(c.is_featured);
+    if (next) {
+      await supabase.from("coupons" as any).update({ is_featured: false }).neq("id", c.id);
+    }
+    const { error } = await supabase.from("coupons" as any).update({ is_featured: next }).eq("id", c.id);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(next ? `${c.code} set as Featured Coupon` : `${c.code} removed from Featured`);
+    loadAll();
   };
 
   const toggleStatus = async (c: any) => {
@@ -316,6 +334,7 @@ export default function PackageCoupons() {
       first_booking_only: Boolean(c.first_booking_only),
       auto_display: Boolean(c.auto_display),
       auto_apply: Boolean(c.auto_apply),
+      is_featured: false,
       priority: String(c.priority ?? 10),
       status: "paused",
       terms_text: c.terms_text || "",
@@ -496,6 +515,7 @@ export default function PackageCoupons() {
                               <div className="text-muted-foreground">Variant: {c.variant_filter}</div>
                             </TableCell>
                             <TableCell className="space-x-1">
+                              {c.is_featured && <Badge className="bg-[#0d2318] text-[#E5F76D] text-[10px]">Featured</Badge>}
                               {c.auto_display && <Badge variant="outline" className="text-[10px]">Display</Badge>}
                               {c.auto_apply && <Badge className="bg-[#E5F76D] text-[#0d2318] text-[10px]">Auto-Apply</Badge>}
                             </TableCell>
@@ -545,6 +565,7 @@ export default function PackageCoupons() {
                                       first_booking_only: Boolean(c.first_booking_only),
                                       auto_display: Boolean(c.auto_display),
                                       auto_apply: Boolean(c.auto_apply),
+                                      is_featured: Boolean(c.is_featured),
                                       priority: String(c.priority ?? 10),
                                       status: c.status,
                                       terms_text: c.terms_text || "",
@@ -553,6 +574,14 @@ export default function PackageCoupons() {
                                   }}
                                 >
                                   <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  title={c.is_featured ? "Unfeature" : "Set as Featured"}
+                                  onClick={() => toggleFeatured(c)}
+                                >
+                                  <Star className={`h-4 w-4 ${c.is_featured ? "fill-amber-400 text-amber-500" : "text-muted-foreground"}`} />
                                 </Button>
                                 <Button size="icon" variant="ghost" title="Duplicate" onClick={() => handleDuplicate(c)}>
                                   <Copy className="h-4 w-4" />
@@ -916,7 +945,7 @@ export default function PackageCoupons() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <label className="flex items-center justify-between border rounded-lg p-2.5 text-xs">
                 <span>Auto Display</span>
                 <Switch checked={form.auto_display} onCheckedChange={(v) => setForm({ ...form, auto_display: v })} />
@@ -928,6 +957,10 @@ export default function PackageCoupons() {
               <label className="flex items-center justify-between border rounded-lg p-2.5 text-xs">
                 <span>First Booking Only</span>
                 <Switch checked={form.first_booking_only} onCheckedChange={(v) => setForm({ ...form, first_booking_only: v })} />
+              </label>
+              <label className="flex items-center justify-between border rounded-lg p-2.5 text-xs">
+                <span>Featured Coupon</span>
+                <Switch checked={form.is_featured} onCheckedChange={(v) => setForm({ ...form, is_featured: v })} />
               </label>
             </div>
 

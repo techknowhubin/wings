@@ -16,27 +16,30 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { DynamicLogo } from "../DynamicLogo";
+import { OfferSealIcon } from "@/components/ui/offer-seal-icon";
+import { useAvailableServices, type ServiceKey } from "@/hooks/useAvailableServices";
 
 const companyLinks = [
   { label: "About Us", to: "/about" },
   { label: "Contact Us", to: "/contact" },
   { label: "Careers", to: "/careers" },
   { label: "Blog", to: "/blog" },
+  { label: "Offers and Coupon Codes", to: "/offers", hasOfferBadge: true },
   { label: "Privacy Policy", to: "/privacy" },
   { label: "Terms & Conditions", to: "/terms" },
 ];
 
-const travelLinks = [
-  { label: "Home Stays", to: "/home-stays" },
-  { label: "Hotels", to: "/hotels" },
-  { label: "Resorts", to: "/resorts" },
+const travelLinks: { label: string; to: string; serviceKey?: ServiceKey }[] = [
+  { label: "Home Stays", to: "/home-stays", serviceKey: "stays" },
+  { label: "Hotels", to: "/hotels", serviceKey: "hotels" },
+  { label: "Resorts", to: "/resorts", serviceKey: "resorts" },
   { label: "Packages & Experiences", to: "/experiences" },
 ];
 
-const transportLinks = [
-  { label: "Bike Rentals", to: "/bike-rentals" },
-  { label: "Car Rentals", to: "/car-rentals" },
-  { label: "Airport Cabs", to: "/airport-cabs" },
+const transportLinks: { label: string; to: string; serviceKey?: ServiceKey }[] = [
+  { label: "Bike Rentals", to: "/bike-rentals", serviceKey: "bikes" },
+  { label: "Car Rentals", to: "/car-rentals", serviceKey: "cars" },
+  { label: "Premium Cabs", to: "/premium-cabs" },
   { label: "Outstation Cabs", to: "/outstation-cabs" },
 ];
 
@@ -51,6 +54,13 @@ function Footerdemo() {
   const { toast } = useToast();
   const [isSubscribing, setIsSubscribing] = React.useState(false);
   const [hasSubscribed, setHasSubscribed] = React.useState(false);
+  const availableServices = useAvailableServices();
+  const visibleTravelLinks = travelLinks.filter(
+    (l) => !l.serviceKey || availableServices[l.serviceKey]
+  );
+  const visibleTransportLinks = transportLinks.filter(
+    (l) => !l.serviceKey || availableServices[l.serviceKey]
+  );
   const isDarkMode = theme === "dark";
 
   return (
@@ -120,7 +130,7 @@ function Footerdemo() {
                 <span className="sr-only">Subscribe</span>
               </Button>
               {hasSubscribed && (
-                <p className="mt-2 text-xs text-primary font-medium animate-in fade-in slide-in-from-top-1">
+                <p className="mt-2 text-xs text-primary-text font-medium animate-in fade-in slide-in-from-top-1">
                   Successfully joined! Check your inbox soon.
                 </p>
               )}
@@ -178,9 +188,10 @@ function Footerdemo() {
           <div>
             <h3 className="mb-6 text-sm font-bold uppercase tracking-wider text-foreground/70">Company</h3>
             <nav className="space-y-3 text-sm" aria-label="Company links">
-              {companyLinks.map((l) => (
-                <Link key={l.to} to={l.to} className="block text-muted-foreground transition-colors hover:text-primary-text">
-                  {l.label}
+              {companyLinks.map((l: any) => (
+                <Link key={l.to} to={l.to} className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-primary-text w-full">
+                  <span>{l.label}</span>
+                  {l.hasOfferBadge && <OfferSealIcon className="h-4 w-4" />}
                 </Link>
               ))}
             </nav>
@@ -190,7 +201,7 @@ function Footerdemo() {
           <div>
             <h3 className="mb-6 text-sm font-bold uppercase tracking-wider text-foreground/70">Travel</h3>
             <nav className="space-y-3 text-sm" aria-label="Travel links">
-              {travelLinks.map((l) => (
+              {visibleTravelLinks.map((l) => (
                 <Link key={l.to} to={l.to} className="block text-muted-foreground transition-colors hover:text-primary-text">
                   {l.label}
                 </Link>
@@ -202,7 +213,7 @@ function Footerdemo() {
           <div>
             <h3 className="mb-6 text-sm font-bold uppercase tracking-wider text-foreground/70">Transport</h3>
             <nav className="space-y-3 text-sm" aria-label="Transport links">
-              {transportLinks.map((l) => (
+              {visibleTransportLinks.map((l) => (
                 <Link key={l.to} to={l.to} className="block text-muted-foreground transition-colors hover:text-primary-text">
                   {l.label}
                 </Link>

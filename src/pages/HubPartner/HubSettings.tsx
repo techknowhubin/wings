@@ -152,7 +152,7 @@ export default function HubSettings() {
   if (isLoading) {
     return (
       <div className="h-[70vh] flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-text" />
       </div>
     );
   }
@@ -536,7 +536,7 @@ export default function HubSettings() {
                     </TableHeader>
                     <TableBody>
                       {loadingTeam ? (
-                        <TableRow><TableCell colSpan={6} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                        <TableRow><TableCell colSpan={6} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
                       ) : !teamMembers || teamMembers.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={6} className="text-center text-xs text-muted-foreground py-10">No team members added yet.</TableCell>
@@ -584,7 +584,7 @@ export default function HubSettings() {
                 {user && <SecurityCard userId={user.id} />}
 
                 <div className="space-y-3 pt-2">
-                  <h3 className="text-sm font-bold flex items-center gap-1.5"><Clock className="h-4 w-4 text-primary" /> Active Login Sessions</h3>
+                  <h3 className="text-sm font-bold flex items-center gap-1.5"><Clock className="h-4 w-4 text-primary-text" /> Active Login Sessions</h3>
                   <div className="border border-border/50 rounded-xl overflow-hidden text-xs">
                     <div className="p-3 bg-muted/30 border-b border-border/50 flex justify-between font-semibold">
                       <span>Device / Browser</span>

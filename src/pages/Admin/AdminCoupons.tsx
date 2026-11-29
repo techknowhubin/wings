@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Tag, Plus, Search, Check, Loader2,
   Copy, Edit, Trash2, PowerOff, Power, Activity, MoreHorizontal,
-  Calendar as CalendarIcon, Clock, Users
+  Calendar as CalendarIcon, Clock, Users, Star
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format, isPast } from "date-fns";
@@ -487,7 +487,7 @@ export default function AdminCoupons() {
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <TableRow><TableCell colSpan={9} className="text-center py-12"><Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-center py-12"><Loader2 className="h-8 w-8 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
                 ) : coupons.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={9} className="text-center text-muted-foreground py-12">
@@ -501,7 +501,14 @@ export default function AdminCoupons() {
                     const isExp = c.expires_at && isPast(new Date(c.expires_at));
                     return (
                       <TableRow key={c.id} className="group hover:bg-muted/30 transition-colors">
-                        <TableCell className="font-mono text-sm font-black text-emerald-700 tracking-wide">{c.code}</TableCell>
+                        <TableCell className="font-mono text-sm font-black text-emerald-700 tracking-wide">
+                          <div className="flex items-center gap-1.5">
+                            <span>{c.code}</span>
+                            {c.is_featured && (
+                              <Badge className="bg-[#0d2318] text-[#E5F76D] text-[9px] font-sans">Featured</Badge>
+                            )}
+                          </div>
+                        </TableCell>
                         <TableCell>
                           {c.is_platform_offer ? (
                             <Badge variant="secondary" className="bg-blue-100 text-blue-800 border-blue-200 text-[10px]">Platform Admin</Badge>
@@ -565,6 +572,24 @@ export default function AdminCoupons() {
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => handleDuplicate(c)}>
                                 <Copy className="h-4 w-4 mr-2" /> Duplicate
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={async () => {
+                                  const next = !Boolean(c.is_featured);
+                                  if (next) {
+                                    await supabase.from('host_coupons' as any).update({ is_featured: false }).neq('id', c.id);
+                                  }
+                                  const { error } = await supabase.from('host_coupons' as any).update({ is_featured: next }).eq('id', c.id);
+                                  if (error) {
+                                    toast({ title: "Error", description: error.message, variant: "destructive" });
+                                    return;
+                                  }
+                                  toast({ title: next ? `${c.code} set as Featured` : `${c.code} unfeatured` });
+                                  loadCoupons();
+                                }}
+                              >
+                                <Star className={cn("h-4 w-4 mr-2", c.is_featured ? "fill-amber-400 text-amber-500" : "")} />
+                                {c.is_featured ? "Remove Featured" : "Set as Featured"}
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => handleToggleStatus(c.id, c.is_active)}>
                                 {c.is_active ? <PowerOff className="h-4 w-4 mr-2 text-amber-600" /> : <Power className="h-4 w-4 mr-2 text-emerald-600" />}

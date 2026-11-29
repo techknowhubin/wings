@@ -265,7 +265,7 @@ export default function HubTravellers() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={8} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow><TableCell colSpan={8} className="h-32 text-center text-muted-foreground">
                   <MapPin className="h-8 w-8 mx-auto mb-2 opacity-30" /><p>No travellers found</p>
@@ -307,7 +307,7 @@ export default function HubTravellers() {
                             <History className="h-4 w-4 mr-2" />View Booking History
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleOpenQr(t)}>
-                            <QrCode className="h-4 w-4 mr-2 text-primary" />KYC QR Code
+                            <QrCode className="h-4 w-4 mr-2 text-primary-text" />KYC QR Code
                           </DropdownMenuItem>
                           {t.phone && (
                             <>
@@ -376,7 +376,7 @@ export default function HubTravellers() {
                     {travBookings.map(b => (
                       <div key={b.id} className="flex items-center gap-3 p-3 bg-muted/30 rounded-xl">
                         <div className="h-7 w-7 bg-primary/10 rounded-lg flex items-center justify-center shrink-0">
-                          <Car className="h-3.5 w-3.5 text-primary" />
+                          <Car className="h-3.5 w-3.5 text-primary-text" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-semibold">{b.listing_type?.toUpperCase() || 'BOOKING'}</p>
@@ -419,7 +419,7 @@ export default function HubTravellers() {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-primary" /> KYC QR Code
+              <ShieldCheck className="h-5 w-5 text-primary-text" /> KYC QR Code
             </DialogTitle>
             <DialogDescription>
               {qrTraveller?.full_name} — Share this QR for secure KYC submission
@@ -427,7 +427,7 @@ export default function HubTravellers() {
           </DialogHeader>
           <div className="py-4 flex flex-col items-center gap-4">
             {qrLoading ? (
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <Loader2 className="h-8 w-8 animate-spin text-primary-text" />
             ) : qrToken ? (
               <>
                 <div className="p-4 bg-white rounded-2xl border border-border shadow-sm">

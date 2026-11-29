@@ -15,6 +15,7 @@
  */
 
 import { presignPut, getPublicUrl, deleteR2Object, deleteR2Objects } from "./r2";
+import { compressImageFile, getPresetForFolder } from "./image-compress";
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 
@@ -134,8 +135,9 @@ export async function uploadImage(
   folder: string
 ): Promise<{ key: string; publicUrl: string }> {
   validateImageFile(file);
-  const key = generateObjectKey(folder, file.name);
-  return uploadViaPresignedUrl(file, key);
+  const compressed = await compressImageFile(file, getPresetForFolder(folder));
+  const key = generateObjectKey(folder, compressed.name);
+  return uploadViaPresignedUrl(compressed, key);
 }
 
 /**

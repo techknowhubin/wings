@@ -433,7 +433,7 @@ export default function HostBlogPosts() {
                       className="flex-1 bg-transparent text-foreground outline-none font-mono text-xs min-w-0"
                       placeholder="post-slug"
                     />
-                    {!slugManual && <span className="text-primary text-[10px] shrink-0">auto</span>}
+                    {!slugManual && <span className="text-primary-text text-[10px] shrink-0">auto</span>}
                   </div>
 
                   {/* Featured Image */}

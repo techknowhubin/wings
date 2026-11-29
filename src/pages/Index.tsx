@@ -121,6 +121,7 @@ const LandingPage = () => {
   const [cars, setCars] = useState<any[]>([]);
   const [hotels, setHotels] = useState<any[]>([]);
   const [resorts, setResorts] = useState<any[]>([]);
+  const [packages, setPackages] = useState<any[]>([]);
   const [blogs, setBlogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -207,6 +208,15 @@ const LandingPage = () => {
     const { data } = await supabase.from("experiences").select("*").eq("availability_status", true).eq("marketplace_visible", true).eq("approval_status", "approved").order("featured", { ascending: false }).order("created_at", { ascending: false });
     return data || [];
   };
+  const fetchPackages = async () => {
+    const { data } = await supabase
+      .from("tour_packages")
+      .select("id, name, slug, destination, duration, adult_price, cover_image, category")
+      .eq("status", "published")
+      .order("created_at", { ascending: false })
+      .limit(6);
+    return data || [];
+  };
   const fetchBlogs = async () => {
     const { data, error } = await supabase
       .from("blog_posts")
@@ -236,14 +246,15 @@ const LandingPage = () => {
   useEffect(() => {
     const loadInitialData = async () => {
       setLoading(true);
-      const [staysData, bikesData, carsData, hotelsData, resortsData, blogsData] = await Promise.all([
-        fetchStays(), fetchBikes(), fetchCars(), fetchHotels(), fetchResorts(), fetchBlogs(),
+      const [staysData, bikesData, carsData, hotelsData, resortsData, packagesData, blogsData] = await Promise.all([
+        fetchStays(), fetchBikes(), fetchCars(), fetchHotels(), fetchResorts(), fetchPackages(), fetchBlogs(),
       ]);
       setStays(staysData);
       setBikes(bikesData);
       setCars(carsData);
       setHotels(hotelsData);
       setResorts(resortsData);
+      setPackages(packagesData);
       setBlogs(blogsData);
       setLoading(false);
     };
@@ -394,6 +405,33 @@ const LandingPage = () => {
 
       {/* Offers Section */}
       <OffersSection />
+
+      {/* Featured Experiences (Tour Packages) */}
+      {packages.length > 0 && (
+        <section className="container mx-auto px-4 py-12">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl md:text-3xl font-bold text-foreground">Featured Experiences</h2>
+            <Link to="/experiences" className="flex items-center gap-1 text-sm font-medium text-primary-text hover:underline">
+              Explore all <ChevronRight className="h-4 w-4" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
+            {packages.map((pkg, index) => (
+              <ListingCard
+                key={pkg.id}
+                id={pkg.slug || pkg.id}
+                image={resolveListingCardImage(pkg.cover_image ? [pkg.cover_image] : [], "experience")}
+                title={pkg.name}
+                location={`${pkg.destination} • ${pkg.duration}`}
+                price={`₹${Number(pkg.adult_price || 0).toLocaleString("en-IN")}`}
+                rating={4.9}
+                type="experience"
+                delay={index * 0.04}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* What's New Section */}
       <WhatsNewSection />

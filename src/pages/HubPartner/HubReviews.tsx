@@ -50,7 +50,7 @@ export default function HubReviews() {
       {/* Reviews List */}
       <div className="space-y-3">
         {isLoading ? (
-          <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+          <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary-text" /></div>
         ) : (reviews || []).length === 0 ? (
           <Card className="border-border/50">
             <CardContent className="py-12 text-center text-muted-foreground">
@@ -65,7 +65,7 @@ export default function HubReviews() {
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 flex-1">
-                    <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-sm text-primary shrink-0">
+                    <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-sm text-primary-text shrink-0">
                       {r.reviewer?.full_name?.charAt(0)?.toUpperCase() || 'T'}
                     </div>
                     <div className="flex-1 min-w-0">

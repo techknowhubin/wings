@@ -379,7 +379,7 @@ export default function HubReports() {
         <div className="flex flex-wrap items-center gap-2">
           <Select value={dateRange} onValueChange={setDateRange}>
             <SelectTrigger className="w-[180px] rounded-xl bg-card border-border/50 font-semibold">
-              <Calendar className="h-4 w-4 mr-2 text-primary" />
+              <Calendar className="h-4 w-4 mr-2 text-primary-text" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -446,7 +446,7 @@ export default function HubReports() {
       </div>
 
       {isLoading ? (
-        <div className="h-64 flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+        <div className="h-64 flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary-text" /></div>
       ) : (
         <>
           {/* Top Level Summary Cards */}
@@ -581,7 +581,7 @@ export default function HubReports() {
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border/50 pb-4 print:hidden">
               <div>
                 <CardTitle className="text-base font-bold flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-primary" /> Advanced Data Views
+                  <FileText className="h-4 w-4 text-primary-text" /> Advanced Data Views
                 </CardTitle>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -627,19 +627,19 @@ export default function HubReports() {
                     {analytics?.reports[selectedReport]?.map((r: any, i: number) => (
                       <TableRow key={i}>
                         {selectedReport === "revenue_service" && (
-                          <><TableCell className="font-semibold">{r.category}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary">₹{r.revenue.toLocaleString()}</TableCell><TableCell>₹{r.avg}</TableCell></>
+                          <><TableCell className="font-semibold">{r.category}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary-text">₹{r.revenue.toLocaleString()}</TableCell><TableCell>₹{r.avg}</TableCell></>
                         )}
                         {selectedReport === "revenue_status" && (
-                          <><TableCell className="font-semibold">{r.status}</TableCell><TableCell className="font-bold text-primary">₹{r.revenue.toLocaleString()}</TableCell></>
+                          <><TableCell className="font-semibold">{r.status}</TableCell><TableCell className="font-bold text-primary-text">₹{r.revenue.toLocaleString()}</TableCell></>
                         )}
                         {selectedReport === "revenue_date" && (
-                          <><TableCell className="font-medium">{r.date}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary">₹{r.revenue.toLocaleString()}</TableCell></>
+                          <><TableCell className="font-medium">{r.date}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary-text">₹{r.revenue.toLocaleString()}</TableCell></>
                         )}
                         {selectedReport === "revenue_traveller" && (
-                          <><TableCell className="font-medium">{r.name}</TableCell><TableCell>{r.phone}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary">₹{r.revenue.toLocaleString()}</TableCell></>
+                          <><TableCell className="font-medium">{r.name}</TableCell><TableCell>{r.phone}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary-text">₹{r.revenue.toLocaleString()}</TableCell></>
                         )}
                         {selectedReport === "revenue_hub" && (
-                          <><TableCell className="font-medium">{r.hub}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary">₹{r.gross_revenue.toLocaleString()}</TableCell><TableCell className="font-bold text-emerald-600">₹{r.successful_revenue.toLocaleString()}</TableCell></>
+                          <><TableCell className="font-medium">{r.hub}</TableCell><TableCell>{r.bookings}</TableCell><TableCell className="font-bold text-primary-text">₹{r.gross_revenue.toLocaleString()}</TableCell><TableCell className="font-bold text-emerald-600">₹{r.successful_revenue.toLocaleString()}</TableCell></>
                         )}
                       </TableRow>
                     ))}
@@ -658,7 +658,7 @@ export default function HubReports() {
       <Dialog open={!!drilldownData} onOpenChange={() => setDrilldownData(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle className="text-xl flex items-center gap-2"><BarChart3 className="h-5 w-5 text-primary" /> Drill-down: {drilldownData?.title}</DialogTitle>
+            <DialogTitle className="text-xl flex items-center gap-2"><BarChart3 className="h-5 w-5 text-primary-text" /> Drill-down: {drilldownData?.title}</DialogTitle>
             <DialogDescription>Detailed records contributing to this specific data point.</DialogDescription>
           </DialogHeader>
           <div className="max-h-[60vh] overflow-y-auto mt-4 rounded-xl border border-border/50">

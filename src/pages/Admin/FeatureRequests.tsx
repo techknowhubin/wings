@@ -135,7 +135,7 @@ export default function AdminFeatureRequests() {
                   <div className="text-xs text-muted-foreground">{req.profiles?.phone || 'No phone'}</div>
                 </TableCell>
                 <TableCell>
-                  <span className="font-semibold capitalize px-2 py-1 bg-primary/10 text-primary rounded-md text-xs">
+                  <span className="font-semibold capitalize px-2 py-1 bg-primary/10 text-primary-text rounded-md text-xs">
                     {req.feature_name}
                   </span>
                 </TableCell>

@@ -958,7 +958,7 @@ export function ItineraryTab({ state, setState }: TabProps) {
                     />
                     <div className="flex items-center gap-2">
                       {pl.image && <img src={pl.image} alt="" className="h-10 w-14 rounded object-cover" />}
-                      <label className="cursor-pointer text-xs underline text-primary flex items-center gap-1">
+                      <label className="cursor-pointer text-xs underline text-primary-text flex items-center gap-1">
                         {uploadingKey === `place-${dIdx}-${pIdx}` && <Loader2 className="h-3 w-3 animate-spin" />}
                         {pl.image ? "Change photo" : "Upload photo"}
                         <input type="file" accept="image/*" className="hidden" onChange={(e) => handlePlaceImageUpload(dIdx, pIdx, e)} />

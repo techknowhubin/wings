@@ -121,7 +121,7 @@ export default function AdminGSTSettings() {
         <Card className="rounded-2xl border-border/50 shadow-sm overflow-hidden border-l-4 border-l-primary">
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-primary" />
+              <ShieldCheck className="h-5 w-5 text-primary-text" />
               Global GST Toggle
             </CardTitle>
             <CardDescription>Enable or completely disable GST across the entire XplorWing platform.</CardDescription>
@@ -145,7 +145,7 @@ export default function AdminGSTSettings() {
         <Card className="rounded-2xl border-border/50 shadow-sm bg-gradient-to-br from-primary/5 to-accent/5">
           <CardContent className="p-6 flex items-start gap-4 h-full">
             <div className="bg-primary/10 p-3 rounded-xl shrink-0">
-              <FileText className="h-6 w-6 text-primary" />
+              <FileText className="h-6 w-6 text-primary-text" />
             </div>
             <div>
               <h3 className="font-semibold mb-1">How it works</h3>

@@ -110,7 +110,7 @@ export function FeatureAccessSettings() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Send className="h-5 w-5 text-primary" />
+              <Send className="h-5 w-5 text-primary-text" />
               Request Feature Access
             </DialogTitle>
             <DialogDescription>

@@ -81,7 +81,7 @@ export default function FeaturedImageUpload({ value, onChange }: FeaturedImageUp
           ) : (
             <div className="flex flex-col items-center justify-center py-10 gap-3 text-muted-foreground">
               {uploading ? (
-                <><Loader2 className="h-8 w-8 animate-spin text-primary" /><p className="text-sm">Uploading…</p></>
+                <><Loader2 className="h-8 w-8 animate-spin text-primary-text" /><p className="text-sm">Uploading…</p></>
               ) : (
                 <><ImageIcon className="h-8 w-8" /><p className="text-sm font-medium">Drop image here or click to upload</p><p className="text-xs">JPG, PNG, WebP · Max 10MB</p></>
               )}

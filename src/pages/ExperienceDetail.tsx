@@ -196,7 +196,7 @@ const ExperienceDetail = () => {
                     <div key={idx} className="relative">
                       <div className="absolute -left-[23px] top-1.5 w-3 h-3 rounded-full bg-primary ring-4 ring-background" />
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-primary px-2.5 py-0.5 rounded-full bg-primary/10">
+                        <span className="text-xs font-bold text-primary-text px-2.5 py-0.5 rounded-full bg-primary/10">
                           {step.time}
                         </span>
                         <h3 className="font-semibold text-foreground text-sm">{step.stop}</h3>

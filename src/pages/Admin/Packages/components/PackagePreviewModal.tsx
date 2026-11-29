@@ -146,7 +146,7 @@ export function PackagePreviewModal({ formData, media, documents, itineraryDays 
             {/* Right Sidebar - Pricing Card */}
             <div className="lg:col-span-1">
               <div className="bg-card border border-border rounded-2xl p-6 sticky top-24 shadow-sm">
-                <h3 className="text-3xl font-bold mb-6 text-primary">₹{formData.adult_price || '0'} <span className="text-base font-normal text-muted-foreground">/ person</span></h3>
+                <h3 className="text-3xl font-bold mb-6 text-primary-text">₹{formData.adult_price || '0'} <span className="text-base font-normal text-muted-foreground">/ person</span></h3>
                 
                 <div className="space-y-6 mb-8">
                   <h4 className="font-bold text-sm uppercase tracking-wider text-muted-foreground">Accommodation Type</h4>
@@ -193,8 +193,8 @@ export function PackagePreviewModal({ formData, media, documents, itineraryDays 
                 </div>
 
                 <div className="bg-primary/5 rounded-lg p-3 flex items-center justify-between text-sm mb-4">
-                  <span className="font-medium text-primary">Available Seats</span>
-                  <span className="font-bold text-primary">{formData.max_capacity || '0'}</span>
+                  <span className="font-medium text-primary-text">Available Seats</span>
+                  <span className="font-bold text-primary-text">{formData.max_capacity || '0'}</span>
                 </div>
 
                 <Button className="w-full h-12 text-base rounded-xl font-bold shadow-md" size="lg">Book Selected Package</Button>

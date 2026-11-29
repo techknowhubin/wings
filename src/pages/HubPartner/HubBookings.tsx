@@ -189,7 +189,7 @@ export default function HubOutstationCabs() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={10} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={10} className="h-32 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></TableCell></TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow><TableCell colSpan={10} className="h-32 text-center text-muted-foreground"><Car className="h-8 w-8 mx-auto mb-2 opacity-30" /><p>No cab bookings found</p></TableCell></TableRow>
               ) : (
@@ -304,7 +304,7 @@ export default function HubOutstationCabs() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <UserPlus className="h-5 w-5 text-primary" />
+              <UserPlus className="h-5 w-5 text-primary-text" />
               {assigningBooking?.driver_id ? 'Reassign Driver' : 'Assign Driver'}
             </DialogTitle>
           </DialogHeader>
@@ -349,7 +349,7 @@ export default function HubOutstationCabs() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Car className="h-5 w-5 text-primary" />
+              <Car className="h-5 w-5 text-primary-text" />
               Trip Details
             </DialogTitle>
           </DialogHeader>

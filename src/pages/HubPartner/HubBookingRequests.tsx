@@ -59,7 +59,7 @@ function BookingDetailDialog({ booking }: { booking: Booking }) {
     <DialogContent className="max-w-lg">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
-          <Car className="h-5 w-5 text-primary" />
+          <Car className="h-5 w-5 text-primary-text" />
           Booking Details
         </DialogTitle>
       </DialogHeader>
@@ -254,7 +254,7 @@ export default function HubBookingRequests() {
               {isLoading ? (
                 <TableRow>
                   <TableCell colSpan={9} className="h-32 text-center">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
+                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" />
                   </TableCell>
                 </TableRow>
               ) : filtered.length === 0 ? (
@@ -365,7 +365,7 @@ export default function HubBookingRequests() {
         <div className="md:hidden flex flex-col divide-y divide-border/50">
           {isLoading ? (
             <div className="h-32 flex items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <Loader2 className="h-6 w-6 animate-spin text-primary-text" />
             </div>
           ) : filtered.length === 0 ? (
             <div className="h-32 flex flex-col items-center justify-center text-muted-foreground">
@@ -433,7 +433,7 @@ export default function HubBookingRequests() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Car className="h-5 w-5 text-primary" />
+              <Car className="h-5 w-5 text-primary-text" />
               Booking Details
             </DialogTitle>
           </DialogHeader>
@@ -471,22 +471,22 @@ export default function HubBookingRequests() {
               <div className="mt-4 pt-4 border-t border-border/50">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">Workflow Timeline</p>
                 <div className="flex flex-col gap-3 text-xs">
-                  <div className={`flex items-center gap-2 ${detailBooking.booking_id ? 'text-primary' : 'text-muted-foreground'}`}>
+                  <div className={`flex items-center gap-2 ${detailBooking.booking_id ? 'text-primary-text' : 'text-muted-foreground'}`}>
                     <div className={`h-2 w-2 rounded-full ${detailBooking.booking_id ? 'bg-primary' : 'bg-muted'}`} /> Booking Created
                   </div>
-                  <div className={`flex items-center gap-2 ${detailBooking.hub_partner_id ? 'text-primary' : 'text-muted-foreground'}`}>
+                  <div className={`flex items-center gap-2 ${detailBooking.hub_partner_id ? 'text-primary-text' : 'text-muted-foreground'}`}>
                     <div className={`h-2 w-2 rounded-full ${detailBooking.hub_partner_id ? 'bg-primary' : 'bg-muted'}`} /> Hub Partner Notified
                   </div>
-                  <div className={`flex items-center gap-2 ${detailBooking.driver_id ? 'text-primary' : 'text-muted-foreground'}`}>
+                  <div className={`flex items-center gap-2 ${detailBooking.driver_id ? 'text-primary-text' : 'text-muted-foreground'}`}>
                     <div className={`h-2 w-2 rounded-full ${detailBooking.driver_id ? 'bg-primary' : 'bg-muted'}`} /> Driver Assigned
                   </div>
-                  <div className={`flex items-center gap-2 ${detailBooking.trip_status === 'Driver Accepted' || detailBooking.trip_status === 'Started' || detailBooking.trip_status === 'Completed' ? 'text-primary' : 'text-muted-foreground'}`}>
+                  <div className={`flex items-center gap-2 ${detailBooking.trip_status === 'Driver Accepted' || detailBooking.trip_status === 'Started' || detailBooking.trip_status === 'Completed' ? 'text-primary-text' : 'text-muted-foreground'}`}>
                     <div className={`h-2 w-2 rounded-full ${detailBooking.trip_status === 'Driver Accepted' || detailBooking.trip_status === 'Started' || detailBooking.trip_status === 'Completed' ? 'bg-primary' : 'bg-muted'}`} /> Driver Accepted
                   </div>
-                  <div className={`flex items-center gap-2 ${detailBooking.trip_status === 'Started' || detailBooking.trip_status === 'Completed' ? 'text-primary' : 'text-muted-foreground'}`}>
+                  <div className={`flex items-center gap-2 ${detailBooking.trip_status === 'Started' || detailBooking.trip_status === 'Completed' ? 'text-primary-text' : 'text-muted-foreground'}`}>
                     <div className={`h-2 w-2 rounded-full ${detailBooking.trip_status === 'Started' || detailBooking.trip_status === 'Completed' ? 'bg-primary' : 'bg-muted'}`} /> Ride Started
                   </div>
-                  <div className={`flex items-center gap-2 ${detailBooking.trip_status === 'Completed' || detailBooking.booking_status?.toLowerCase() === 'completed' ? 'text-primary' : 'text-muted-foreground'}`}>
+                  <div className={`flex items-center gap-2 ${detailBooking.trip_status === 'Completed' || detailBooking.booking_status?.toLowerCase() === 'completed' ? 'text-primary-text' : 'text-muted-foreground'}`}>
                     <div className={`h-2 w-2 rounded-full ${detailBooking.trip_status === 'Completed' || detailBooking.booking_status?.toLowerCase() === 'completed' ? 'bg-primary' : 'bg-muted'}`} /> Ride Completed
                   </div>
                 </div>
@@ -562,7 +562,7 @@ export default function HubBookingRequests() {
       <Dialog open={!!assigningBooking} onOpenChange={() => setAssigningBooking(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><UserPlus className="h-5 w-5 text-primary" />Assign Driver</DialogTitle>
+            <DialogTitle className="flex items-center gap-2"><UserPlus className="h-5 w-5 text-primary-text" />Assign Driver</DialogTitle>
           </DialogHeader>
           {assigningBooking && (
             <div className="space-y-4 py-2">

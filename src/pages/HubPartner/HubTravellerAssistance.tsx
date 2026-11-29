@@ -224,7 +224,7 @@ export default function HubTravellerAssistance() {
                     {result.bookings.map((b: any) => (
                       <div key={b.id} className="flex items-center gap-3 py-3">
                         <div className="h-8 w-8 bg-primary/10 rounded-xl flex items-center justify-center shrink-0">
-                          <Car className="h-4 w-4 text-primary" />
+                          <Car className="h-4 w-4 text-primary-text" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-semibold truncate">{b.listing_type?.toUpperCase() || 'CAB'} Booking</p>
@@ -298,7 +298,7 @@ export default function HubTravellerAssistance() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <LifeBuoy className="h-5 w-5 text-primary" />
+              <LifeBuoy className="h-5 w-5 text-primary-text" />
               Raise Support Ticket
             </DialogTitle>
           </DialogHeader>

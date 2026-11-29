@@ -1275,7 +1275,7 @@ const ConfirmAndPay = () => {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <h3 className="font-semibold text-foreground flex items-center gap-2">
-                      <Wallet className="h-4 w-4 text-primary" />
+                      <Wallet className="h-4 w-4 text-primary-text" />
                       Wing Credits
                     </h3>
                     <p className="text-xs text-muted-foreground mt-1">

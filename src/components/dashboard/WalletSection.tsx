@@ -89,7 +89,7 @@ export function WalletSection() {
   if (walletLoading || settingsLoading) {
     return (
       <div className="flex items-center justify-center p-12">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-text" />
       </div>
     );
   }
@@ -134,7 +134,7 @@ export function WalletSection() {
       {/* Info Banner */}
       <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 text-sm text-muted-foreground flex flex-col gap-1">
         <p className="flex items-center gap-2 font-medium text-foreground">
-          <AlertCircle className="h-4 w-4 text-primary" />
+          <AlertCircle className="h-4 w-4 text-primary-text" />
           How Wing Credits Work
         </p>
         <ul className="list-disc list-inside ml-2 mt-1 space-y-1">
@@ -157,7 +157,7 @@ export function WalletSection() {
           <CardContent className="p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center">
-                <Wallet className="h-5 w-5 text-primary" />
+                <Wallet className="h-5 w-5 text-primary-text" />
               </div>
             </div>
             <p className="text-sm text-muted-foreground font-medium">Available Balance</p>
@@ -201,7 +201,7 @@ export function WalletSection() {
           <Card>
             <CardContent className="p-0">
               {txLoading ? (
-                <div className="p-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></div>
+                <div className="p-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary-text" /></div>
               ) : transactions.length === 0 ? (
                 <div className="p-12 text-center text-muted-foreground">
                   <History className="h-12 w-12 mx-auto mb-4 opacity-20" />

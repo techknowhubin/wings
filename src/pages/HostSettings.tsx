@@ -817,7 +817,7 @@ export default function HostSettings() {
 
                   <button
                     type="button"
-                    className="text-xs text-muted-foreground hover:text-primary underline transition-colors"
+                    className="text-xs text-muted-foreground hover:text-primary-text underline transition-colors"
                     onClick={async () => {
                       const { error } = await supabase.auth.signInWithOtp({
                         email: user!.email!,

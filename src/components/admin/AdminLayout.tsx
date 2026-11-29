@@ -101,6 +101,7 @@ export default function AdminLayout() {
       items: [
         { label: 'Blog Posts', to: '/admin/blog-posts', icon: FileText },
         { label: 'SEO Dashboard', to: '/admin/seo', icon: Globe },
+        { label: 'Service Cities', to: '/admin/cities', icon: Map },
         { label: 'Settings', to: '/admin/settings', icon: Settings },
       ],
     },

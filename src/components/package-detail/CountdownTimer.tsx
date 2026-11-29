@@ -26,11 +26,13 @@ function FlipUnit({
   label,
   urgent,
   compact,
+  mini,
 }: {
   value: string;
   label: string;
   urgent: boolean;
   compact?: boolean;
+  mini?: boolean;
 }) {
   const prevRef = useRef(value);
   const [prevValue, setPrevValue] = useState(value);
@@ -46,9 +48,11 @@ function FlipUnit({
     }
   }, [value]);
 
-  const cardSize = compact
-    ? "w-[36px] h-[30px] rounded-lg text-xs"
-    : "w-[50px] h-[44px] rounded-xl text-xl";
+  const cardSize = mini
+    ? "w-full h-[34px] rounded-lg text-sm"
+    : compact
+      ? "w-[36px] h-[30px] rounded-lg text-xs"
+      : "w-[50px] h-[44px] rounded-xl text-xl";
 
   const topBg = urgent
     ? "bg-[#143324] text-[#E5F76D]"
@@ -60,7 +64,7 @@ function FlipUnit({
   const hingeClr = urgent ? "bg-black/45" : "bg-[#0d2318]/12";
 
   return (
-    <div className="flex flex-col items-center">
+    <div className={mini ? "flex flex-col items-center w-full" : "flex flex-col items-center"}>
       <div
         className={`relative select-none font-extrabold tabular-nums tracking-tight ${cardSize} shadow-[0_2px_6px_rgba(13,35,24,0.08)] border ${borderClr} overflow-hidden`}
         style={{ perspective: "260px" }}
@@ -103,7 +107,7 @@ function FlipUnit({
 
       <span
         className={`mt-1 font-bold uppercase tracking-wider ${
-          compact ? "text-[8px]" : "text-[9px]"
+          mini ? "text-[7px] mt-0.5" : compact ? "text-[8px]" : "text-[9px]"
         } ${urgent ? "text-[#0d2318]" : "text-[#435c4e]"}`}
       >
         {label}
@@ -231,6 +235,60 @@ export function CountdownTimer({
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * Ultra-minimal split-flap countdown for coupon cards on the Home page.
+ */
+export function MiniFlipCountdown({ targetIso }: { targetIso: string }) {
+  const targetMs = new Date(targetIso).getTime();
+  const [diffMs, setDiffMs] = useState(() =>
+    isNaN(targetMs) ? 0 : Math.max(0, targetMs - getServerNowMs())
+  );
+
+  useEffect(() => {
+    if (isNaN(targetMs)) return;
+    let active = true;
+    syncServerTimeOffset().then(() => {
+      if (active) setDiffMs(Math.max(0, targetMs - getServerNowMs()));
+    });
+
+    const id = window.setInterval(() => {
+      const next = Math.max(0, targetMs - getServerNowMs());
+      setDiffMs(next);
+      if (next <= 0) window.clearInterval(id);
+    }, 1000);
+
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [targetMs]);
+
+  if (isNaN(targetMs) || diffMs <= 0) return null;
+
+  const { days, hours, minutes, seconds, isUrgent } = formatCountdownParts(diffMs);
+
+  return (
+    <>
+      <style>{`
+        @keyframes flapTop {
+          0% { transform: rotateX(0deg); }
+          100% { transform: rotateX(-90deg); }
+        }
+        @keyframes flapBottom {
+          0% { transform: rotateX(90deg); }
+          100% { transform: rotateX(0deg); }
+        }
+      `}</style>
+      <div className="w-[90%] mx-auto grid grid-cols-4 gap-1.5">
+        <FlipUnit value={String(days).padStart(2, "0")} label="Days" urgent={isUrgent} mini />
+        <FlipUnit value={String(hours).padStart(2, "0")} label="Hrs" urgent={isUrgent} mini />
+        <FlipUnit value={String(minutes).padStart(2, "0")} label="Min" urgent={isUrgent} mini />
+        <FlipUnit value={String(seconds).padStart(2, "0")} label="Sec" urgent={isUrgent} mini />
+      </div>
     </>
   );
 }

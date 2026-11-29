@@ -3,11 +3,12 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { WalletSection } from "@/components/dashboard/WalletSection";
 import {
-  User, Calendar, ShieldCheck, Lock, Bell, HelpCircle, LogOut,
+  User, Users, Calendar, ShieldCheck, Lock, Bell, HelpCircle, LogOut,
   Camera, Edit2, Save, Check, Clock, Upload, X, Eye, EyeOff,
   FileText, ChevronRight, ExternalLink, MessageSquare, Loader2, Ticket, Wallet,
-  Gift, Copy, Share2, Link, MapPin
+  Gift, Copy, Share2, Link, MapPin, Plus, Trash2
 } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,7 +41,7 @@ import { useRole, isNonTravelerRole } from "@/hooks/useRole";
 
 // ======================== Types ========================
 
-type Section = "profile" | "bookings" | "documents" | "kyc" | "security" | "notifications" | "help" | "coupons" | "wallet" | "referral";
+type Section = "profile" | "travellers" | "bookings" | "documents" | "kyc" | "security" | "notifications" | "help" | "coupons" | "wallet" | "referral";
 
 interface KYCDoc {
   name: string;
@@ -53,6 +54,7 @@ interface KYCDoc {
 
 const navItems: { icon: typeof User; label: string; section: Section }[] = [
   { icon: User, label: "My Profile", section: "profile" },
+  { icon: Users, label: "Saved Travellers", section: "travellers" },
   { icon: Wallet, label: "Wing Credits", section: "wallet" },
   { icon: Gift, label: "Refer & Earn", section: "referral" },
   { icon: Calendar, label: "Booking History", section: "bookings" },
@@ -257,6 +259,74 @@ export default function UserProfile() {
   const [passwords, setPasswords] = useState({ current: "", newPw: "", confirm: "" });
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
 
+  // Saved Travellers mapped to account
+  const [savedTravellers, setSavedTravellers] = useState<
+    { name: string; age: string; gender: string; email?: string; mobile?: string }[]
+  >([]);
+  const [newTraveller, setNewTraveller] = useState({
+    name: "",
+    age: "",
+    gender: "",
+    email: "",
+    mobile: "",
+  });
+  const [savingTraveller, setSavingTraveller] = useState(false);
+
+  useEffect(() => {
+    const metaList = Array.isArray(user?.user_metadata?.saved_travellers)
+      ? user.user_metadata.saved_travellers
+      : [];
+    setSavedTravellers(metaList);
+  }, [user?.user_metadata]);
+
+  const handleAddTraveller = async () => {
+    if (!newTraveller.name.trim() || !newTraveller.age.trim() || !newTraveller.gender) {
+      toast.error("Please enter name, age, and gender for the traveller.");
+      return;
+    }
+    setSavingTraveller(true);
+    try {
+      const updated = [
+        ...savedTravellers,
+        {
+          name: newTraveller.name.trim(),
+          age: newTraveller.age.trim(),
+          gender: newTraveller.gender,
+          email: newTraveller.email.trim(),
+          mobile: newTraveller.mobile.trim(),
+        },
+      ];
+      const { error } = await supabase.auth.updateUser({
+        data: { saved_travellers: updated },
+      });
+      if (error) throw error;
+      setSavedTravellers(updated);
+      setNewTraveller({ name: "", age: "", gender: "", email: "", mobile: "" });
+      toast.success("Traveller saved to your profile!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save traveller");
+    } finally {
+      setSavingTraveller(false);
+    }
+  };
+
+  const handleRemoveTraveller = async (idx: number) => {
+    setSavingTraveller(true);
+    try {
+      const updated = savedTravellers.filter((_, i) => i !== idx);
+      const { error } = await supabase.auth.updateUser({
+        data: { saved_travellers: updated },
+      });
+      if (error) throw error;
+      setSavedTravellers(updated);
+      toast.success("Traveller removed.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to remove traveller");
+    } finally {
+      setSavingTraveller(false);
+    }
+  };
+
   // Referral
   const [referralCode, setReferralCode] = useState<string | null>(null);
 
@@ -435,7 +505,51 @@ export default function UserProfile() {
         };
       }));
 
-      return results;
+      // Also fetch package bookings from package_bookings
+      let pkgResults: any[] = [];
+      try {
+        const { data: pkgBookingsData } = await supabase
+          .from("package_bookings" as any)
+          .select("*, tour_packages(name, cover_image, destination, duration), package_departures(departure_date), package_travellers(*)")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
+
+        pkgResults = (pkgBookingsData || []).map((pb: any) => {
+          const depDate =
+            pb.package_departures?.departure_date ||
+            pb.travel_date ||
+            pb.created_at;
+          const pkgTravellers = Array.isArray(pb.package_travellers)
+            ? pb.package_travellers
+            : [];
+          const totalGuests =
+            Number(pb.pax_count || 0) ||
+            Number(pb.adults_count || 0) + Number(pb.children_count || 0) ||
+            pkgTravellers.length ||
+            1;
+          return {
+            ...pb,
+            is_package_booking: true,
+            listing_type: "package",
+            listing_title: pb.tour_packages?.name || "Experience Package",
+            listing_image: pb.tour_packages?.cover_image || null,
+            listing_location: pb.tour_packages?.destination || "India",
+            booking_status: pb.booking_status || "confirmed",
+            payment_status: pb.payment_status || "paid",
+            start_date: depDate,
+            end_date: depDate,
+            total_price: Number(pb.total_amount ?? pb.amount_paid ?? 0),
+            guests_count: totalGuests,
+            travellers: pkgTravellers,
+          };
+        });
+      } catch (pkgErr) {
+        console.warn("[UserProfile] package_bookings fetch failed:", pkgErr);
+      }
+
+      return [...results, ...pkgResults].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
     },
     enabled: !!user
   });
@@ -588,7 +702,7 @@ export default function UserProfile() {
   if (authLoading || profileLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-text" />
       </div>
     );
   }
@@ -796,7 +910,167 @@ export default function UserProfile() {
                   </CardContent>
                 </Card>
 
+                {/* Saved Travellers Summary inside Profile Settings */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                    <div>
+                      <CardTitle className="text-base">Saved Travellers</CardTitle>
+                      <CardDescription>
+                        Co-travellers mapped to your account for quick multi-traveller package booking.
+                      </CardDescription>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setActiveSection("travellers")}>
+                      Manage ({savedTravellers.length})
+                    </Button>
+                  </CardHeader>
+                  <CardContent>
+                    {savedTravellers.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        No saved travellers yet. Book a multi-traveller package or add co-travellers in{" "}
+                        <button
+                          type="button"
+                          onClick={() => setActiveSection("travellers")}
+                          className="text-primary-text font-medium underline"
+                        >
+                          Saved Travellers
+                        </button>
+                        .
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {savedTravellers.slice(0, 4).map((t, idx) => (
+                          <div key={idx} className="p-3 rounded-xl border border-border bg-muted/30 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-foreground truncate">{t.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {[t.age ? `Age ${t.age}` : null, t.gender].filter(Boolean).join(" · ")}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
+              </div>
+            )}
+
+            {/* ====== Saved Travellers ====== */}
+            {activeSection === "travellers" && (
+              <div className="space-y-6">
+                <div>
+                  <h1 className="text-2xl font-bold text-foreground">Saved Travellers</h1>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Traveller details mapped to your account from bookings or added here for faster checkout.
+                  </p>
+                </div>
+
+                {/* Add New Traveller */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Add Traveller</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="space-y-1.5">
+                        <Label>Full Name *</Label>
+                        <Input
+                          value={newTraveller.name}
+                          onChange={(e) => setNewTraveller({ ...newTraveller, name: e.target.value })}
+                          placeholder="Full name"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Age *</Label>
+                        <Input
+                          type="number"
+                          value={newTraveller.age}
+                          onChange={(e) => setNewTraveller({ ...newTraveller, age: e.target.value })}
+                          placeholder="Age"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Gender *</Label>
+                        <Select
+                          value={newTraveller.gender}
+                          onValueChange={(v) => setNewTraveller({ ...newTraveller, gender: v })}
+                        >
+                          <SelectTrigger><SelectValue placeholder="Select gender" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Male">Male</SelectItem>
+                            <SelectItem value="Female">Female</SelectItem>
+                            <SelectItem value="Other">Other</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label>Email (optional)</Label>
+                        <Input
+                          type="email"
+                          value={newTraveller.email}
+                          onChange={(e) => setNewTraveller({ ...newTraveller, email: e.target.value })}
+                          placeholder="Email address"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Mobile (optional)</Label>
+                        <Input
+                          type="tel"
+                          value={newTraveller.mobile}
+                          onChange={(e) => setNewTraveller({ ...newTraveller, mobile: e.target.value })}
+                          placeholder="Mobile number"
+                        />
+                      </div>
+                    </div>
+                    <Button onClick={handleAddTraveller} disabled={savingTraveller} size="sm" className="gap-1.5">
+                      <Plus className="h-4 w-4" />
+                      {savingTraveller ? "Saving…" : "Save Traveller"}
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                {/* Saved Travellers List */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Your Travellers ({savedTravellers.length})</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {savedTravellers.length === 0 ? (
+                      <p className="text-sm text-muted-foreground py-4 text-center">
+                        No travellers saved yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {savedTravellers.map((t, idx) => (
+                          <div
+                            key={idx}
+                            className="p-3.5 rounded-xl border border-border bg-muted/20 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-foreground">{t.name}</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {[t.age ? `Age ${t.age}` : null, t.gender, t.email, t.mobile].filter(Boolean).join(" · ")}
+                              </p>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              disabled={savingTraveller}
+                              onClick={() => handleRemoveTraveller(idx)}
+                              aria-label={`Remove ${t.name}`}
+                              className="text-muted-foreground hover:text-destructive shrink-0"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
             )}
 
@@ -808,11 +1082,11 @@ export default function UserProfile() {
                     <h1 className="text-2xl font-bold text-foreground">🎁 Your Coupons</h1>
                     <p className="text-sm text-muted-foreground mt-1">Exclusive discounts assigned to your account.</p>
                   </div>
-                  <Ticket className="h-8 w-8 text-primary/20" />
+                  <Ticket className="h-8 w-8 text-primary-text/20" />
                 </div>
 
                 {couponsLoading ? (
-                  <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+                  <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary-text" /></div>
                 ) : myCoupons.length === 0 ? (
                   <Card className="border-border/50 bg-muted/20 border-dashed">
                     <CardContent className="flex flex-col items-center justify-center py-12 text-center">
@@ -875,11 +1149,11 @@ export default function UserProfile() {
               <div className="space-y-6">
                 <h1 className="text-2xl font-bold text-foreground">Booking History</h1>
                 <Tabs defaultValue="all">
-                  <TabsList>
-                    <TabsTrigger value="all">All</TabsTrigger>
-                    <TabsTrigger value="active">Active</TabsTrigger>
-                    <TabsTrigger value="completed">Completed</TabsTrigger>
-                    <TabsTrigger value="cancelled">Cancelled</TabsTrigger>
+                  <TabsList className="w-full sm:w-auto grid grid-cols-4 sm:inline-flex">
+                    <TabsTrigger value="all" className="text-xs sm:text-sm">All</TabsTrigger>
+                    <TabsTrigger value="active" className="text-xs sm:text-sm">Active</TabsTrigger>
+                    <TabsTrigger value="completed" className="text-xs sm:text-sm">Completed</TabsTrigger>
+                    <TabsTrigger value="cancelled" className="text-xs sm:text-sm">Cancelled</TabsTrigger>
                   </TabsList>
 
                   {([
@@ -911,18 +1185,27 @@ export default function UserProfile() {
                                   <div className="flex items-start justify-between gap-2">
                                     <div>
                                       <p className="font-semibold text-foreground text-sm line-clamp-1">{booking.listing_title}</p>
-                                      <p className="text-[10px] text-muted-foreground mt-0.5 font-mono">{booking.id}</p>
+                                      <p className="text-[10px] text-muted-foreground mt-0.5 font-mono">
+                                        {booking.booking_ref || booking.id}
+                                      </p>
                                     </div>
-                                    <Badge variant="outline" className={cn("text-[10px] capitalize", statusColor[booking.booking_status] || "bg-muted text-muted-foreground")}>
+                                    <Badge variant="outline" className={cn("text-[10px] capitalize shrink-0", statusColor[booking.booking_status] || "bg-muted text-muted-foreground")}>
                                       {booking.booking_status}
                                     </Badge>
                                   </div>
                                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-muted-foreground">
                                     <span className="flex items-center gap-1">
                                       <Calendar className="h-3 w-3" />
-                                      {format(new Date(booking.start_date), "MMM d")} – {format(new Date(booking.end_date), "MMM d, yyyy")}
+                                      {booking.is_package_booking
+                                        ? format(new Date(booking.start_date), "MMM d, yyyy")
+                                        : `${format(new Date(booking.start_date), "MMM d")} – ${format(new Date(booking.end_date), "MMM d, yyyy")}`}
                                     </span>
-                                    <span className="font-semibold text-foreground">₹{booking.total_price.toLocaleString()}</span>
+                                    {booking.is_package_booking && (
+                                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                        Package · {booking.guests_count} {booking.guests_count === 1 ? "Traveller" : "Travellers"}
+                                      </Badge>
+                                    )}
+                                    <span className="font-semibold text-foreground">₹{Number(booking.total_price || 0).toLocaleString("en-IN")}</span>
                                   </div>
                                   <Button variant="outline" size="sm" className="mt-2 text-xs h-8" onClick={() => setSelectedBooking(booking)}>
                                     View Details <ChevronRight className="h-3 w-3 ml-1" />
@@ -933,10 +1216,10 @@ export default function UserProfile() {
                           ))}
                           {bookings.filter(filter).length === 0 && (
                             <Card>
-                              <CardContent className="p-12 text-center">
+                              <CardContent className="p-8 sm:p-12 text-center">
                                 <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                                 <p className="text-muted-foreground mb-4">No {value !== "all" ? value : ""} bookings found</p>
-                                <Button onClick={() => navigate("/stays")}>Start Exploring</Button>
+                                <Button onClick={() => navigate("/experiences")}>Start Exploring</Button>
                               </CardContent>
                             </Card>
                           )}
@@ -985,14 +1268,31 @@ export default function UserProfile() {
 
                             {/* Dates & Status */}
                             <div className="grid grid-cols-2 gap-4">
-                              <div>
-                                <p className="text-xs text-muted-foreground">Check-in</p>
-                                <p className="font-medium text-sm">{format(new Date(selectedBooking.start_date), "MMM d, yyyy")}</p>
-                              </div>
-                              <div>
-                                <p className="text-xs text-muted-foreground">Check-out</p>
-                                <p className="font-medium text-sm">{format(new Date(selectedBooking.end_date), "MMM d, yyyy")}</p>
-                              </div>
+                              {selectedBooking.is_package_booking ? (
+                                <>
+                                  <div>
+                                    <p className="text-xs text-muted-foreground">Departure Date</p>
+                                    <p className="font-medium text-sm">{format(new Date(selectedBooking.start_date), "MMM d, yyyy")}</p>
+                                  </div>
+                                  {selectedBooking.pickup_point && (
+                                    <div>
+                                      <p className="text-xs text-muted-foreground">Pickup Point</p>
+                                      <p className="font-medium text-sm">{selectedBooking.pickup_point}</p>
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <div>
+                                    <p className="text-xs text-muted-foreground">Check-in</p>
+                                    <p className="font-medium text-sm">{format(new Date(selectedBooking.start_date), "MMM d, yyyy")}</p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-muted-foreground">Check-out</p>
+                                    <p className="font-medium text-sm">{format(new Date(selectedBooking.end_date), "MMM d, yyyy")}</p>
+                                  </div>
+                                </>
+                              )}
                               <div>
                                 <p className="text-xs text-muted-foreground">Booking Status</p>
                                 <Badge variant="outline" className={cn("mt-1 capitalize text-[10px]", statusColor[selectedBooking.booking_status] || "")}>
@@ -1014,9 +1314,33 @@ export default function UserProfile() {
                               <p className="text-sm font-semibold text-foreground mb-3">Pricing</p>
                               <div className="space-y-2 text-sm">
                                 <div className="flex justify-between">
-                                  <span className="text-muted-foreground">Total Rent</span>
-                                  <span className="font-semibold text-foreground">₹{totalAmount.toLocaleString()}</span>
+                                  <span className="text-muted-foreground">{selectedBooking.is_package_booking ? "Total Amount" : "Total Rent"}</span>
+                                  <span className="font-semibold text-foreground">₹{totalAmount.toLocaleString("en-IN")}</span>
                                 </div>
+                                {selectedBooking.is_package_booking && Number(selectedBooking.amount_paid || 0) > 0 && (
+                                  <div className="flex justify-between text-emerald-600 font-medium">
+                                    <span>Amount Paid</span>
+                                    <span>₹{Number(selectedBooking.amount_paid).toLocaleString("en-IN")}</span>
+                                  </div>
+                                )}
+                                {selectedBooking.is_package_booking && Number(selectedBooking.balance_due || 0) > 0 && (
+                                  <div className="flex justify-between text-amber-600 font-medium">
+                                    <span>Balance Due</span>
+                                    <span>₹{Number(selectedBooking.balance_due).toLocaleString("en-IN")}</span>
+                                  </div>
+                                )}
+                                {selectedBooking.is_package_booking && selectedBooking.coupon_code && (
+                                  <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Coupon Applied</span>
+                                    <span className="font-mono font-semibold text-emerald-700">{selectedBooking.coupon_code}</span>
+                                  </div>
+                                )}
+                                {selectedBooking.is_package_booking && Number(selectedBooking.wing_credits_used || 0) > 0 && (
+                                  <div className="flex justify-between text-emerald-700">
+                                    <span>Wing Credits Used</span>
+                                    <span>-₹{Number(selectedBooking.wing_credits_used).toLocaleString("en-IN")}</span>
+                                  </div>
+                                )}
                                 {selectedBooking.booking_type && selectedBooking.duration_value && (
                                   <div className="flex justify-between">
                                     <span className="text-muted-foreground">Booking Type & Duration</span>
@@ -1049,7 +1373,20 @@ export default function UserProfile() {
                             {/* Guest Details */}
                             <div>
                               <p className="text-sm font-semibold text-foreground mb-3">Guest Details</p>
-                              {primary ? (
+                              {selectedBooking.is_package_booking && Array.isArray(selectedBooking.travellers) && selectedBooking.travellers.length > 0 ? (
+                                <div className="space-y-2">
+                                  {selectedBooking.travellers.map((t: any, idx: number) => (
+                                    <div key={idx} className="p-3 rounded-xl bg-muted/40 text-sm">
+                                      <p className="font-medium text-foreground">
+                                        {t.name} {idx === 0 ? "(Primary)" : ""}
+                                      </p>
+                                      <p className="text-xs text-muted-foreground">
+                                        {[t.age ? `Age ${t.age}` : null, t.gender, t.email, t.mobile].filter(Boolean).join(" · ")}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : primary ? (
                                 <div className="space-y-3">
                                   <div className="p-3 rounded-xl bg-muted/50">
                                     <p className="text-xs font-medium text-muted-foreground mb-1">Primary Guest</p>
@@ -1096,12 +1433,24 @@ export default function UserProfile() {
                                   )}
                                 </div>
                                 <div className="flex gap-2">
-                                  {(selectedBooking.booking_status === "pending" || selectedBooking.booking_status === "confirmed") && !isModifyingDates && (
+                                  {selectedBooking.is_package_booking && selectedBooking.package_id && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        setSelectedBooking(null);
+                                        navigate(`/experiences/${selectedBooking.package_id}`);
+                                      }}
+                                    >
+                                      View Package
+                                    </Button>
+                                  )}
+                                  {!selectedBooking.is_package_booking && (selectedBooking.booking_status === "pending" || selectedBooking.booking_status === "confirmed") && !isModifyingDates && (
                                     <>
                                       <Button
                                         variant="outline"
                                         size="sm"
-                                        className="h-8 text-xs border-primary text-primary hover:bg-primary/5"
+                                        className="h-8 text-xs border-primary text-primary-text hover:bg-primary/5"
                                         onClick={() => {
                                           setNewStartDate(new Date(selectedBooking.start_date));
                                           setNewEndDate(new Date(selectedBooking.end_date));
@@ -1161,7 +1510,7 @@ export default function UserProfile() {
                                       <Popover>
                                         <PopoverTrigger asChild>
                                           <Button variant="outline" size="sm" className="w-full text-left font-normal h-8 text-xs justify-start">
-                                            <CalendarIcon className="mr-1.5 h-3.5 w-3.5 text-primary" />
+                                            <CalendarIcon className="mr-1.5 h-3.5 w-3.5 text-primary-text" />
                                             {newStartDate ? format(newStartDate, "MMM d, yyyy") : <span>Start Date</span>}
                                           </Button>
                                         </PopoverTrigger>
@@ -1181,7 +1530,7 @@ export default function UserProfile() {
                                       <Popover>
                                         <PopoverTrigger asChild>
                                           <Button variant="outline" size="sm" className="w-full text-left font-normal h-8 text-xs justify-start">
-                                            <CalendarIcon className="mr-1.5 h-3.5 w-3.5 text-primary" />
+                                            <CalendarIcon className="mr-1.5 h-3.5 w-3.5 text-primary-text" />
                                             {newEndDate ? format(newEndDate, "MMM d, yyyy") : <span>End Date</span>}
                                           </Button>
                                         </PopoverTrigger>
@@ -1280,7 +1629,7 @@ export default function UserProfile() {
                             </p>
                           </div>
                           <div className="text-right">
-                             <span className="text-sm font-bold text-primary">{Math.round(kycProgress)}%</span>
+                             <span className="text-sm font-bold text-primary-text">{Math.round(kycProgress)}%</span>
                           </div>
                         </div>
                         <Progress value={kycProgress} className="h-2" />
@@ -1305,7 +1654,7 @@ export default function UserProfile() {
                             doc.status === "verified" ? "bg-primary/20" : "bg-muted"
                           }`}>
                             {doc.status === "verified" ? (
-                              <ShieldCheck className="h-5 w-5 text-primary" />
+                              <ShieldCheck className="h-5 w-5 text-primary-text" />
                             ) : doc.status === "under_review" || doc.status === "pending" || doc.status === "uploading" ? (
                               <Clock className="h-5 w-5 text-muted-foreground" />
                             ) : (
@@ -1601,14 +1950,14 @@ export default function UserProfile() {
                         <Card key={coupon.id} className="border-dashed border-2 border-primary/30 bg-primary/5 hover:border-primary/60 transition-colors">
                           <CardContent className="p-4 flex items-start gap-4">
                             <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                              <Ticket className="h-6 w-6 text-primary" />
+                              <Ticket className="h-6 w-6 text-primary-text" />
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <p className="font-bold font-mono text-foreground text-sm tracking-widest">
                                   {coupon.code}
                                 </p>
-                                <Badge variant="outline" className="text-primary border-primary/30 bg-primary/10 text-xs font-semibold">
+                                <Badge variant="outline" className="text-primary-text border-primary/30 bg-primary/10 text-xs font-semibold">
                                   {discountType === "flat" ? `₹${value} OFF` : `${value}% OFF`}
                                 </Badge>
                               </div>
@@ -1621,7 +1970,7 @@ export default function UserProfile() {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                className="mt-2 h-7 px-2 text-xs text-primary hover:bg-primary/10"
+                                className="mt-2 h-7 px-2 text-xs text-primary-text hover:bg-primary/10"
                                 onClick={() => {
                                   navigator.clipboard.writeText(coupon.code);
                                   toast.success(`Coupon code "${coupon.code}" copied!`);
@@ -1675,7 +2024,7 @@ export default function UserProfile() {
                     <>
                       <div className="bg-primary/5 p-6 border-b border-primary/10">
                         <h3 className="text-lg font-semibold flex items-center gap-2">
-                          <Gift className="h-5 w-5 text-primary" />
+                          <Gift className="h-5 w-5 text-primary-text" />
                           Invite Friends &amp; Earn Wing Credits
                         </h3>
                         <p className="text-sm text-muted-foreground mt-1">

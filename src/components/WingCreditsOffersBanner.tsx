@@ -56,16 +56,20 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
     <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${compact ? "mt-5" : "mb-6"}`}>
       {/* Welcome Bonus Card */}
       {totalWelcome > 0 && (
-        <div className="relative overflow-hidden rounded-2xl border border-[#005445]/10 bg-white/55 dark:bg-card/50 backdrop-blur-md p-4 sm:p-5 flex flex-col justify-between gap-3">
-          <div className="space-y-2">
+        <div className="relative overflow-hidden rounded-2xl border border-amber-200/70 bg-amber-100/90 dark:bg-amber-950/60 dark:border-white/10 dark:ring-1 dark:ring-white/5 p-4 shadow-md hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between gap-3">
+          {/* Subtle decorative corner circles matching offer & service cards */}
+          <div className="pointer-events-none absolute -right-6 -bottom-6 h-24 w-24 rounded-full bg-white/35 dark:bg-white/5" />
+          <div className="pointer-events-none absolute -right-2 -top-8 h-20 w-20 rounded-full bg-white/25 dark:bg-white/5" />
+
+          <div className="relative z-10 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#005445] dark:text-[#E5F76D]">
-                <span className="h-7 w-7 rounded-full bg-[#005445] text-[#E5F76D] inline-flex items-center justify-center">
+                <span className="h-7 w-7 rounded-full bg-[#005445] text-[#E5F76D] inline-flex items-center justify-center shadow-sm">
                   <Sparkles className="h-3.5 w-3.5" />
                 </span>
                 Welcome Bonus
               </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/60 border border-[#005445]/10 text-[#005445] text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-[#E5F76D]/60 border border-[#005445]/10 text-[#005445] text-[10px] font-bold">
                 New Users
               </span>
             </div>
@@ -74,59 +78,66 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
               <p className="text-xl sm:text-2xl font-black uppercase tracking-tight text-[#005445] dark:text-[#E5F76D] leading-none">
                 EARN UP TO ₹{totalWelcome.toLocaleString("en-IN")}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-xs text-foreground/75 mt-1">
                 Total Wing Credits on signup, first cab rides &amp; package trip
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 pt-1">
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
               {signupBonus > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#005445]/[0.06] dark:bg-white/10 text-[11px] font-semibold text-foreground">
+                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
                   Signup: ₹{signupBonus.toLocaleString("en-IN")}
                 </span>
               )}
               {welcomeCabTotal > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#005445]/[0.06] dark:bg-white/10 text-[11px] font-semibold text-foreground">
+                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
                   Cab Rides: ₹{welcomeCabTotal.toLocaleString("en-IN")}
                 </span>
               )}
               {welcomePackage > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#005445]/[0.06] dark:bg-white/10 text-[11px] font-semibold text-foreground">
+                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
                   Package Trip: ₹{welcomePackage.toLocaleString("en-IN")}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <Wallet className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D]" />
-              Redeem up to {maxRedeemPct}%
-              {maxRedeemCap > 0 ? ` (₹${maxRedeemCap.toLocaleString("en-IN")} cap)` : ""}
-              {minBookingVal > 0 ? ` • Min ₹${minBookingVal.toLocaleString("en-IN")}` : ""}
-            </span>
+          <div className="relative z-10 space-y-2">
             <Link
               to={user ? "/profile/wallet" : "/auth"}
-              className="inline-flex items-center gap-0.5 font-bold text-[#005445] dark:text-[#E5F76D] hover:underline shrink-0"
+              className="mx-auto flex items-center justify-center gap-1.5 backdrop-blur-sm rounded-lg px-3 py-2 w-[98%] text-xs font-semibold transition-colors bg-white/60 hover:bg-white/85 dark:bg-white/15 dark:hover:bg-white/25 text-[#005445] dark:text-foreground shadow-xs"
             >
-              {user ? "View Wallet" : "Sign Up"} <ChevronRight className="h-3.5 w-3.5" />
+              <span>{user ? "View My Wing Credits" : "Sign Up & Claim Bonus"}</span>
+              <ChevronRight className="h-3.5 w-3.5" />
             </Link>
+            <div className="flex items-center justify-between text-[11px] text-foreground/70">
+              <span className="inline-flex items-center gap-1">
+                <Wallet className="h-3 w-3 text-[#005445] dark:text-[#E5F76D]" />
+                Redeem up to {maxRedeemPct}%
+                {maxRedeemCap > 0 ? ` (₹${maxRedeemCap.toLocaleString("en-IN")} cap)` : ""}
+              </span>
+              {minBookingVal > 0 && <span>Min ₹{minBookingVal.toLocaleString("en-IN")}</span>}
+            </div>
           </div>
         </div>
       )}
 
       {/* Referral Program Card */}
       {totalPerReferral > 0 && (
-        <div className="relative overflow-hidden rounded-2xl border border-[#005445]/10 bg-white/55 dark:bg-card/50 backdrop-blur-md p-4 sm:p-5 flex flex-col justify-between gap-3">
-          <div className="space-y-2">
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/70 bg-emerald-100/90 dark:bg-emerald-950/60 dark:border-white/10 dark:ring-1 dark:ring-white/5 p-4 shadow-md hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between gap-3">
+          {/* Subtle decorative corner circles matching offer & service cards */}
+          <div className="pointer-events-none absolute -right-6 -bottom-6 h-24 w-24 rounded-full bg-white/35 dark:bg-white/5" />
+          <div className="pointer-events-none absolute -right-2 -top-8 h-20 w-20 rounded-full bg-white/25 dark:bg-white/5" />
+
+          <div className="relative z-10 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#005445] dark:text-[#E5F76D]">
-                <span className="h-7 w-7 rounded-full bg-[#005445] text-[#E5F76D] inline-flex items-center justify-center">
+                <span className="h-7 w-7 rounded-full bg-[#005445] text-[#E5F76D] inline-flex items-center justify-center shadow-sm">
                   <Gift className="h-3.5 w-3.5" />
                 </span>
                 Refer &amp; Earn
               </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#005445] text-[#E5F76D] text-[10px] font-bold inline-flex items-center gap-1">
+              <span className="px-2 py-0.5 rounded-full bg-[#005445] text-[#E5F76D] text-[10px] font-bold inline-flex items-center gap-1">
                 <Users className="h-3 w-3" />
                 {maxReferrals > 0
                   ? `Up to ₹${totalMaxReferralEarnings.toLocaleString("en-IN")} / user`
@@ -138,44 +149,47 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
               <p className="text-xl sm:text-2xl font-black uppercase tracking-tight text-[#005445] dark:text-[#E5F76D] leading-none">
                 EARN ₹{totalPerReferral.toLocaleString("en-IN")} PER FRIEND
               </p>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-xs text-foreground/75 mt-1">
                 {maxReferrals > 0
                   ? `Up to ₹${totalMaxReferralEarnings.toLocaleString("en-IN")} total referral earnings (${maxReferrals} referrals max)`
                   : "Earn Wing Credits every time a referred friend books a cab or package"}
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 pt-1">
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
               {refCabTotal > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#005445]/[0.06] dark:bg-white/10 text-[11px] font-semibold text-foreground">
+                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
                   Friend's Cabs: +₹{refCabTotal.toLocaleString("en-IN")}
                 </span>
               )}
               {refPackage > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#005445]/[0.06] dark:bg-white/10 text-[11px] font-semibold text-foreground">
+                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
                   Friend's Package: +₹{refPackage.toLocaleString("en-IN")}
                 </span>
               )}
               {totalReferee > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/45 text-[11px] font-semibold text-[#005445]">
+                <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/65 text-[11px] font-semibold text-[#005445]">
                   Friend Gets: ₹{totalReferee.toLocaleString("en-IN")}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50 text-[11px] text-muted-foreground">
-            <span>
-              {refLocal > 0 && refOutstation > 0
-                ? `Local ₹${refLocal} + Outstation ₹${refOutstation}`
-                : "Instant Wing Credits on trip completion"}
-            </span>
+          <div className="relative z-10 space-y-2">
             <Link
               to={user ? "/profile/referral" : "/auth"}
-              className="inline-flex items-center gap-0.5 font-bold text-[#005445] dark:text-[#E5F76D] hover:underline shrink-0"
+              className="mx-auto flex items-center justify-center gap-1.5 backdrop-blur-sm rounded-lg px-3 py-2 w-[98%] text-xs font-semibold transition-colors bg-white/60 hover:bg-white/85 dark:bg-white/15 dark:hover:bg-white/25 text-[#005445] dark:text-foreground shadow-xs"
             >
-              Invite Friends <ChevronRight className="h-3.5 w-3.5" />
+              <span>Invite Friends &amp; Earn</span>
+              <ChevronRight className="h-3.5 w-3.5" />
             </Link>
+            <div className="flex items-center justify-between text-[11px] text-foreground/70">
+              <span>
+                {refLocal > 0 && refOutstation > 0
+                  ? `Local ₹${refLocal} + Outstation ₹${refOutstation}`
+                  : "Instant Wing Credits on trip completion"}
+              </span>
+            </div>
           </div>
         </div>
       )}

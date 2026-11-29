@@ -4,7 +4,6 @@ import { BadgePercent, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Loa
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { MiniFlipCountdown } from "@/components/package-detail/CountdownTimer";
 import { WingCreditsOffersBanner } from "@/components/WingCreditsOffersBanner";
 
 interface HomeOffer {
@@ -43,6 +42,15 @@ const getValidityText = (endsAt: string | null) => {
 };
 
 const FILTERS = ["All", "Featured", "Packages", "Wing Credits", "Cabs", "Stays"] as const;
+
+const OFFER_CARD_PALETTES = [
+  "bg-sky-100/90 dark:bg-sky-950/60 border-sky-200/70 dark:border-white/10",
+  "bg-amber-100/90 dark:bg-amber-950/60 border-amber-200/70 dark:border-white/10",
+  "bg-indigo-100/90 dark:bg-indigo-950/60 border-indigo-200/70 dark:border-white/10",
+  "bg-pink-100/90 dark:bg-pink-950/60 border-pink-200/70 dark:border-white/10",
+  "bg-emerald-100/90 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-white/10",
+  "bg-purple-100/90 dark:bg-purple-950/60 border-purple-200/70 dark:border-white/10",
+];
 
 interface OffersSectionProps {
   variant?: "default" | "outstation-cabs";
@@ -199,6 +207,23 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
     fetchOffers();
   }, [user?.id]);
 
+  const visibleFilters = useMemo(() => {
+    return FILTERS.filter((filter) => {
+      if (filter === "All") return true;
+      if (filter === "Featured") return offers.some((o) => Boolean(o.isFeatured));
+      if (filter === "Packages") {
+        return offers.some((o) => o.category === "Packages" || o.category === "Wing Credits");
+      }
+      return offers.some((o) => o.category === filter);
+    });
+  }, [offers]);
+
+  useEffect(() => {
+    if (!loading && !visibleFilters.includes(activeFilter)) {
+      setActiveFilter("All");
+    }
+  }, [loading, visibleFilters, activeFilter]);
+
   const filteredOffers = useMemo(
     () =>
       offers.filter((offer) => {
@@ -260,25 +285,27 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
       </div>
 
       {/* Category Bubbles */}
-      <div className="flex gap-2 mb-5 overflow-x-auto pb-1 hide-scrollbar">
-        {FILTERS.map((filter) => {
-          const active = activeFilter === filter;
-          return (
-            <button
-              key={filter}
-              type="button"
-              onClick={() => setActiveFilter(filter)}
-              className={`whitespace-nowrap rounded-full px-4 py-1.5 text-xs md:text-sm font-semibold transition-colors border ${
-                active
-                  ? "bg-[#005445] text-[#E5F76D] border-[#005445]"
-                  : "bg-transparent text-foreground/80 border-foreground/15 hover:border-foreground/35 hover:bg-foreground/[0.04]"
-              }`}
-            >
-              {filter}
-            </button>
-          );
-        })}
-      </div>
+      {visibleFilters.length > 1 && (
+        <div className="flex gap-2 mb-5 overflow-x-auto pb-1 hide-scrollbar">
+          {visibleFilters.map((filter) => {
+            const active = activeFilter === filter;
+            return (
+              <button
+                key={filter}
+                type="button"
+                onClick={() => setActiveFilter(filter)}
+                className={`whitespace-nowrap rounded-full px-4 py-1.5 text-xs md:text-sm font-semibold transition-colors border ${
+                  active
+                    ? "bg-[#005445] text-[#E5F76D] border-[#005445]"
+                    : "bg-transparent text-foreground/80 border-foreground/15 hover:border-foreground/35 hover:bg-foreground/[0.04]"
+                }`}
+              >
+                {filter}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {loading ? (
         <div className="flex justify-center items-center h-32">
@@ -316,16 +343,20 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
           <div
             ref={rowRef}
             onScroll={syncScrollArrows}
-            className="flex gap-4 overflow-x-auto hide-scrollbar scroll-smooth snap-x snap-mandatory py-1"
+            className="flex gap-4 overflow-x-auto hide-scrollbar scroll-smooth snap-x snap-mandatory py-6 -my-5 px-2 -mx-2"
           >
-            {filteredOffers.map((offer) => {
+            {filteredOffers.map((offer, idx) => {
               const feat = Boolean(offer.isFeatured);
+              const cardPalette = OFFER_CARD_PALETTES[idx % OFFER_CARD_PALETTES.length];
               return (
               <div
                 key={offer.id}
                 onClick={() => setSelectedOffer(offer)}
-                className="w-[82%] sm:w-[calc((100%-16px)/2)] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-48px)/4)] shrink-0 snap-start relative overflow-hidden rounded-2xl border p-3.5 hover:-translate-y-1.5 transition-all duration-300 cursor-pointer group flex flex-col justify-between gap-2.5 backdrop-blur-md shadow-none bg-white/45 dark:bg-card/40 text-foreground border-[#005445]/[0.06] dark:border-white/[0.08] hover:bg-white/60 hover:border-[#005445]/12 hover:shadow-sm"
+                className={`w-[82%] sm:w-[calc((100%-16px)/2)] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-48px)/4)] shrink-0 snap-start relative overflow-hidden rounded-2xl border p-4 hover:-translate-y-1.5 transition-all duration-300 cursor-pointer group flex flex-col justify-between gap-2.5 shadow-md hover:shadow-lg dark:border-white/10 dark:ring-1 dark:ring-white/5 text-foreground ${cardPalette}`}
               >
+              {/* Subtle decorative corner circle matching multicolor service card style */}
+              <div className="pointer-events-none absolute -right-6 -bottom-6 h-24 w-24 rounded-full bg-white/35 dark:bg-white/5" />
+              <div className="pointer-events-none absolute -right-2 -top-8 h-20 w-20 rounded-full bg-white/25 dark:bg-white/5" />
               <div className="relative z-10 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="h-7 w-7 rounded-full flex items-center justify-center bg-[#005445] text-[#E5F76D] shadow-sm">
@@ -355,7 +386,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
                   type="button"
                   onClick={(e) => handleCopy(e, offer)}
                   aria-label={`Copy ${offer.code}`}
-                  className="mx-auto flex items-center justify-center gap-1.5 backdrop-blur-sm rounded-lg px-3 py-2 w-[95%] text-xs font-medium transition-colors bg-[#005445]/[0.07] hover:bg-[#005445]/[0.13] dark:bg-white/15 dark:hover:bg-white/25 text-[#005445] dark:text-foreground"
+                  className="mx-auto flex items-center justify-center gap-1.5 backdrop-blur-sm rounded-lg px-3 py-2 w-[95%] text-xs font-medium transition-colors bg-white/60 hover:bg-white/85 dark:bg-white/15 dark:hover:bg-white/25 text-[#005445] dark:text-foreground shadow-xs"
                 >
                   {copiedId === offer.id ? (
                     <>
@@ -371,8 +402,6 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
                     </>
                   )}
                 </button>
-
-                {offer.validTo && <MiniFlipCountdown targetIso={offer.validTo} />}
 
                 <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                   <span className="inline-flex items-center gap-1">

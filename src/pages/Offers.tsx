@@ -197,6 +197,23 @@ export default function Offers() {
     loadAllOffers();
   }, [user?.id]);
 
+  const visibleFilters = useMemo(() => {
+    return FILTERS.filter((filter) => {
+      if (filter === "All") return true;
+      if (filter === "Featured") return offers.some((o) => Boolean(o.isFeatured));
+      if (filter === "Packages") {
+        return offers.some((o) => o.category === "Packages" || o.isWingCredits);
+      }
+      return offers.some((o) => o.category === filter);
+    });
+  }, [offers]);
+
+  useEffect(() => {
+    if (!loading && !visibleFilters.includes(activeFilter)) {
+      setActiveFilter("All");
+    }
+  }, [loading, visibleFilters, activeFilter]);
+
   const filteredOffers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return offers.filter((o) => {
@@ -264,7 +281,7 @@ export default function Offers() {
         {/* Filter Bar + Search */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
-            {FILTERS.map((filter) => {
+            {visibleFilters.map((filter) => {
               const active = activeFilter === filter;
               return (
                 <button

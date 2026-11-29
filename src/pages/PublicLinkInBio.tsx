@@ -48,7 +48,7 @@ interface Listing {
 // ── Themes ────────────────────────────────────────────────────────────────
 
 const themes = {
-  forest: { bg: "bg-gradient-to-br from-[#013220] to-[#0a4a32]", text: "text-white", socialChip: "bg-white/10 border-white/20", card: "bg-white/10 backdrop-blur-sm border-white/20", muted: "text-white/75", footer: "text-white/70 border-white/20", discount: "text-[#e5f76e]" },
+  forest: { bg: "bg-gradient-to-br from-[#005445] to-[#0a4a32]", text: "text-white", socialChip: "bg-white/10 border-white/20", card: "bg-white/10 backdrop-blur-sm border-white/20", muted: "text-white/75", footer: "text-white/70 border-white/20", discount: "text-[#e5f76e]" },
   minimal: { bg: "bg-white", text: "text-gray-900", socialChip: "bg-gray-100 border-gray-200", card: "bg-gray-100/50 border-gray-200", muted: "text-gray-500", footer: "text-gray-600 border-gray-200", discount: "text-[#065f46]" },
   luxury: { bg: "bg-[#0a0a0a]", text: "text-white", socialChip: "bg-zinc-800 border-zinc-700", card: "bg-zinc-900 border-zinc-800", muted: "text-zinc-400", footer: "text-zinc-500 border-zinc-900", discount: "text-[#e5f76e]" },
   electric: { bg: "bg-[#e5f76e]", text: "text-[#065f46]", socialChip: "bg-[#065f46]/10 border-[#065f46]/20", card: "bg-white/50 border-[#065f46]/10", muted: "text-[#065f46]/70", footer: "text-[#065f46]/40 border-[#065f46]/10", discount: "text-[#065f46]" },

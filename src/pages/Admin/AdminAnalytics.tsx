@@ -23,7 +23,7 @@ import {
 const INR = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 const CATEGORY_COLORS: Record<string, string> = {
-  'Homestays': '#013220',
+  'Homestays': '#005445',
   'Hotels': '#6366f1',
   'Resorts': '#10b981',
   'Cab Bookings': '#f59e0b',
@@ -433,7 +433,7 @@ export default function AdminAnalytics() {
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-3xl font-black tracking-tight text-[#013220]">Platform Revenue Engine</h1>
+          <h1 className="text-3xl font-black tracking-tight text-[#005445]">Platform Revenue Engine</h1>
           <p className="text-muted-foreground text-sm mt-1">
             Complete revenue engine tracking bookings, coupons, referrals, payouts, and engine simulations.
           </p>
@@ -475,7 +475,7 @@ export default function AdminAnalytics() {
             <Card className="border-border/50">
               <CardContent className="p-5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">Total GMV</p>
-                <p className="text-2xl font-black text-[#013220]">{INR(ledgerMetrics.totalGMV)}</p>
+                <p className="text-2xl font-black text-[#005445]">{INR(ledgerMetrics.totalGMV)}</p>
                 <p className="text-[10px] text-muted-foreground mt-1">Booking GMV</p>
               </CardContent>
             </Card>
@@ -509,7 +509,7 @@ export default function AdminAnalytics() {
             </Card>
           </div>
           
-          <h2 className="text-xl font-bold tracking-tight text-[#013220] mt-6">GST Analytics</h2>
+          <h2 className="text-xl font-bold tracking-tight text-[#005445] mt-6">GST Analytics</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-2">
             <Card className="border-border/50">
               <CardContent className="p-5">
@@ -549,7 +549,7 @@ export default function AdminAnalytics() {
             <Card className="border-border/50">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
-                  <CheckSquare className="h-4 w-4 text-[#013220]" /> Booking Revenue Summary
+                  <CheckSquare className="h-4 w-4 text-[#005445]" /> Booking Revenue Summary
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3.5">
@@ -567,7 +567,7 @@ export default function AdminAnalytics() {
                 </div>
                 <div className="flex justify-between items-center text-xs border-t pt-2.5">
                   <span className="text-muted-foreground">Net Platform Earnings</span>
-                  <span className="font-black text-[#013220]">{INR(ledgerMetrics.yearlyRevenue)}</span>
+                  <span className="font-black text-[#005445]">{INR(ledgerMetrics.yearlyRevenue)}</span>
                 </div>
               </CardContent>
             </Card>
@@ -576,7 +576,7 @@ export default function AdminAnalytics() {
             <Card className="border-border/50">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
-                  <QrCode className="h-4 w-4 text-[#013220]" /> QR Referral Commissions
+                  <QrCode className="h-4 w-4 text-[#005445]" /> QR Referral Commissions
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -602,7 +602,7 @@ export default function AdminAnalytics() {
                   <span className="text-muted-foreground flex items-center gap-1">
                     <span className="h-2 w-2 rounded-full bg-[#f59e0b]" /> Cab Driver Commission
                   </span>
-                  <span className="font-bold text-[#013220]">{INR(ledgerMetrics.cabComm)}</span>
+                  <span className="font-bold text-[#005445]">{INR(ledgerMetrics.cabComm)}</span>
                 </div>
               </CardContent>
             </Card>
@@ -611,7 +611,7 @@ export default function AdminAnalytics() {
             <Card className="border-border/50">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
-                  <Wallet className="h-4 w-4 text-[#013220]" /> Host Settlement Ledger
+                  <Wallet className="h-4 w-4 text-[#005445]" /> Host Settlement Ledger
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3.5">
@@ -629,7 +629,7 @@ export default function AdminAnalytics() {
                 </div>
                 <div className="flex justify-between items-center text-xs border-t pt-2.5">
                   <span className="text-muted-foreground">Platform Policy Retained</span>
-                  <span className="font-black text-[#013220]">₹90% to Host</span>
+                  <span className="font-black text-[#005445]">₹90% to Host</span>
                 </div>
               </CardContent>
             </Card>
@@ -650,7 +650,7 @@ export default function AdminAnalytics() {
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Line type="monotone" dataKey="gmv" stroke="#6366f1" strokeWidth={2.5} name="Total GMV" />
                     <Line type="monotone" dataKey="revenue" stroke="#D4E034" strokeWidth={2.5} name="Platform Revenue" />
-                    <Line type="monotone" dataKey="host" stroke="#013220" strokeWidth={2.5} name="Host Earning" />
+                    <Line type="monotone" dataKey="host" stroke="#005445" strokeWidth={2.5} name="Host Earning" />
                   </LineChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -673,7 +673,7 @@ export default function AdminAnalytics() {
                       <Tooltip formatter={(v) => [INR(Number(v)), 'Platform Revenue']} />
                       <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                         {categoryChartData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={CATEGORY_COLORS[entry.name] ?? '#013220'} />
+                          <Cell key={`cell-${index}`} fill={CATEGORY_COLORS[entry.name] ?? '#005445'} />
                         ))}
                       </Bar>
                     </BarChart>
@@ -752,7 +752,7 @@ export default function AdminAnalytics() {
                         <TableCell className="text-xs">1</TableCell>
                         <TableCell className="text-xs font-semibold">{INR(b.amount)}</TableCell>
                         <TableCell className="text-xs text-emerald-600">{INR(b.host_earning)}</TableCell>
-                        <TableCell className="text-xs font-bold text-[#013220]">{INR(b.platform_revenue)}</TableCell>
+                        <TableCell className="text-xs font-bold text-[#005445]">{INR(b.platform_revenue)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -768,7 +768,7 @@ export default function AdminAnalytics() {
             {/* Input Config Card */}
             <Card className="lg:col-span-2 border border-border/50">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-[#013220]">
+                <CardTitle className="flex items-center gap-2 text-[#005445]">
                   <Calculator className="h-5 w-5" /> Booking Earning Calculator
                 </CardTitle>
                 <CardDescription>Simulate standard listing calculations with referral codes and coupons.</CardDescription>
@@ -840,7 +840,7 @@ export default function AdminAnalytics() {
                 </div>
 
                 <div className="pt-4 border-t flex justify-end">
-                  <Button onClick={handleRecordBooking} className="bg-[#013220] hover:bg-[#013220]/90 text-white">
+                  <Button onClick={handleRecordBooking} className="bg-[#005445] hover:bg-[#005445]/90 text-white">
                     Record Simulated Booking to Ledger
                   </Button>
                 </div>
@@ -848,9 +848,9 @@ export default function AdminAnalytics() {
             </Card>
 
             {/* Calculations Breakdown Output Card */}
-            <Card className="border border-border/50 bg-[#013220]/5">
+            <Card className="border border-border/50 bg-[#005445]/5">
               <CardHeader>
-                <CardTitle className="text-sm font-bold text-[#013220]">Simulation Revenue Distribution</CardTitle>
+                <CardTitle className="text-sm font-bold text-[#005445]">Simulation Revenue Distribution</CardTitle>
                 <CardDescription>Step-by-step engine logic calculation</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -874,7 +874,7 @@ export default function AdminAnalytics() {
                 <div className="p-3 bg-white border border-border rounded-xl space-y-2 text-xs">
                   <div className="flex justify-between items-center">
                     <span className="font-medium">Booking Fee (10% of Final Amount)</span>
-                    <span className="font-bold text-[#013220]">{INR(calculatedOutput.bookingFee)}</span>
+                    <span className="font-bold text-[#005445]">{INR(calculatedOutput.bookingFee)}</span>
                   </div>
                   <div className="flex justify-between items-center text-[11px] text-muted-foreground pl-2 border-l-2">
                     <span>Referrer Partner Commission ({calculatedOutput.partnerSharePct}% of Fee)</span>
@@ -1115,7 +1115,7 @@ export default function AdminAnalytics() {
                               {ref.partner_type}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-xs font-bold text-[#013220]">{INR(ref.commission_amount)}</TableCell>
+                          <TableCell className="text-xs font-bold text-[#005445]">{INR(ref.commission_amount)}</TableCell>
                           <TableCell>
                             <Badge className="text-[9px]" variant={ref.status === 'paid' ? 'default' : 'secondary'}>
                               {ref.status}
@@ -1135,7 +1135,7 @@ export default function AdminAnalytics() {
         <TabsContent value="configs" className="space-y-6">
           <Card className="border border-border/50">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-[#013220]">
+              <CardTitle className="flex items-center gap-2 text-[#005445]">
                 <Percent className="h-5 w-5" /> Configurable Revenue Sharing Rules
               </CardTitle>
               <CardDescription>
@@ -1145,7 +1145,7 @@ export default function AdminAnalytics() {
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-3.5">
-                  <h3 className="font-bold text-xs text-[#013220] uppercase tracking-wider">Base Platform Rules</h3>
+                  <h3 className="font-bold text-xs text-[#005445] uppercase tracking-wider">Base Platform Rules</h3>
                   <div className="space-y-1">
                     <Label className="text-xs">Platform Booking Fee (%)</Label>
                     <Input
@@ -1158,7 +1158,7 @@ export default function AdminAnalytics() {
                 </div>
 
                 <div className="space-y-3.5">
-                  <h3 className="font-bold text-xs text-[#013220] uppercase tracking-wider">QR Referral Splits (% of Booking Fee)</h3>
+                  <h3 className="font-bold text-xs text-[#005445] uppercase tracking-wider">QR Referral Splits (% of Booking Fee)</h3>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
                       <Label className="text-xs">Franchise QR (%)</Label>
@@ -1205,7 +1205,7 @@ export default function AdminAnalytics() {
               </div>
 
               <div className="pt-4 border-t flex justify-end">
-                <Button onClick={() => toast({ title: 'Rules Updated', description: 'Platform revenue config updated successfully.' })} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+                <Button onClick={() => toast({ title: 'Rules Updated', description: 'Platform revenue config updated successfully.' })} className="bg-[#005445] text-white hover:bg-[#005445]/90">
                   Save Share Configuration Rules
                 </Button>
               </div>

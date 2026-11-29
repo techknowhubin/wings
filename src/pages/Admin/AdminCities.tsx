@@ -114,7 +114,7 @@ export default function AdminCities() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <MapPin className="h-6 w-6 text-[#0d2318]" /> Service Cities
+          <MapPin className="h-6 w-6 text-[#005445]" /> Service Cities
         </h1>
         <p className="text-sm text-muted-foreground">
           Add, remove, or temporarily disable cities shown in the traveler city picker.
@@ -164,7 +164,7 @@ export default function AdminCities() {
                 onChange={(e) => setImageUrl(e.target.value)}
               />
             </div>
-            <Button type="submit" disabled={saving} className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90">
+            <Button type="submit" disabled={saving} className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90">
               {saving ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
               Add City
             </Button>

@@ -87,11 +87,11 @@ export function ImportPackageModal({ open, onOpenChange, onApply }: ImportPackag
           </div>
 
           {/* File Upload */}
-          <label className="flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-6 cursor-pointer hover:border-[#0d2318]/50 hover:bg-muted/20 transition-colors">
+          <label className="flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-6 cursor-pointer hover:border-[#005445]/50 hover:bg-muted/20 transition-colors">
             {parsing ? (
-              <Loader2 className="h-7 w-7 animate-spin text-[#0d2318] mb-2" />
+              <Loader2 className="h-7 w-7 animate-spin text-[#005445] mb-2" />
             ) : (
-              <FileUp className="h-7 w-7 text-[#0d2318] mb-2" />
+              <FileUp className="h-7 w-7 text-[#005445] mb-2" />
             )}
             <span className="text-sm font-medium text-foreground">
               {parsing ? "Extracting package details..." : fileName || "Click to upload .docx, .doc, or .pdf"}
@@ -159,7 +159,7 @@ export function ImportPackageModal({ open, onOpenChange, onApply }: ImportPackag
             type="button"
             disabled={!parsed || parsing}
             onClick={handleApply}
-            className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90 font-semibold"
+            className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-semibold"
           >
             Apply to Package Form
           </Button>

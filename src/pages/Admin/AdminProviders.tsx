@@ -93,7 +93,7 @@ function ProvidersTab() {
                     <TableRow key={p.id}>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 rounded-full bg-[#013220]/10 text-[#013220] flex items-center justify-center font-bold text-sm shrink-0">
+                          <div className="h-9 w-9 rounded-full bg-[#005445]/10 text-[#005445] flex items-center justify-center font-bold text-sm shrink-0">
                             {p.full_name?.[0]?.toUpperCase() ?? <Store className="h-4 w-4" />}
                           </div>
                           <div>

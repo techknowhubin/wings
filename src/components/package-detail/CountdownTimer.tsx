@@ -56,12 +56,12 @@ function FlipUnit({
 
   const topBg = urgent
     ? "bg-[#143324] text-[#E5F76D]"
-    : "bg-[#ebfb86] text-[#0d2318]";
+    : "bg-[#ebfb86] text-[#005445]";
   const botBg = urgent
-    ? "bg-[#0d2318] text-[#E5F76D]"
-    : "bg-[#dff660] text-[#0d2318]";
+    ? "bg-[#005445] text-[#E5F76D]"
+    : "bg-[#dff660] text-[#005445]";
   const borderClr = urgent ? "border-[#E5F76D]/30" : "border-[#c8e44b]/70";
-  const hingeClr = urgent ? "bg-black/45" : "bg-[#0d2318]/12";
+  const hingeClr = urgent ? "bg-black/45" : "bg-[#005445]/12";
 
   return (
     <div className={mini ? "flex flex-col items-center w-full" : "flex flex-col items-center"}>
@@ -108,7 +108,7 @@ function FlipUnit({
       <span
         className={`mt-1 font-bold uppercase tracking-wider ${
           mini ? "text-[7px] mt-0.5" : compact ? "text-[8px]" : "text-[9px]"
-        } ${urgent ? "text-[#0d2318]" : "text-[#435c4e]"}`}
+        } ${urgent ? "text-[#005445]" : "text-[#435c4e]"}`}
       >
         {label}
       </span>
@@ -186,12 +186,12 @@ export function CountdownTimer({
         <div
           className={`rounded-2xl px-3 py-2 flex items-center justify-between gap-2 border ${
             isUrgent
-              ? "bg-[#f4fbe0] border-[#0d2318]/25 text-[#0d2318]"
-              : "bg-[#f4fbe0] border-[#d9ec9c] text-[#0d2318]"
+              ? "bg-[#f4fbe0] border-[#005445]/25 text-[#005445]"
+              : "bg-[#f4fbe0] border-[#d9ec9c] text-[#005445]"
           }`}
         >
           <div className="flex flex-col leading-tight min-w-0">
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#0d2318]">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#005445]">
               <Clock className="h-3 w-3 shrink-0" /> Closes in
             </span>
             <span className="text-[10px] text-[#435c4e] truncate">
@@ -209,16 +209,16 @@ export function CountdownTimer({
         <div
           className={`inline-flex flex-wrap items-center gap-3.5 rounded-2xl px-4 py-2.5 border shadow-sm ${
             isUrgent
-              ? "bg-[#f4fbe0] border-[#0d2318]/25 text-[#0d2318]"
-              : "bg-[#f4fbe0] border-[#d9ec9c] text-[#0d2318]"
+              ? "bg-[#f4fbe0] border-[#005445]/25 text-[#005445]"
+              : "bg-[#f4fbe0] border-[#d9ec9c] text-[#005445]"
           }`}
         >
           <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-xl bg-[#e1f868] border border-[#c8e44b]/70 text-[#0d2318] flex items-center justify-center shrink-0">
+            <div className="h-8 w-8 rounded-xl bg-[#e1f868] border border-[#c8e44b]/70 text-[#005445] flex items-center justify-center shrink-0">
               <Clock className="h-4 w-4" />
             </div>
             <div className="leading-tight">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#0d2318]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#005445]">
                 Booking closes in
               </p>
               <p className="text-[11px] text-[#435c4e]">

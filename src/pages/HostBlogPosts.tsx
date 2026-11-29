@@ -373,7 +373,7 @@ export default function HostBlogPosts() {
             <Button variant="outline" size="sm" className="h-8" disabled={isSaving} onClick={() => handleSave("draft")}>
               <EyeOff className="h-3.5 w-3.5 mr-1.5" />Save Draft
             </Button>
-            <Button size="sm" className="h-8 bg-[#013220] hover:bg-[#013220]/90 text-white" disabled={isSaving} onClick={() => handleSave("published")}>
+            <Button size="sm" className="h-8 bg-[#005445] hover:bg-[#005445]/90 text-white" disabled={isSaving} onClick={() => handleSave("published")}>
               {isSaving ? <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Globe className="h-3.5 w-3.5 mr-1.5" />}
               {isSaving ? "Saving…" : editingId ? "Update" : "Publish"}
             </Button>
@@ -514,7 +514,7 @@ export default function HostBlogPosts() {
                         return (
                           <button key={s} type="button" onClick={() => setForm((p) => ({ ...p, status: s }))}
                             className={`flex items-center gap-2 p-3 rounded-xl border-2 text-left transition-all text-sm
-                              ${form.status === s ? 'border-[#013220] bg-[#013220]/5' : 'border-border hover:border-[#013220]/30'}`}>
+                              ${form.status === s ? 'border-[#005445] bg-[#005445]/5' : 'border-border hover:border-[#005445]/30'}`}>
                             <I className="h-4 w-4 shrink-0" />
                             <span className="font-medium capitalize">{c.label}</span>
                           </button>
@@ -631,7 +631,7 @@ export default function HostBlogPosts() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl lg:text-3xl font-bold text-foreground flex items-center gap-2">
-            <BookOpen className="h-7 w-7 text-[#013220]" />Blog CMS
+            <BookOpen className="h-7 w-7 text-[#005445]" />Blog CMS
           </h1>
           <p className="text-muted-foreground text-sm mt-0.5">Create and manage all Xplorwing blog content.</p>
         </div>
@@ -639,7 +639,7 @@ export default function HostBlogPosts() {
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             <RefreshCw className="h-4 w-4 mr-1.5" />Refresh
           </Button>
-          <Button size="sm" className="bg-[#013220] hover:bg-[#013220]/90 text-white" onClick={() => { resetEditor(); setShowEditor(true); }}>
+          <Button size="sm" className="bg-[#005445] hover:bg-[#005445]/90 text-white" onClick={() => { resetEditor(); setShowEditor(true); }}>
             <Plus className="h-4 w-4 mr-1.5" />New Post
           </Button>
         </div>
@@ -720,7 +720,7 @@ export default function HostBlogPosts() {
           <p className="text-sm text-muted-foreground mb-4">
             {search || filterStatus !== "all" ? "No posts match your filters." : "No posts yet."}
           </p>
-          <Button size="sm" className="bg-[#013220] hover:bg-[#013220]/90 text-white"
+          <Button size="sm" className="bg-[#005445] hover:bg-[#005445]/90 text-white"
             onClick={() => { resetEditor(); setShowEditor(true); }}>
             <Plus className="h-4 w-4 mr-1.5" />Create your first post
           </Button>

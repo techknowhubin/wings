@@ -108,7 +108,7 @@ export default function AdminOutstationCabs() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
-          <Car className="h-6 w-6 text-[#013220]" /> Outstation Cabs
+          <Car className="h-6 w-6 text-[#005445]" /> Outstation Cabs
         </h1>
         <p className="text-muted-foreground text-sm mt-1">Monitor all Outstation Cab bookings.</p>
       </div>
@@ -117,7 +117,7 @@ export default function AdminOutstationCabs() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="p-6 flex items-center gap-4">
-            <div className="bg-[#013220]/10 p-3 rounded-xl"><Car className="h-5 w-5 text-[#013220]" /></div>
+            <div className="bg-[#005445]/10 p-3 rounded-xl"><Car className="h-5 w-5 text-[#005445]" /></div>
             <div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Bookings</p>
               <h3 className="text-2xl font-black">{totalBookings}</h3>
@@ -246,7 +246,7 @@ export default function AdminOutstationCabs() {
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
-              <Car className="h-5 w-5 text-[#013220]" />
+              <Car className="h-5 w-5 text-[#005445]" />
               Cab Booking Details
             </DialogTitle>
             <DialogDescription>
@@ -350,7 +350,7 @@ export default function AdminOutstationCabs() {
                     <Separator className="my-1" />
                     <p className="flex justify-between font-bold text-base mt-2">
                       <span>Total Amount:</span> 
-                      <span className="text-[#013220] font-black">₹{Number(selectedBooking.fare_amount || 0).toLocaleString('en-IN')}</span>
+                      <span className="text-[#005445] font-black">₹{Number(selectedBooking.fare_amount || 0).toLocaleString('en-IN')}</span>
                     </p>
                     <div className="mt-3 flex gap-2">
                       <Badge variant="outline" className={STATUS_COLORS[selectedBooking.payment_status] || ''}>Payment: {selectedBooking.payment_status || 'Pending'}</Badge>

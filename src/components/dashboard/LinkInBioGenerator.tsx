@@ -70,7 +70,7 @@ interface LinkInBioSettings {
 const themes = {
   forest: {
     name: 'Forest',
-    bg: 'bg-gradient-to-br from-[#013220] to-[#0a4a32]',
+    bg: 'bg-gradient-to-br from-[#005445] to-[#0a4a32]',
     text: 'text-white',
     accent: 'bg-[#FFFEF5]',
     card: 'bg-white/10 backdrop-blur-sm border-white/20',
@@ -314,7 +314,7 @@ export function LinkInBioGenerator() {
           value={linkUrl}
           size={400}
           bgColor="#ffffff"
-          fgColor="#013220"
+          fgColor="#005445"
           level="H"
           includeMargin={true}
         />
@@ -355,7 +355,7 @@ export function LinkInBioGenerator() {
                       value={linkUrl}
                       size={200}
                       bgColor="#ffffff"
-                      fgColor="#013220"
+                      fgColor="#005445"
                       level="H"
                       includeMargin={false}
                     />

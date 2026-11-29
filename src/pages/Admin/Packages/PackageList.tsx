@@ -402,7 +402,7 @@ export default function PackageList() {
                                 rel="noreferrer"
                                 aria-label={`Preview ${pkg.name}`}
                               >
-                                <Eye className="h-4 w-4 text-[#0d2318]" />
+                                <Eye className="h-4 w-4 text-[#005445]" />
                               </a>
                             </Button>
                             <Button variant="ghost" size="sm" asChild title="Edit package">

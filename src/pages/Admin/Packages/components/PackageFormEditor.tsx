@@ -215,7 +215,7 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-[#0d2318]" />
+        <Loader2 className="h-8 w-8 animate-spin text-[#005445]" />
       </div>
     );
   }
@@ -303,7 +303,7 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
               <Button
                 type="button"
                 size="sm"
-                className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90 font-semibold"
+                className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-semibold"
                 onClick={() => handleSave("published")}
                 disabled={saving}
               >
@@ -320,7 +320,7 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
               <Button
                 type="button"
                 size="sm"
-                className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90 font-semibold"
+                className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-semibold"
                 onClick={() => handleSave("published")}
                 disabled={saving}
               >
@@ -360,7 +360,7 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
               <TabsTrigger
                 key={t.id}
                 value={t.id}
-                className="text-xs px-3 py-1.5 rounded-lg whitespace-nowrap data-[state=active]:bg-[#0d2318] data-[state=active]:text-[#E5F76D]"
+                className="text-xs px-3 py-1.5 rounded-lg whitespace-nowrap data-[state=active]:bg-[#005445] data-[state=active]:text-[#E5F76D]"
               >
                 {t.label}
               </TabsTrigger>

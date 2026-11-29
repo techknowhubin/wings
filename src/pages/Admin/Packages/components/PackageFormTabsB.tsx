@@ -58,7 +58,7 @@ export function PricingVariantsTab({ state, setState }: TabProps) {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">Variant #{idx + 1}</Badge>
-                  {pct > 0 && <Badge className="bg-[#E5F76D] text-[#0d2318]">{pct}% OFF</Badge>}
+                  {pct > 0 && <Badge className="bg-[#E5F76D] text-[#005445]">{pct}% OFF</Badge>}
                 </div>
                 {state.variants.length > 1 && (
                   <Button
@@ -534,7 +534,7 @@ export function DeparturesTab({ state, setState }: TabProps) {
             <Label className="text-xs">Seats / Date</Label>
             <Input type="number" min={1} value={bulkSeats} onChange={(e) => setBulkSeats(Number(e.target.value) || 20)} />
           </div>
-          <Button type="button" onClick={handleBulkAdd} className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90">
+          <Button type="button" onClick={handleBulkAdd} className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90">
             <CalendarPlus className="h-4 w-4 mr-1.5" /> Bulk Add
           </Button>
         </CardContent>

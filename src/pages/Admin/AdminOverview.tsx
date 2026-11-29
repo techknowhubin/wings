@@ -69,7 +69,7 @@ export default function AdminOverview() {
           <MetricCard label="Pending KYC" value={metrics?.pendingKyc ?? 0} icon={ShieldCheck} color="bg-orange-500/10 text-orange-600" sub="Awaiting review" />
           <MetricCard label="Pending Listings" value={metrics?.pendingListings ?? 0} icon={CheckSquare} color="bg-red-500/10 text-red-600" sub="Awaiting approval" />
           <MetricCard label="Registered Travelers" value={metrics?.registeredTravelers ?? 0} icon={UserCheck} color="bg-teal-500/10 text-teal-600" />
-          <MetricCard label="WingIDs Issued" value={metrics?.wingIdsIssued ?? 0} icon={Award} color="bg-[#013220]/10 text-[#013220]" sub="KYC verified users" />
+          <MetricCard label="WingIDs Issued" value={metrics?.wingIdsIssued ?? 0} icon={Award} color="bg-[#005445]/10 text-[#005445]" sub="KYC verified users" />
         </div>
       )}
 

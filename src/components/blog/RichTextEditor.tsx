@@ -56,7 +56,7 @@ function ToolBtn({
             onMouseDown={(e) => { e.preventDefault(); onClick(); }}
             disabled={disabled}
             className={`h-7 w-7 rounded flex items-center justify-center text-sm transition-colors
-              ${active ? 'bg-[#013220] text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}
+              ${active ? 'bg-[#005445] text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}
               ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
           >
             {children}
@@ -154,7 +154,7 @@ export default function RichTextEditor({ content, onChange, placeholder, minHeig
   };
 
   const HIGHLIGHT_COLORS = ['#FEF08A', '#BBF7D0', '#BAE6FD', '#FCA5A5', '#DDD6FE', '#FED7AA'];
-  const TEXT_COLORS = ['#013220', '#1e40af', '#dc2626', '#d97706', '#059669', '#7c3aed', '#111827', '#6b7280'];
+  const TEXT_COLORS = ['#005445', '#1e40af', '#dc2626', '#d97706', '#059669', '#7c3aed', '#111827', '#6b7280'];
 
   if (!editor) return null;
 
@@ -214,7 +214,7 @@ export default function RichTextEditor({ content, onChange, placeholder, minHeig
             <button
               type="button"
               className={`h-7 w-7 rounded flex items-center justify-center text-sm transition-colors
-                ${editor.isActive('highlight') ? 'bg-[#013220] text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                ${editor.isActive('highlight') ? 'bg-[#005445] text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
               title="Highlight / Color"
             >
               <Highlighter className="h-3.5 w-3.5" />
@@ -296,7 +296,7 @@ export default function RichTextEditor({ content, onChange, placeholder, minHeig
             <button
               type="button"
               className={`h-7 w-7 rounded flex items-center justify-center transition-colors
-                ${editor.isActive('link') ? 'bg-[#013220] text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                ${editor.isActive('link') ? 'bg-[#005445] text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
               title="Insert Link"
             >
               <LinkIcon className="h-3.5 w-3.5" />

@@ -505,7 +505,7 @@ export default function AdminCoupons() {
                           <div className="flex items-center gap-1.5">
                             <span>{c.code}</span>
                             {c.is_featured && (
-                              <Badge className="bg-[#0d2318] text-[#E5F76D] text-[9px] font-sans">Featured</Badge>
+                              <Badge className="bg-[#005445] text-[#E5F76D] text-[9px] font-sans">Featured</Badge>
                             )}
                           </div>
                         </TableCell>

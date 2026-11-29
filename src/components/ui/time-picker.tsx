@@ -85,14 +85,14 @@ export function TimePickerPopover({
       </PopoverTrigger>
       <PopoverContent className="w-[272px] p-4 rounded-2xl shadow-xl" align="start">
         {/* Digital Header */}
-        <div className="flex items-center justify-between bg-[#0d2318] text-white rounded-xl p-3 mb-3">
+        <div className="flex items-center justify-between bg-[#005445] text-white rounded-xl p-3 mb-3">
           <div className="flex items-baseline gap-1 text-2xl font-bold tracking-tight">
             <button
               type="button"
               onClick={() => setMode("hour")}
               className={cn(
                 "px-2 py-0.5 rounded-lg transition-colors",
-                mode === "hour" ? "bg-[#E5F76D] text-[#0d2318]" : "text-white/80 hover:text-white"
+                mode === "hour" ? "bg-[#E5F76D] text-[#005445]" : "text-white/80 hover:text-white"
               )}
             >
               {String(hour12).padStart(2, "0")}
@@ -103,7 +103,7 @@ export function TimePickerPopover({
               onClick={() => setMode("minute")}
               className={cn(
                 "px-2 py-0.5 rounded-lg transition-colors",
-                mode === "minute" ? "bg-[#E5F76D] text-[#0d2318]" : "text-white/80 hover:text-white"
+                mode === "minute" ? "bg-[#E5F76D] text-[#005445]" : "text-white/80 hover:text-white"
               )}
             >
               {String(minute).padStart(2, "0")}
@@ -120,7 +120,7 @@ export function TimePickerPopover({
                 }}
                 className={cn(
                   "px-2 py-0.5 rounded text-[10px] font-bold transition-colors",
-                  period === p ? "bg-[#E5F76D] text-[#0d2318]" : "bg-white/10 text-white/75 hover:bg-white/20"
+                  period === p ? "bg-[#E5F76D] text-[#005445]" : "bg-white/10 text-white/75 hover:bg-white/20"
                 )}
               >
                 {p}
@@ -132,10 +132,10 @@ export function TimePickerPopover({
         {/* Analog Clock Dial */}
         <div className="relative w-48 h-48 mx-auto rounded-full bg-muted/50 border border-border flex items-center justify-center select-none">
           {/* Center dot */}
-          <div className="w-2.5 h-2.5 rounded-full bg-[#0d2318] z-10" />
+          <div className="w-2.5 h-2.5 rounded-full bg-[#005445] z-10" />
           {/* Clock Hand */}
           <div
-            className="absolute bottom-1/2 left-1/2 w-0.5 h-[66px] bg-[#0d2318] origin-bottom transition-transform duration-200"
+            className="absolute bottom-1/2 left-1/2 w-0.5 h-[66px] bg-[#005445] origin-bottom transition-transform duration-200"
             style={{ transform: `translateX(-50%) rotate(${handAngle}deg)` }}
           />
           {(mode === "hour" ? hours : minutes).map((num, idx) => {
@@ -162,8 +162,8 @@ export function TimePickerPopover({
                 className={cn(
                   "absolute w-8 h-8 rounded-full text-xs font-semibold flex items-center justify-center transition-colors z-20",
                   isSelected
-                    ? "bg-[#0d2318] text-[#E5F76D] shadow-sm"
-                    : "text-foreground hover:bg-[#0d2318]/10"
+                    ? "bg-[#005445] text-[#E5F76D] shadow-sm"
+                    : "text-foreground hover:bg-[#005445]/10"
                 )}
               >
                 {mode === "minute" ? String(num).padStart(2, "0") : num}
@@ -189,7 +189,7 @@ export function TimePickerPopover({
           <Button
             type="button"
             size="sm"
-            className="h-7 text-xs bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90"
+            className="h-7 text-xs bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
             onClick={() => {
               commit(hour12, minute, period);
               setOpen(false);

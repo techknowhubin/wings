@@ -113,7 +113,7 @@ function QRSheet({ hub, open, onClose }: { hub: any; open: boolean; onClose: () 
                   value={referralLink}
                   size={220}
                   bgColor="#ffffff"
-                  fgColor="#013220"
+                  fgColor="#005445"
                   level="H"
                   includeMargin
                 />
@@ -161,7 +161,7 @@ function QRSheet({ hub, open, onClose }: { hub: any; open: boolean; onClose: () 
             {/* Actions */}
             <div className="flex gap-3">
               <Button
-                className="flex-1 bg-[#013220] text-white hover:bg-[#013220]/90"
+                className="flex-1 bg-[#005445] text-white hover:bg-[#005445]/90"
                 onClick={() => { downloadQR(canvasId, `QR-${hub.referral_id}`); toast.success('QR downloaded!'); }}
               >
                 <Download className="h-4 w-4 mr-2" /> Download QR
@@ -181,7 +181,7 @@ function QRSheet({ hub, open, onClose }: { hub: any; open: boolean; onClose: () 
                 navigator.clipboard.writeText(dashboardUrl);
                 toast.success('Partner dashboard link copied! Share this with the partner.');
               }}
-              className="w-full py-2 border border-dashed border-muted-foreground/30 rounded-xl text-xs text-muted-foreground hover:border-[#013220] hover:text-[#013220] transition flex items-center justify-center gap-1.5"
+              className="w-full py-2 border border-dashed border-muted-foreground/30 rounded-xl text-xs text-muted-foreground hover:border-[#005445] hover:text-[#005445] transition flex items-center justify-center gap-1.5"
             >
               <Copy className="h-3.5 w-3.5" /> Copy partner dashboard link
             </button>
@@ -355,7 +355,7 @@ export default function AdminReferrals() {
           <h1 className="text-2xl font-black tracking-tight">Referral Partners</h1>
           <p className="text-muted-foreground text-sm mt-1">Physical locations and agents that promote Xplorwing via referral QR codes.</p>
         </div>
-        <Button onClick={() => setAddOpen(true)} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+        <Button onClick={() => setAddOpen(true)} className="bg-[#005445] text-white hover:bg-[#005445]/90">
           <Plus className="h-4 w-4 mr-2" /> Add Referral Partner
         </Button>
       </div>
@@ -416,7 +416,7 @@ export default function AdminReferrals() {
                           {/* Business */}
                           <TableCell>
                             <div className="flex items-center gap-3">
-                              <div className="h-8 w-8 rounded-lg bg-[#013220]/10 text-[#013220] flex items-center justify-center shrink-0">
+                              <div className="h-8 w-8 rounded-lg bg-[#005445]/10 text-[#005445] flex items-center justify-center shrink-0">
                                 <Building2 className="h-4 w-4" />
                               </div>
                               <div>
@@ -430,14 +430,14 @@ export default function AdminReferrals() {
                           <TableCell>
                             <button
                               onClick={() => setQrHub(h)}
-                              className="p-1 rounded-lg border hover:border-[#013220] transition-colors group"
+                              className="p-1 rounded-lg border hover:border-[#005445] transition-colors group"
                               title="View QR Code"
                             >
                               <QRCodeSVG
                                 value={referralLink}
                                 size={40}
                                 bgColor="#ffffff"
-                                fgColor="#013220"
+                                fgColor="#005445"
                                 level="M"
                               />
                             </button>
@@ -608,7 +608,7 @@ export default function AdminReferrals() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditHub(null)}>Cancel</Button>
-            <Button onClick={handleUpdate} disabled={updateMut.isPending} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+            <Button onClick={handleUpdate} disabled={updateMut.isPending} className="bg-[#005445] text-white hover:bg-[#005445]/90">
               {updateMut.isPending ? 'Saving…' : 'Save Changes'}
             </Button>
           </DialogFooter>
@@ -675,7 +675,7 @@ export default function AdminReferrals() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreate} disabled={createMut.isPending} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+            <Button onClick={handleCreate} disabled={createMut.isPending} className="bg-[#005445] text-white hover:bg-[#005445]/90">
               {createMut.isPending ? 'Adding…' : 'Add Referral Partner'}
             </Button>
           </DialogFooter>

@@ -140,7 +140,7 @@ export function FloatingOffersButton() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.94 }}
             transition={{ duration: 0.22 }}
-            className="relative mb-3 w-[310px] rounded-3xl bg-white p-5 shadow-[0_20px_50px_rgba(13,35,24,0.18)] border border-[#0d2318]/10 overflow-hidden"
+            className="relative mb-3 w-[310px] rounded-3xl bg-white p-5 shadow-[0_20px_50px_rgba(13,35,24,0.18)] border border-[#005445]/10 overflow-hidden"
           >
             {/* Soft top-right Xplorwing gradient glow */}
             <div
@@ -157,7 +157,7 @@ export function FloatingOffersButton() {
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close featured coupon"
-                className="p-1.5 rounded-full bg-white/80 backdrop-blur-sm text-[#0d2318]/70 hover:text-[#0d2318] hover:bg-white transition-colors shadow-sm"
+                className="p-1.5 rounded-full bg-white/80 backdrop-blur-sm text-[#005445]/70 hover:text-[#005445] hover:bg-white transition-colors shadow-sm"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -165,10 +165,10 @@ export function FloatingOffersButton() {
 
             {/* Title + benefit pill */}
             <div className="relative z-10 flex flex-wrap items-center gap-2 mb-1.5">
-              <h3 className="text-[15px] font-bold text-[#0d2318] leading-snug">
+              <h3 className="text-[15px] font-bold text-[#005445] leading-snug">
                 {featured.title}
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#0d2318]/10 text-[#0d2318] text-[11px] font-bold shrink-0">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-[11px] font-bold shrink-0">
                 {featured.benefitLabel}
               </span>
             </div>
@@ -179,16 +179,16 @@ export function FloatingOffersButton() {
             </p>
 
             {/* Code Input-style Box */}
-            <div className="relative z-10 flex items-center justify-between gap-2 rounded-xl border border-[#0d2318]/12 bg-[#f8faf7] px-3.5 py-2.5 mb-3.5">
+            <div className="relative z-10 flex items-center justify-between gap-2 rounded-xl border border-[#005445]/12 bg-[#f8faf7] px-3.5 py-2.5 mb-3.5">
               <div className="text-xs truncate">
                 <span className="text-muted-foreground mr-1.5">Code:</span>
-                <strong className="font-bold text-[#0d2318] tracking-wide">{featured.code}</strong>
+                <strong className="font-bold text-[#005445] tracking-wide">{featured.code}</strong>
               </div>
               <button
                 type="button"
                 onClick={handleCopy}
                 aria-label={`Copy ${featured.code}`}
-                className="text-[#0d2318]/70 hover:text-[#0d2318] transition-colors shrink-0"
+                className="text-[#005445]/70 hover:text-[#005445] transition-colors shrink-0"
               >
                 {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
               </button>
@@ -197,7 +197,7 @@ export function FloatingOffersButton() {
             {/* Feature Checkmarks */}
             <ul className="relative z-10 space-y-1.5 mb-4">
               {featured.bullets.map((b, idx) => (
-                <li key={idx} className="flex items-center gap-2 text-xs text-[#0d2318]/85">
+                <li key={idx} className="flex items-center gap-2 text-xs text-[#005445]/85">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                   <span className="truncate">{b}</span>
                 </li>
@@ -208,7 +208,7 @@ export function FloatingOffersButton() {
             <Link
               to="/offers"
               onClick={() => setOpen(false)}
-              className="relative z-10 w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0d2318] via-[#173c29] to-[#23583c] hover:from-[#123021] hover:to-[#2b6b49] text-[#E5F76D] py-2.5 px-4 text-xs font-bold shadow-[0_8px_20px_-4px_rgba(13,35,24,0.45)] transition-all"
+              className="relative z-10 w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#005445] via-[#173c29] to-[#23583c] hover:from-[#123021] hover:to-[#2b6b49] text-[#E5F76D] py-2.5 px-4 text-xs font-bold shadow-[0_8px_20px_-4px_rgba(13,35,24,0.45)] transition-all"
             >
               See All Coupons <ChevronRight className="h-3.5 w-3.5" />
             </Link>
@@ -224,7 +224,7 @@ export function FloatingOffersButton() {
         className="hover:scale-105 active:scale-95 flex items-center justify-center transition-transform focus:outline-none"
       >
         {open ? (
-          <span className="h-12 w-12 rounded-full bg-gradient-to-br from-[#245c3f] via-[#173c29] to-[#0d2318] text-[#E5F76D] border-2 border-[#E5F76D]/70 shadow-xl flex items-center justify-center">
+          <span className="h-12 w-12 rounded-full bg-gradient-to-br from-[#245c3f] via-[#173c29] to-[#005445] text-[#E5F76D] border-2 border-[#E5F76D]/70 shadow-xl flex items-center justify-center">
             <X className="h-5 w-5" />
           </span>
         ) : (

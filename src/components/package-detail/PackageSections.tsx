@@ -115,9 +115,9 @@ export function UpcomingDeparturesStrip({
   }, [upcoming, monthFilter]);
 
   return (
-    <div className="bg-card border border-[#0d2318]/10 rounded-2xl p-3 md:p-3.5 shadow-sm">
+    <div className="bg-card border border-[#005445]/10 rounded-2xl p-3 md:p-3.5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h2 className="font-bold text-sm md:text-base text-[#0d2318]">
+        <h2 className="font-bold text-sm md:text-base text-[#005445]">
           Upcoming Departures
         </h2>
         {months.length > 1 && (
@@ -126,7 +126,7 @@ export function UpcomingDeparturesStrip({
               type="button"
               onClick={() => setMonthFilter("ALL")}
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
-                monthFilter === "ALL" ? "bg-[#0d2318] text-[#E5F76D]" : "bg-muted text-muted-foreground"
+                monthFilter === "ALL" ? "bg-[#005445] text-[#E5F76D]" : "bg-muted text-muted-foreground"
               }`}
             >
               All
@@ -137,7 +137,7 @@ export function UpcomingDeparturesStrip({
                 type="button"
                 onClick={() => setMonthFilter(m)}
                 className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
-                  monthFilter === m ? "bg-[#0d2318] text-[#E5F76D]" : "bg-muted text-muted-foreground"
+                  monthFilter === m ? "bg-[#005445] text-[#E5F76D]" : "bg-muted text-muted-foreground"
                 }`}
               >
                 {m}
@@ -192,7 +192,7 @@ export function UpcomingDeparturesStrip({
               <div key={dep.id} className="flex items-center shrink-0">
                 {idx > 0 && (
                   <div
-                    className="w-px h-14 bg-[#0d2318]/15 mx-2.5 shrink-0"
+                    className="w-px h-14 bg-[#005445]/15 mx-2.5 shrink-0"
                     aria-hidden="true"
                   />
                 )}
@@ -212,10 +212,10 @@ export function UpcomingDeparturesStrip({
                   {isTwoDay ? (
                     <div className="flex items-center gap-1.5">
                       <div className="flex flex-col items-center">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#005445]/70">
                           {startWeekday}
                         </span>
-                        <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
+                        <div className="h-px w-full bg-[#005445]/15 my-0.5" />
                         <div className={tileBase}>
                           <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
                             {startDay}
@@ -226,10 +226,10 @@ export function UpcomingDeparturesStrip({
                         </div>
                       </div>
                       <div className="flex flex-col items-center">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#005445]/70">
                           {endWeekday}
                         </span>
-                        <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
+                        <div className="h-px w-full bg-[#005445]/15 my-0.5" />
                         <div className={tileBase}>
                           <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
                             {endDay}
@@ -242,10 +242,10 @@ export function UpcomingDeparturesStrip({
                     </div>
                   ) : isRange ? (
                     <div className="flex flex-col items-center">
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#005445]/70">
                         {rangeWeekdayLabel}
                       </span>
-                      <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
+                      <div className="h-px w-full bg-[#005445]/15 my-0.5" />
                       <div className={`${tileBase} w-[68px] px-1`}>
                         <span className="text-base font-extrabold leading-none text-[#063722] tracking-tight whitespace-nowrap">
                           {startDay}-{endDay}
@@ -257,10 +257,10 @@ export function UpcomingDeparturesStrip({
                     </div>
                   ) : (
                     <div className="flex flex-col items-center">
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#0d2318]/70">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#005445]/70">
                         {startWeekday}
                       </span>
-                      <div className="h-px w-full bg-[#0d2318]/15 my-0.5" />
+                      <div className="h-px w-full bg-[#005445]/15 my-0.5" />
                       <div className={tileBase}>
                         <span className="text-lg font-extrabold leading-none text-[#063722] tracking-tight">
                           {startDay}
@@ -345,7 +345,7 @@ export function StickySectionNav({ tabs }: { tabs: NavTabItem[] }) {
   return (
     <nav
       aria-label="Package sections"
-      className="sticky top-[104px] z-30 bg-[#0d2318] text-white border-b border-[#E5F76D]/20 shadow-sm"
+      className="sticky top-[104px] z-30 bg-[#005445] text-white border-b border-[#E5F76D]/20 shadow-sm"
     >
       <div className="container mx-auto px-4 flex items-center gap-1 overflow-x-auto hide-scrollbar">
         {tabs.map((t) => {
@@ -384,8 +384,8 @@ export function OverviewSection({
 
   return (
     <section id="overview" className="scroll-mt-44 space-y-5">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Overview</h2>
-      {tagline && <p className="text-base md:text-lg font-medium text-[#0d2318]/90">{tagline}</p>}
+      <h2 className="font-bold text-2xl text-[#005445]">Overview</h2>
+      {tagline && <p className="text-base md:text-lg font-medium text-[#005445]/90">{tagline}</p>}
 
       {facts.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -393,12 +393,12 @@ export function OverviewSection({
             const Icon = getFactIcon(f.icon, f.label);
             return (
               <div key={idx} className="rounded-2xl border bg-card p-3.5 flex items-start gap-3 shadow-sm">
-                <div className="w-9 h-9 rounded-xl bg-[#0d2318] text-[#E5F76D] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#005445] text-[#E5F76D] flex items-center justify-center shrink-0">
                   <Icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] text-muted-foreground">{f.label}</p>
-                  <p className="text-sm font-bold text-[#0d2318] break-words">{f.value}</p>
+                  <p className="text-sm font-bold text-[#005445] break-words">{f.value}</p>
                 </div>
               </div>
             );
@@ -422,11 +422,11 @@ export function HighlightsSection({ highlights }: { highlights: PackageHighlight
   if (highlights.length === 0) return null;
   return (
     <section id="highlights" className="scroll-mt-32 space-y-4">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Trip Highlights</h2>
+      <h2 className="font-bold text-2xl text-[#005445]">Trip Highlights</h2>
       <div className="bg-card border rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3">
         {highlights.map((h, i) => (
           <div key={i} className="flex items-start gap-2.5 text-sm">
-            <span className="w-5 h-5 rounded-full bg-[#E5F76D] text-[#0d2318] flex items-center justify-center shrink-0 mt-0.5">
+            <span className="w-5 h-5 rounded-full bg-[#E5F76D] text-[#005445] flex items-center justify-center shrink-0 mt-0.5">
               <Sparkles className="h-3 w-3" />
             </span>
             <span className="text-foreground/90">{h.text}</span>
@@ -459,7 +459,7 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
   return (
     <section id="itinerary" className="scroll-mt-32 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold text-2xl text-[#0d2318]">Itinerary</h2>
+        <h2 className="font-bold text-2xl text-[#005445]">Itinerary</h2>
         <div className="flex items-center gap-2">
           {viewMode === "detailed" && (
             <Button type="button" size="sm" variant="outline" onClick={toggleAll} className="rounded-xl text-xs h-8">
@@ -471,7 +471,7 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
               type="button"
               onClick={() => setViewMode("detailed")}
               className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                viewMode === "detailed" ? "bg-[#0d2318] text-[#E5F76D]" : "text-muted-foreground"
+                viewMode === "detailed" ? "bg-[#005445] text-[#E5F76D]" : "text-muted-foreground"
               }`}
             >
               Detailed
@@ -480,7 +480,7 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
               type="button"
               onClick={() => setViewMode("summary")}
               className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                viewMode === "summary" ? "bg-[#0d2318] text-[#E5F76D]" : "text-muted-foreground"
+                viewMode === "summary" ? "bg-[#005445] text-[#E5F76D]" : "text-muted-foreground"
               }`}
             >
               Summary
@@ -504,10 +504,10 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
                 className="w-full flex items-center justify-between gap-3 p-4 text-left hover:bg-muted/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5F76D]"
               >
                 <div className="flex items-center gap-3">
-                  <span className="px-2.5 py-1 rounded-lg bg-[#0d2318] text-[#E5F76D] font-bold text-xs shrink-0">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#005445] text-[#E5F76D] font-bold text-xs shrink-0">
                     DAY {day.day_number}
                   </span>
-                  <h3 className="font-bold text-base text-[#0d2318]">{day.title}</h3>
+                  <h3 className="font-bold text-base text-[#005445]">{day.title}</h3>
                 </div>
                 {viewMode === "detailed" &&
                   (isOpen ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />)}
@@ -521,13 +521,13 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
 
                   {/* Vertical timeline */}
                   {day.items && day.items.length > 0 && (
-                    <div className="relative border-l-2 border-[#0d2318]/20 pl-5 ml-2 space-y-4">
+                    <div className="relative border-l-2 border-[#005445]/20 pl-5 ml-2 space-y-4">
                       {day.items.map((item, idx) => (
                         <div key={idx} className="relative">
-                          <span className="absolute -left-[27px] top-1 w-3 h-3 rounded-full bg-[#E5F76D] border-2 border-[#0d2318]" />
+                          <span className="absolute -left-[27px] top-1 w-3 h-3 rounded-full bg-[#E5F76D] border-2 border-[#005445]" />
                           <div className="flex items-start gap-3">
                             {item.time && (
-                              <span className="w-[76px] shrink-0 text-center tabular-nums text-[11px] font-bold px-2 py-0.5 rounded bg-[#0d2318]/10 text-[#0d2318] mt-0.5">
+                              <span className="w-[76px] shrink-0 text-center tabular-nums text-[11px] font-bold px-2 py-0.5 rounded bg-[#005445]/10 text-[#005445] mt-0.5">
                                 {item.time}
                               </span>
                             )}
@@ -563,7 +563,7 @@ export function ItinerarySection({ days }: { days: PackageItineraryDayFull[] }) 
                               />
                             )}
                             <div className="p-2.5">
-                              <p className="font-bold text-xs text-[#0d2318] line-clamp-1">{pl.name}</p>
+                              <p className="font-bold text-xs text-[#005445] line-clamp-1">{pl.name}</p>
                               {pl.note && <p className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">{pl.note}</p>}
                             </div>
                           </div>
@@ -605,10 +605,10 @@ export function InclusionsExclusionsSection({ items }: { items: PackageInclusion
 
   return (
     <section id="inclusions" className="scroll-mt-32 space-y-4">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Inclusions & Exclusions</h2>
+      <h2 className="font-bold text-2xl text-[#005445]">Inclusions & Exclusions</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-card border rounded-2xl p-5 shadow-sm space-y-3">
-          <h3 className="font-bold text-base text-[#0d2318] flex items-center gap-2">
+          <h3 className="font-bold text-base text-[#005445] flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
               <Check className="h-3.5 w-3.5" />
             </span>
@@ -630,7 +630,7 @@ export function InclusionsExclusionsSection({ items }: { items: PackageInclusion
         </div>
 
         <div className="bg-card border rounded-2xl p-5 shadow-sm space-y-3">
-          <h3 className="font-bold text-base text-[#0d2318] flex items-center gap-2">
+          <h3 className="font-bold text-base text-[#005445] flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-red-100 text-red-600 flex items-center justify-center">
               <XIcon className="h-3.5 w-3.5" />
             </span>
@@ -658,7 +658,7 @@ export function PickupsSection({ pickups }: { pickups: PackagePickupItem[] }) {
   if (pickups.length === 0) return null;
   return (
     <section id="pickups" className="scroll-mt-32 space-y-4">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Pickup & Drop Points</h2>
+      <h2 className="font-bold text-2xl text-[#005445]">Pickup & Drop Points</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {pickups.map((pt, i) => (
           <div key={i} className="bg-card border rounded-2xl p-4 shadow-sm flex items-start justify-between gap-3">
@@ -668,12 +668,12 @@ export function PickupsSection({ pickups }: { pickups: PackagePickupItem[] }) {
                   {pt.point_type}
                 </Badge>
                 {pt.time && (
-                  <span className="text-xs font-bold text-[#0d2318] flex items-center gap-1">
+                  <span className="text-xs font-bold text-[#005445] flex items-center gap-1">
                     <Clock className="h-3 w-3" /> {pt.time}
                   </span>
                 )}
               </div>
-              <p className="font-bold text-sm text-[#0d2318]">{pt.name}</p>
+              <p className="font-bold text-sm text-[#005445]">{pt.name}</p>
               {pt.landmark && <p className="text-xs text-muted-foreground">{pt.landmark}</p>}
             </div>
             {pt.map_link && (
@@ -681,7 +681,7 @@ export function PickupsSection({ pickups }: { pickups: PackagePickupItem[] }) {
                 href={pt.map_link}
                 target="_blank"
                 rel="noreferrer"
-                className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-[#0d2318] bg-[#E5F76D] px-2.5 py-1.5 rounded-lg hover:opacity-90"
+                className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-[#005445] bg-[#E5F76D] px-2.5 py-1.5 rounded-lg hover:opacity-90"
               >
                 Maps <ExternalLink className="h-3 w-3" />
               </a>
@@ -699,7 +699,7 @@ export function ThingsToCarrySection({ items }: { items: PackageCarryItem[] }) {
   if (items.length === 0) return null;
   return (
     <section id="carry" className="scroll-mt-32 space-y-4">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Things to Carry</h2>
+      <h2 className="font-bold text-2xl text-[#005445]">Things to Carry</h2>
       <div className="bg-card border rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {items.map((c, i) => (
           <div key={i} className="flex items-center gap-2.5 text-sm">
@@ -731,13 +731,13 @@ export function TripCaptainSection({
       {photo ? (
         <img src={photo} alt={name} loading="lazy" className="w-16 h-16 rounded-full object-cover border-2 border-[#E5F76D]" />
       ) : (
-        <div className="w-16 h-16 rounded-full bg-[#0d2318] text-[#E5F76D] flex items-center justify-center shrink-0">
+        <div className="w-16 h-16 rounded-full bg-[#005445] text-[#E5F76D] flex items-center justify-center shrink-0">
           <UserCheck className="h-7 w-7" />
         </div>
       )}
       <div>
         <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Your Trip Captain</span>
-        <h3 className="font-bold text-lg text-[#0d2318]">{name}</h3>
+        <h3 className="font-bold text-lg text-[#005445]">{name}</h3>
         {bio && <p className="text-sm text-muted-foreground mt-1">{bio}</p>}
       </div>
     </section>
@@ -826,7 +826,7 @@ export function ReviewsSection({
   return (
     <section id="reviews" className="scroll-mt-32 space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="font-bold text-2xl text-[#0d2318]">Traveler Reviews</h2>
+        <h2 className="font-bold text-2xl text-[#005445]">Traveler Reviews</h2>
         <Button type="button" size="sm" variant="outline" onClick={() => setShowForm(!showForm)} className="rounded-xl">
           Add Review
         </Button>
@@ -838,7 +838,7 @@ export function ReviewsSection({
             <Label className="text-xs">Rating:</Label>
             {[1, 2, 3, 4, 5].map((s) => (
               <button key={s} type="button" onClick={() => setRating(s)}>
-                <Star className={`h-5 w-5 ${s <= rating ? "fill-[#0d2318] text-[#0d2318]" : "text-muted-foreground"}`} />
+                <Star className={`h-5 w-5 ${s <= rating ? "fill-[#005445] text-[#005445]" : "text-muted-foreground"}`} />
               </button>
             ))}
           </div>
@@ -849,7 +849,7 @@ export function ReviewsSection({
             onChange={(e) => setComment(e.target.value)}
             required
           />
-          <Button type="submit" size="sm" disabled={submitting} className="bg-[#0d2318] text-[#E5F76D]">
+          <Button type="submit" size="sm" disabled={submitting} className="bg-[#005445] text-[#E5F76D]">
             {submitting && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
             Submit Review
           </Button>
@@ -864,10 +864,10 @@ export function ReviewsSection({
         <div className="space-y-4">
           <div className="bg-card border rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-3 gap-6 items-center">
             <div className="text-center sm:border-r sm:pr-4">
-              <div className="font-bold text-4xl text-[#0d2318]">{avg}</div>
+              <div className="font-bold text-4xl text-[#005445]">{avg}</div>
               <div className="flex justify-center gap-1 my-1">
                 {[1, 2, 3, 4, 5].map((s) => (
-                  <Star key={s} className={`h-4 w-4 ${s <= Math.round(Number(avg)) ? "fill-[#0d2318] text-[#0d2318]" : "text-muted-foreground"}`} />
+                  <Star key={s} className={`h-4 w-4 ${s <= Math.round(Number(avg)) ? "fill-[#005445] text-[#005445]" : "text-muted-foreground"}`} />
                 ))}
               </div>
               <p className="text-xs text-muted-foreground">{reviews.length} review(s)</p>
@@ -877,7 +877,7 @@ export function ReviewsSection({
                 <div key={b.star} className="flex items-center gap-2 text-xs">
                   <span className="w-8 font-medium">{b.star} ★</span>
                   <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                    <div className="h-full bg-[#0d2318]" style={{ width: `${b.pct}%` }} />
+                    <div className="h-full bg-[#005445]" style={{ width: `${b.pct}%` }} />
                   </div>
                   <span className="w-8 text-right text-muted-foreground">{b.count}</span>
                 </div>
@@ -890,7 +890,7 @@ export function ReviewsSection({
               <div key={r.id} className="bg-card border rounded-2xl p-4 space-y-2 shadow-sm">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="font-bold text-sm text-[#0d2318]">{r.author_name}</p>
+                    <p className="font-bold text-sm text-[#005445]">{r.author_name}</p>
                     {r.verified_booking && (
                       <span className="text-[10px] font-semibold text-emerald-700">✓ Verified Traveler</span>
                     )}
@@ -912,11 +912,11 @@ export function FaqsSection({ faqs }: { faqs: PackageFaqItem[] }) {
   if (faqs.length === 0) return null;
   return (
     <section id="faqs" className="scroll-mt-32 space-y-4">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Frequently Asked Questions</h2>
+      <h2 className="font-bold text-2xl text-[#005445]">Frequently Asked Questions</h2>
       <Accordion type="single" collapsible className="bg-card border rounded-2xl px-4 shadow-sm">
         {faqs.map((faq, i) => (
           <AccordionItem key={i} value={`faq-${i}`}>
-            <AccordionTrigger className="text-left font-semibold text-sm text-[#0d2318]">
+            <AccordionTrigger className="text-left font-semibold text-sm text-[#005445]">
               {faq.question}
             </AccordionTrigger>
             <AccordionContent className="text-sm text-muted-foreground leading-relaxed">
@@ -941,23 +941,23 @@ export function PoliciesSection({
   if (!cancellation && !refund && !terms) return null;
   return (
     <section id="policies" className="scroll-mt-32 space-y-4">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Policies & Terms</h2>
+      <h2 className="font-bold text-2xl text-[#005445]">Policies & Terms</h2>
       <Accordion type="single" collapsible className="bg-card border rounded-2xl px-4 shadow-sm">
         {cancellation && (
           <AccordionItem value="cancellation">
-            <AccordionTrigger className="font-semibold text-sm text-[#0d2318]">Cancellation Policy</AccordionTrigger>
+            <AccordionTrigger className="font-semibold text-sm text-[#005445]">Cancellation Policy</AccordionTrigger>
             <AccordionContent className="text-sm text-muted-foreground whitespace-pre-line">{cancellation}</AccordionContent>
           </AccordionItem>
         )}
         {refund && (
           <AccordionItem value="refund">
-            <AccordionTrigger className="font-semibold text-sm text-[#0d2318]">Refund Policy</AccordionTrigger>
+            <AccordionTrigger className="font-semibold text-sm text-[#005445]">Refund Policy</AccordionTrigger>
             <AccordionContent className="text-sm text-muted-foreground whitespace-pre-line">{refund}</AccordionContent>
           </AccordionItem>
         )}
         {terms && (
           <AccordionItem value="terms">
-            <AccordionTrigger className="font-semibold text-sm text-[#0d2318]">Terms & Notes</AccordionTrigger>
+            <AccordionTrigger className="font-semibold text-sm text-[#005445]">Terms & Notes</AccordionTrigger>
             <AccordionContent className="text-sm text-muted-foreground whitespace-pre-line">{terms}</AccordionContent>
           </AccordionItem>
         )}
@@ -970,7 +970,7 @@ export function PoliciesSection({
 export function WhyXplorwingSection({ items }: { items: WhyXplorwingItem[] }) {
   if (items.length === 0) return null;
   return (
-    <section className="rounded-3xl bg-[#0d2318] text-white p-6 md:p-8 space-y-5 shadow-md">
+    <section className="rounded-3xl bg-[#005445] text-white p-6 md:p-8 space-y-5 shadow-md">
       <h2 className="font-bold text-2xl text-[#E5F76D]">Why Book With Xplorwing</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {items.map((w, i) => (
@@ -1036,7 +1036,7 @@ export function EnquirySection({ packageId, packageName }: { packageId: string; 
     <section id="enquiry" className="scroll-mt-32 bg-card border rounded-3xl p-6 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-bold text-2xl text-[#0d2318]">Have Questions? Send an Enquiry</h2>
+          <h2 className="font-bold text-2xl text-[#005445]">Have Questions? Send an Enquiry</h2>
           <p className="text-sm text-muted-foreground">Custom group sizes, corporate outings, or date requests.</p>
         </div>
         <Button type="button" variant="outline" asChild className="rounded-xl border-[#25D366] text-[#15803d]">
@@ -1064,7 +1064,7 @@ export function EnquirySection({ packageId, packageName }: { packageId: string; 
         <Button
           type="submit"
           disabled={sending}
-          className="sm:col-span-2 h-11 rounded-xl bg-[#0d2318] text-[#E5F76D] font-bold"
+          className="sm:col-span-2 h-11 rounded-xl bg-[#005445] text-[#E5F76D] font-bold"
         >
           {sending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
           Submit Enquiry
@@ -1079,7 +1079,7 @@ export function RelatedPackagesSection({ packages }: { packages: any[] }) {
   if (packages.length === 0) return null;
   return (
     <section className="space-y-4 pt-4">
-      <h2 className="font-bold text-2xl text-[#0d2318]">Similar Experiences</h2>
+      <h2 className="font-bold text-2xl text-[#005445]">Similar Experiences</h2>
       <div className="flex gap-4 overflow-x-auto pb-2">
         {packages.map((p) => (
           <Link
@@ -1098,11 +1098,11 @@ export function RelatedPackagesSection({ packages }: { packages: any[] }) {
               ) : null}
             </div>
             <div className="p-3.5 space-y-1">
-              <p className="font-bold text-sm text-[#0d2318] line-clamp-1">{p.name}</p>
+              <p className="font-bold text-sm text-[#005445] line-clamp-1">{p.name}</p>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
                 <MapPin className="h-3 w-3" /> {p.destination} • {p.duration}
               </p>
-              <p className="font-bold text-sm text-[#0d2318] pt-1">
+              <p className="font-bold text-sm text-[#005445] pt-1">
                 ₹{Number(p.adult_price || 0).toLocaleString("en-IN")}{" "}
                 <span className="font-normal text-xs text-muted-foreground">/ person</span>
               </p>
@@ -1142,8 +1142,8 @@ export function OffersSection({
   return (
     <section id="offers" className="scroll-mt-44 space-y-4">
       <div className="flex items-center gap-2">
-        <Tag className="h-5 w-5 text-[#0d2318]" />
-        <h2 className="font-bold text-2xl text-[#0d2318]">Available Offers & Coupons</h2>
+        <Tag className="h-5 w-5 text-[#005445]" />
+        <h2 className="font-bold text-2xl text-[#005445]">Available Offers & Coupons</h2>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {eligibleCoupons.map(({ coupon, saving }) => {
@@ -1153,18 +1153,18 @@ export function OffersSection({
           return (
             <div
               key={coupon.id}
-              className="relative rounded-2xl border-2 border-dashed border-[#0d2318]/20 bg-white text-[#0d2318] p-4 shadow-sm flex flex-col justify-between gap-3"
+              className="relative rounded-2xl border-2 border-dashed border-[#005445]/20 bg-white text-[#005445] p-4 shadow-sm flex flex-col justify-between gap-3"
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/50 border border-[#0d2318]/15 text-[#0d2318] font-extrabold text-xs tracking-wider">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/50 border border-[#005445]/15 text-[#005445] font-extrabold text-xs tracking-wider">
                     {coupon.code}
                   </span>
                   <span className="text-[11px] text-muted-foreground font-semibold">
                     {formatExpiry(coupon.valid_to)}
                   </span>
                 </div>
-                <h3 className="font-bold text-base text-[#0d2318]">{coupon.title}</h3>
+                <h3 className="font-bold text-base text-[#005445]">{coupon.title}</h3>
                 <p className="text-xs text-emerald-700 font-semibold">
                   {coupon.min_pax && Number(coupon.min_pax) > 1
                     ? `Book ${coupon.min_pax}+ and ${coupon.reward_type === "wing_credits" ? "earn" : "save"} ₹${saving.toLocaleString("en-IN")}${coupon.reward_type === "wing_credits" ? " Wing Credits" : ""} with code ${coupon.code}`
@@ -1176,7 +1176,7 @@ export function OffersSection({
                   <p className="text-xs text-muted-foreground">{coupon.short_description}</p>
                 )}
                 {coupon.terms_text && (
-                  <p className="text-[11px] text-muted-foreground pt-1.5 border-t border-[#0d2318]/10">
+                  <p className="text-[11px] text-muted-foreground pt-1.5 border-t border-[#005445]/10">
                     {coupon.terms_text}
                   </p>
                 )}
@@ -1191,7 +1191,7 @@ export function OffersSection({
                     navigator.clipboard.writeText(coupon.code);
                     toast.success(`Copied ${coupon.code}`);
                   }}
-                  className="h-8 text-xs border-[#0d2318]/20 text-[#0d2318] hover:bg-[#0d2318]/5"
+                  className="h-8 text-xs border-[#005445]/20 text-[#005445] hover:bg-[#005445]/5"
                 >
                   <Copy className="h-3 w-3 mr-1" /> Copy
                 </Button>
@@ -1199,7 +1199,7 @@ export function OffersSection({
                   type="button"
                   size="sm"
                   onClick={() => onApplyCoupon(coupon.code)}
-                  className="h-8 text-xs bg-[#E5F76D] text-[#0d2318] hover:bg-[#d8ec58] font-bold"
+                  className="h-8 text-xs bg-[#E5F76D] text-[#005445] hover:bg-[#d8ec58] font-bold"
                 >
                   {isApplied ? "Applied ✓" : "Apply"}
                 </Button>
@@ -1207,7 +1207,7 @@ export function OffersSection({
                   href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#0d2318]/75 hover:text-[#0d2318] hover:underline font-medium"
+                  className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#005445]/75 hover:text-[#005445] hover:underline font-medium"
                 >
                   <MessageCircle className="h-3 w-3" /> Share
                 </a>

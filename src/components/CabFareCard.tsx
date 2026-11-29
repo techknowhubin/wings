@@ -502,13 +502,13 @@ const CabFareCard = ({
                 <div className="flex items-center bg-muted/50 rounded-full p-1 border border-border/50 gap-1">
                   <button
                     onClick={() => setSelectedTripType("One Way")}
-                    className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${selectedTripType === "One Way" ? "bg-[#013220] shadow-sm text-white" : "text-muted-foreground hover:text-[#013220]"}`}
+                    className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${selectedTripType === "One Way" ? "bg-[#005445] shadow-sm text-white" : "text-muted-foreground hover:text-[#005445]"}`}
                   >
                     ONE WAY
                   </button>
                   <button
                     onClick={() => setSelectedTripType("Round Trip")}
-                    className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${selectedTripType === "Round Trip" ? "bg-[#013220] shadow-sm text-white" : "text-muted-foreground hover:text-[#013220]"}`}
+                    className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${selectedTripType === "Round Trip" ? "bg-[#005445] shadow-sm text-white" : "text-muted-foreground hover:text-[#005445]"}`}
                   >
                     ROUND TRIP
                   </button>
@@ -517,7 +517,7 @@ const CabFareCard = ({
 
               <div className="grid grid-cols-2 gap-2 md:gap-4">
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label htmlFor="travelDate" className="text-xs md:text-sm font-semibold text-[#013220]">Travel Date</Label>
+                  <Label htmlFor="travelDate" className="text-xs md:text-sm font-semibold text-[#005445]">Travel Date</Label>
                   <Input
                     id="travelDate"
                     type="date"
@@ -532,13 +532,13 @@ const CabFareCard = ({
                   />
                 </div>
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label htmlFor="travelTime" className="text-xs md:text-sm font-semibold text-[#013220]">Pickup Time</Label>
+                  <Label htmlFor="travelTime" className="text-xs md:text-sm font-semibold text-[#005445]">Pickup Time</Label>
                   <select
                     id="travelTime"
                     value={travelTime}
                     onChange={(e) => setTravelTime(e.target.value)}
                     required
-                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-xs md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#013220]"
+                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-xs md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#005445]"
                   >
                     <option value="" disabled>Select time</option>
                     {getFilteredTimeSlots().map((slot) => (
@@ -549,19 +549,19 @@ const CabFareCard = ({
               </div>
 
               <div className="rounded-xl md:rounded-2xl border border-[#e2e8f0] p-3 md:p-4 bg-muted/20 space-y-1.5 md:space-y-2 text-xs md:text-sm shadow-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Route</span><span className="font-semibold text-right text-[#013220]">{fromCity} → {toCity}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Distance</span><span className="font-semibold text-[#013220]">{selectedTripType === "One Way" ? `${oneWayDistance} km` : `${roundTripDistance} km`}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Buffer Included</span><span className="font-semibold text-[#013220]">{selectedTripType === "One Way" ? `+ ${oneWayBuffer} km` : `+ ${bufferDistance} km`}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Vehicle</span><span className="font-semibold text-[#013220]">{pickedVehicle}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Trip</span><span className="font-semibold text-[#013220]">{selectedTripType}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Pickup Time</span><span className="font-semibold text-[#013220]">{travelTime || "—"}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Route</span><span className="font-semibold text-right text-[#005445]">{fromCity} → {toCity}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Distance</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `${oneWayDistance} km` : `${roundTripDistance} km`}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Buffer Included</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `+ ${oneWayBuffer} km` : `+ ${bufferDistance} km`}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Vehicle</span><span className="font-semibold text-[#005445]">{pickedVehicle}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Trip</span><span className="font-semibold text-[#005445]">{selectedTripType}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Pickup Time</span><span className="font-semibold text-[#005445]">{travelTime || "—"}</span></div>
                 <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1">
-                  <span className="font-bold text-sm md:text-base text-[#013220] flex items-center">Estimated Fare</span>
+                  <span className="font-bold text-sm md:text-base text-[#005445] flex items-center">Estimated Fare</span>
                   <div className="flex items-center gap-2">
                     <span className="text-xs md:text-sm text-muted-foreground line-through">
                       ₹{getOriginalFareForType(pickedVehicle, selectedTripType).toLocaleString()}
                     </span>
-                    <span className="font-bold text-lg md:text-xl text-[#013220]">
+                    <span className="font-bold text-lg md:text-xl text-[#005445]">
                       ₹{getFareForType(pickedVehicle, selectedTripType).toLocaleString()}*
                     </span>
                   </div>
@@ -588,7 +588,7 @@ const CabFareCard = ({
                 </Button>
                 <Button
                   type="button"
-                  className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#013220] text-white rounded-xl hover:bg-[#013220]/90 shadow-md"
+                  className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#005445] text-white rounded-xl hover:bg-[#005445]/90 shadow-md"
                   onClick={() => {
                     if (!travelDate || !travelTime) {
                       alert("Please fill travel date and time");
@@ -622,7 +622,7 @@ const CabFareCard = ({
 
         <div className="space-y-3 md:space-y-4 py-2 md:py-4">
           <div className="space-y-1 md:space-y-1.5">
-            <Label htmlFor="travelDate" className="text-xs md:text-sm font-semibold text-[#013220]">Travel Date</Label>
+            <Label htmlFor="travelDate" className="text-xs md:text-sm font-semibold text-[#005445]">Travel Date</Label>
             <Input
               id="travelDate"
               type="date"
@@ -635,18 +635,18 @@ const CabFareCard = ({
           </div>
 
           <div className="rounded-xl md:rounded-2xl border border-[#e2e8f0] p-3 md:p-4 bg-muted/20 space-y-1.5 md:space-y-2 text-xs md:text-sm shadow-sm">
-            <div className="flex justify-between"><span className="text-muted-foreground">Route</span><span className="font-semibold text-right text-[#013220]">{fromCity} → {toCity}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Distance</span><span className="font-semibold text-[#013220]">{selectedTripType === "One Way" ? `${oneWayDistance} km` : `${distance}`}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Buffer Included</span><span className="font-semibold text-[#013220]">{selectedTripType === "One Way" ? `+ ${oneWayBuffer} km` : `+ ${bufferDistance} km`}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Vehicle</span><span className="font-semibold text-[#013220]">{selectedCabType}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Trip Type</span><span className="font-semibold text-[#013220]">{selectedTripType}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Route</span><span className="font-semibold text-right text-[#005445]">{fromCity} → {toCity}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Distance</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `${oneWayDistance} km` : `${distance}`}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Buffer Included</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `+ ${oneWayBuffer} km` : `+ ${bufferDistance} km`}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Vehicle</span><span className="font-semibold text-[#005445]">{selectedCabType}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Trip Type</span><span className="font-semibold text-[#005445]">{selectedTripType}</span></div>
             <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1">
-              <span className="font-bold text-sm md:text-base text-[#013220] flex items-center">Estimated Fare</span>
+              <span className="font-bold text-sm md:text-base text-[#005445] flex items-center">Estimated Fare</span>
               <div className="flex items-center gap-2">
                 <span className="text-xs md:text-sm text-muted-foreground line-through">
                   ₹{getOriginalFareForType(selectedCabType, selectedTripType).toLocaleString()}
                 </span>
-                <span className="font-bold text-lg md:text-xl text-[#013220]">
+                <span className="font-bold text-lg md:text-xl text-[#005445]">
                   ₹{getFareForType(selectedCabType, selectedTripType).toLocaleString()}*
                 </span>
               </div>
@@ -670,7 +670,7 @@ const CabFareCard = ({
           </Button>
           <Button
             type="button"
-            className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#013220] text-white rounded-xl hover:bg-[#013220]/90 shadow-md"
+            className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#005445] text-white rounded-xl hover:bg-[#005445]/90 shadow-md"
             onClick={() => {
               setIsBookModalOpen(false);
               handleOnlinePayment();

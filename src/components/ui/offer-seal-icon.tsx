@@ -39,9 +39,9 @@ export function OfferSealIcon({ className }: OfferSealIconProps) {
     >
       <defs>
         <linearGradient id={gradId} x1="12%" y1="10%" x2="88%" y2="90%">
-          <stop offset="0%" stopColor="#2d7a53" />
-          <stop offset="52%" stopColor="#17442d" />
-          <stop offset="100%" stopColor="#0d2318" />
+          <stop offset="0%" stopColor="#007d67" />
+          <stop offset="52%" stopColor="#005445" />
+          <stop offset="100%" stopColor="#00362c" />
         </linearGradient>
       </defs>
 

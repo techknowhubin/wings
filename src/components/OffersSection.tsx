@@ -11,6 +11,8 @@ interface HomeOffer {
   code: string;
   title: string;
   benefitLabel: string;
+  maxSaveHeadline: string;
+  subBenefit: string;
   validity: string;
   validTo?: string | null;
   isFeatured?: boolean;
@@ -104,15 +106,30 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
             const isFlat = c.type === "flat";
             const val = Number(c.value || 0);
             const isCredits = c.reward_type === "wing_credits";
+            const cap = !isFlat && c.max_discount_cap && Number(c.max_discount_cap) > 0
+              ? Number(c.max_discount_cap)
+              : 0;
             const benefitLabel = isFlat
               ? `${isCredits ? "Earn" : "Save"} ₹${val.toLocaleString("en-IN")}${isCredits ? " Wing Credits" : " OFF"}`
-              : `${isCredits ? "Earn" : "Save"} ${val}%${isCredits ? " Wing Credits" : " OFF"}`;
+              : `${isCredits ? "Earn" : "Save"} ${val}%${cap ? ` (up to ₹${cap.toLocaleString("en-IN")})` : ""}${isCredits ? " Wing Credits" : " OFF"}`;
+            const maxSaveHeadline = cap
+              ? `Up to ₹${cap.toLocaleString("en-IN")}`
+              : isFlat
+                ? `${isCredits ? "Earn" : "Save"} ₹${val.toLocaleString("en-IN")}`
+                : `${isCredits ? "Earn" : "Save"} ${val}%`;
+            const subBenefit = cap
+              ? `${val}% ${isCredits ? "Credits" : "OFF"}`
+              : isFlat
+                ? isCredits ? "Wing Credits" : "Flat OFF"
+                : isCredits ? "Wing Credits" : "OFF";
 
             return {
               id: `pkg-${c.id}`,
               code: c.code,
               title: c.title || benefitLabel,
               benefitLabel,
+              maxSaveHeadline,
+              subBenefit,
               validity: getValidityText(c.valid_to),
               validTo: c.valid_to || null,
               isFeatured: Boolean(c.is_featured),
@@ -149,11 +166,15 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
             const isFlat = c.discount_type === "flat";
             const val = Number(isFlat ? c.discount_value ?? 0 : c.discount_percent ?? c.discount_value ?? 0);
             const benefitLabel = isFlat ? `Save ₹${val.toLocaleString("en-IN")} OFF` : `Save ${val}% OFF`;
+            const maxSaveHeadline = isFlat ? `Save ₹${val.toLocaleString("en-IN")}` : `Save ${val}%`;
+            const subBenefit = isFlat ? "Flat OFF" : "Instant OFF";
             return {
               id: `host-${c.id}`,
               code: c.code,
               title: c.title || benefitLabel,
               benefitLabel,
+              maxSaveHeadline,
+              subBenefit,
               validity: getValidityText(c.ends_at),
               validTo: c.ends_at || null,
               isFeatured: Boolean(c.is_featured),
@@ -231,7 +252,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
         </div>
         <Link
           to="/offers"
-          className="inline-flex items-center gap-1 rounded-full bg-[#0d2318] text-[#E5F76D] hover:bg-[#163826] px-4 py-2 text-xs md:text-sm font-bold transition-colors"
+          className="inline-flex items-center gap-1 rounded-full bg-[#005445] text-[#E5F76D] hover:bg-[#163826] px-4 py-2 text-xs md:text-sm font-bold transition-colors"
         >
           View All Coupons <ChevronRight className="h-4 w-4" />
         </Link>
@@ -248,7 +269,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
               onClick={() => setActiveFilter(filter)}
               className={`whitespace-nowrap rounded-full px-4 py-1.5 text-xs md:text-sm font-semibold transition-colors border ${
                 active
-                  ? "bg-[#0d2318] text-[#E5F76D] border-[#0d2318]"
+                  ? "bg-[#005445] text-[#E5F76D] border-[#005445]"
                   : "bg-transparent text-foreground/80 border-foreground/15 hover:border-foreground/35 hover:bg-foreground/[0.04]"
               }`}
             >
@@ -260,7 +281,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
 
       {loading ? (
         <div className="flex justify-center items-center h-32">
-          <Loader2 className="h-6 w-6 animate-spin text-[#0d2318]" />
+          <Loader2 className="h-6 w-6 animate-spin text-[#005445]" />
         </div>
       ) : filteredOffers.length === 0 ? (
         <div className="rounded-2xl border border-foreground/10 bg-foreground/[0.02] p-6 text-center text-sm text-muted-foreground">
@@ -302,25 +323,28 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
               <div
                 key={offer.id}
                 onClick={() => setSelectedOffer(offer)}
-                className="w-[82%] sm:w-[calc((100%-16px)/2)] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-48px)/4)] shrink-0 snap-start relative overflow-hidden rounded-2xl border p-3.5 hover:-translate-y-1.5 transition-all duration-300 cursor-pointer group flex flex-col justify-between gap-2.5 backdrop-blur-md shadow-none bg-white/45 dark:bg-card/40 text-foreground border-[#0d2318]/[0.06] dark:border-white/[0.08] hover:bg-white/60 hover:border-[#0d2318]/12 hover:shadow-sm"
+                className="w-[82%] sm:w-[calc((100%-16px)/2)] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-48px)/4)] shrink-0 snap-start relative overflow-hidden rounded-2xl border p-3.5 hover:-translate-y-1.5 transition-all duration-300 cursor-pointer group flex flex-col justify-between gap-2.5 backdrop-blur-md shadow-none bg-white/45 dark:bg-card/40 text-foreground border-[#005445]/[0.06] dark:border-white/[0.08] hover:bg-white/60 hover:border-[#005445]/12 hover:shadow-sm"
               >
               <div className="relative z-10 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="h-7 w-7 rounded-full flex items-center justify-center bg-[#0d2318] text-[#E5F76D] shadow-sm">
+                  <div className="h-7 w-7 rounded-full flex items-center justify-center bg-[#005445] text-[#E5F76D] shadow-sm">
                     <BadgePercent className="h-3.5 w-3.5" />
                   </div>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                     feat
-                      ? "bg-[#0d2318] text-[#E5F76D]"
-                      : "bg-[#E5F76D]/55 border border-[#0d2318]/10 text-[#0d2318]"
+                      ? "bg-[#005445] text-[#E5F76D]"
+                      : "bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445]"
                   }`}>
                     {feat ? "★ Featured" : offer.badgeLabel}
                   </span>
                 </div>
 
-                <div>
-                  <span className="inline-block text-sm md:text-base font-extrabold tracking-tight text-emerald-700 dark:text-[#E5F76D]">
-                    {offer.benefitLabel}
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  <span className="text-xl sm:text-2xl font-black uppercase tracking-tight text-[#005445] dark:text-[#E5F76D] leading-none">
+                    {offer.maxSaveHeadline}
+                  </span>
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {offer.subBenefit}
                   </span>
                 </div>
               </div>
@@ -330,7 +354,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
                   type="button"
                   onClick={(e) => handleCopy(e, offer)}
                   aria-label={`Copy ${offer.code}`}
-                  className="mx-auto flex items-center justify-center gap-1.5 backdrop-blur-sm rounded-lg px-3 py-2 w-[95%] text-xs font-medium transition-colors bg-[#0d2318]/[0.07] hover:bg-[#0d2318]/[0.13] dark:bg-white/15 dark:hover:bg-white/25 text-[#0d2318] dark:text-foreground"
+                  className="mx-auto flex items-center justify-center gap-1.5 backdrop-blur-sm rounded-lg px-3 py-2 w-[95%] text-xs font-medium transition-colors bg-[#005445]/[0.07] hover:bg-[#005445]/[0.13] dark:bg-white/15 dark:hover:bg-white/25 text-[#005445] dark:text-foreground"
                 >
                   {copiedId === offer.id ? (
                     <>
@@ -384,12 +408,12 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
             </button>
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-lg bg-[#E5F76D]/50 text-[#0d2318] text-xs font-extrabold">
+                <span className="px-2.5 py-0.5 rounded-lg bg-[#E5F76D]/50 text-[#005445] text-xs font-extrabold">
                   {selectedOffer.code}
                 </span>
                 <span className="text-xs font-bold text-emerald-700">{selectedOffer.benefitLabel}</span>
               </div>
-              <h3 className="text-base font-bold text-[#0d2318]">{selectedOffer.title}</h3>
+              <h3 className="text-base font-bold text-[#005445]">{selectedOffer.title}</h3>
               <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
                 {selectedOffer.terms.map((t, i) => (
                   <li key={i}>{t}</li>
@@ -399,14 +423,14 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
                 <button
                   type="button"
                   onClick={(e) => handleCopy(e, selectedOffer)}
-                  className="flex-1 py-2 rounded-full border border-[#0d2318]/20 text-xs font-bold text-[#0d2318] hover:bg-[#0d2318]/5"
+                  className="flex-1 py-2 rounded-full border border-[#005445]/20 text-xs font-bold text-[#005445] hover:bg-[#005445]/5"
                 >
                   Copy Code
                 </button>
                 <Link
                   to={selectedOffer.ctaLink}
                   onClick={() => setSelectedOffer(null)}
-                  className="flex-1 py-2 rounded-full bg-[#0d2318] text-[#E5F76D] text-xs font-bold text-center"
+                  className="flex-1 py-2 rounded-full bg-[#005445] text-[#E5F76D] text-xs font-bold text-center"
                 >
                   Book Now
                 </Link>

@@ -85,7 +85,7 @@ export default function AdminMarketplaceBookings() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
-          <ShoppingBag className="h-6 w-6 text-[#013220]" /> Marketplace Bookings
+          <ShoppingBag className="h-6 w-6 text-[#005445]" /> Marketplace Bookings
         </h1>
         <p className="text-muted-foreground text-sm mt-1">Manage bookings for Stays, Hotels, Experiences, Rentals, and Packages.</p>
       </div>
@@ -94,7 +94,7 @@ export default function AdminMarketplaceBookings() {
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
           <CardContent className="p-4 flex flex-col justify-center gap-1 min-h-[90px]">
-            <div className="flex items-center gap-2"><ShoppingBag className="h-4 w-4 text-[#013220]" /><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Bookings</p></div>
+            <div className="flex items-center gap-2"><ShoppingBag className="h-4 w-4 text-[#005445]" /><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Bookings</p></div>
             <h3 className="text-xl font-black">{totalBookings}</h3>
           </CardContent>
         </Card>
@@ -204,7 +204,7 @@ export default function AdminMarketplaceBookings() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col text-xs">
-                        <span className="font-semibold text-[#013220]" title="Host">{b.host?.full_name ?? '—'}</span>
+                        <span className="font-semibold text-[#005445]" title="Host">{b.host?.full_name ?? '—'}</span>
                         <span className="text-muted-foreground mt-0.5" title="Traveller">{b.traveler?.full_name ?? '—'}</span>
                       </div>
                     </TableCell>
@@ -255,7 +255,7 @@ export default function AdminMarketplaceBookings() {
                 <div><p className="text-xs text-muted-foreground">Host</p><p className="font-semibold">{selected.host?.full_name ?? '—'}</p><p className="text-xs text-muted-foreground">{selected.host?.phone ?? '—'}</p><p className="text-[10px] text-muted-foreground truncate" title={selected.host?.email}>{selected.host?.email ?? '—'}</p></div>
                 
                 <div><p className="text-xs text-muted-foreground">Total Guests</p><p className="font-semibold">{selected.guests ?? 1}</p></div>
-                <div><p className="text-xs text-muted-foreground">Total Amount</p><p className="font-black text-[#013220] text-base">₹{Number(selected.total_amount).toLocaleString('en-IN')}</p></div>
+                <div><p className="text-xs text-muted-foreground">Total Amount</p><p className="font-black text-[#005445] text-base">₹{Number(selected.total_amount).toLocaleString('en-IN')}</p></div>
                 
                 <div><p className="text-xs text-muted-foreground">Host Earnings</p><p className="font-semibold">₹{Number((selected.total_amount || 0) - (selected.commission_amount || 0)).toLocaleString('en-IN')}</p></div>
                 <div><p className="text-xs text-muted-foreground">Platform Fee</p><p className="font-semibold text-emerald-600">₹{Number(selected.commission_amount ?? 0).toLocaleString('en-IN')}</p></div>

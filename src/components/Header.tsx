@@ -151,7 +151,7 @@ const Header = () => {
               <Button
                 variant="ghost"
                 size="icon"
-                className="md:hidden rounded-full text-[#013220] dark:text-[#E5F76E]"
+                className="md:hidden rounded-full text-[#005445] dark:text-[#E5F76E]"
                 onClick={() => setShowCityPicker(true)}
                 aria-label="Change city"
                 title="Change city"

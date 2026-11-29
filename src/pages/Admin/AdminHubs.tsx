@@ -320,7 +320,7 @@ export default function AdminHubs() {
             Create and manage state-level Hub Partner accounts. Each partner gets credentials to access their dedicated dashboard.
           </p>
         </div>
-        <Button onClick={() => setAddOpen(true)} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+        <Button onClick={() => setAddOpen(true)} className="bg-[#005445] text-white hover:bg-[#005445]/90">
           <Plus className="h-4 w-4 mr-2" /> Create Hub Partner
         </Button>
       </div>
@@ -403,7 +403,7 @@ export default function AdminHubs() {
                     {/* Partner */}
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-lg bg-[#013220]/10 text-[#013220] flex items-center justify-center shrink-0">
+                        <div className="h-8 w-8 rounded-lg bg-[#005445]/10 text-[#005445] flex items-center justify-center shrink-0">
                           <Building2 className="h-4 w-4" />
                         </div>
                         <div>
@@ -582,7 +582,7 @@ export default function AdminHubs() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreate} disabled={createMut.isPending} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+            <Button onClick={handleCreate} disabled={createMut.isPending} className="bg-[#005445] text-white hover:bg-[#005445]/90">
               {createMut.isPending ? 'Creating…' : 'Create Hub Partner'}
             </Button>
           </DialogFooter>
@@ -650,7 +650,7 @@ export default function AdminHubs() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditHub(null)}>Cancel</Button>
-            <Button onClick={handleUpdate} disabled={updateMut.isPending} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+            <Button onClick={handleUpdate} disabled={updateMut.isPending} className="bg-[#005445] text-white hover:bg-[#005445]/90">
               {updateMut.isPending ? 'Saving…' : 'Save Changes'}
             </Button>
           </DialogFooter>
@@ -696,7 +696,7 @@ export default function AdminHubs() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setSendCredsHub(null); setSendCredsPassword(''); setShowSendPassword(false); }}>Cancel</Button>
-            <Button onClick={handleSendCreds} disabled={sendCredsMut.isPending} className="bg-[#013220] text-white hover:bg-[#013220]/90">
+            <Button onClick={handleSendCreds} disabled={sendCredsMut.isPending} className="bg-[#005445] text-white hover:bg-[#005445]/90">
               {sendCredsMut.isPending ? 'Sending…' : 'Send Email'}
             </Button>
           </DialogFooter>

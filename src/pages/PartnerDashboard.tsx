@@ -138,7 +138,7 @@ export default function PartnerDashboard() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#013220]" />
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#005445]" />
       </div>
     );
   }
@@ -151,7 +151,7 @@ export default function PartnerDashboard() {
         <p className="text-gray-500 text-center max-w-xs">
           The partner identifier <span className="font-mono font-semibold">{lookupKey}</span> does not match any active partner.
         </p>
-        <Link to="/" className="mt-6 text-sm text-[#013220] underline underline-offset-4">Go to Xplorwing</Link>
+        <Link to="/" className="mt-6 text-sm text-[#005445] underline underline-offset-4">Go to Xplorwing</Link>
       </div>
     );
   }
@@ -175,7 +175,7 @@ export default function PartnerDashboard() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top bar */}
-      <header className="bg-[#013220] text-white px-6 py-4 flex items-center justify-between">
+      <header className="bg-[#005445] text-white px-6 py-4 flex items-center justify-between">
         <Link to="/">
           <DynamicLogo darkHeightClass="h-9" />
         </Link>
@@ -226,7 +226,7 @@ export default function PartnerDashboard() {
           {/* QR Code */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex flex-col items-center">
             <h2 className="text-base font-semibold text-gray-800 mb-4 self-start flex items-center gap-2">
-              <QrCode className="h-4 w-4 text-[#013220]" /> Your QR Code
+              <QrCode className="h-4 w-4 text-[#005445]" /> Your QR Code
             </h2>
             <div className="p-4 bg-white rounded-xl border border-gray-200 mb-3">
               <QRCodeCanvas
@@ -234,19 +234,19 @@ export default function PartnerDashboard() {
                 value={referralLink}
                 size={200}
                 bgColor="#ffffff"
-                fgColor="#013220"
+                fgColor="#005445"
                 level="H"
                 includeMargin
               />
             </div>
             <p className="text-xs font-mono text-gray-400 mb-4">{partner.referral_id}</p>
             <p className="text-xs text-gray-500 text-center mb-4">
-              Display this QR at your location. Every customer who scans it and books on Xplorwing earns you <span className="font-semibold text-[#013220]">{partner.commission_rate}% commission</span>.
+              Display this QR at your location. Every customer who scans it and books on Xplorwing earns you <span className="font-semibold text-[#005445]">{partner.commission_rate}% commission</span>.
             </p>
             <div className="flex gap-2 w-full">
               <button
                 onClick={() => { downloadQR(partner.referral_id); toast.success('QR downloaded!'); }}
-                className="flex-1 flex items-center justify-center gap-2 py-2 bg-[#013220] text-white text-sm font-medium rounded-xl hover:bg-[#013220]/90 transition"
+                className="flex-1 flex items-center justify-center gap-2 py-2 bg-[#005445] text-white text-sm font-medium rounded-xl hover:bg-[#005445]/90 transition"
               >
                 <Download className="h-4 w-4" /> Download QR
               </button>
@@ -262,7 +262,7 @@ export default function PartnerDashboard() {
           {/* Commission breakdown */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
             <h2 className="text-base font-semibold text-gray-800 mb-4 flex items-center gap-2">
-              <IndianRupee className="h-4 w-4 text-[#013220]" /> Commission Breakdown
+              <IndianRupee className="h-4 w-4 text-[#005445]" /> Commission Breakdown
             </h2>
 
             <div className="space-y-3 mb-6">
@@ -278,8 +278,8 @@ export default function PartnerDashboard() {
               ))}
             </div>
 
-            <div className="p-4 bg-[#013220]/5 rounded-xl border border-[#013220]/10">
-              <p className="text-xs text-[#013220] font-semibold mb-1">How it works</p>
+            <div className="p-4 bg-[#005445]/5 rounded-xl border border-[#005445]/10">
+              <p className="text-xs text-[#005445] font-semibold mb-1">How it works</p>
               <p className="text-xs text-gray-600 leading-relaxed">
                 When a customer scans your QR code and completes a booking on Xplorwing, you earn <strong>{partner.commission_rate}%</strong> of the booking amount. Commissions are reviewed and paid out periodically by the Xplorwing team.
               </p>
@@ -308,8 +308,8 @@ export default function PartnerDashboard() {
                 return (
                   <div key={tx.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50 transition">
                     <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-xl bg-[#013220]/8 flex items-center justify-center shrink-0">
-                        <TrendingUp className="h-4 w-4 text-[#013220]" />
+                      <div className="h-9 w-9 rounded-xl bg-[#005445]/8 flex items-center justify-center shrink-0">
+                        <TrendingUp className="h-4 w-4 text-[#005445]" />
                       </div>
                       <div>
                         <p className="text-sm font-semibold text-gray-800 capitalize">

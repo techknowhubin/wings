@@ -51,7 +51,7 @@ const AirportCabs = () => (
           transition={{ duration: 0.45 }}
           className="rounded-3xl border border-border bg-card/70 backdrop-blur-sm p-6 md:p-10 text-center max-w-4xl mx-auto"
         >
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E5F76D]/55 border border-[#0d2318]/10 text-[#0d2318] text-xs font-bold mb-4">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-xs font-bold mb-4">
             About Xplorwing Premium Cabs
           </span>
           <h1 className="text-3xl md:text-4xl font-bold text-foreground tracking-tight mb-3">

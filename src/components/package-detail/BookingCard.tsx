@@ -349,13 +349,13 @@ export function BookingCard({
   const offerBannerJSX = (pricing.appliedCoupon || pricing.bestOffer || topNudge) && (
     <div className="mb-3 space-y-1.5">
       {(pricing.appliedCoupon || pricing.bestOffer) && (
-        <div className="rounded-xl bg-[#f4f9ef] text-[#0d2318] border border-[#0d2318]/15 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <div className="rounded-xl bg-[#f4f9ef] text-[#005445] border border-[#005445]/15 px-3 py-2 flex items-center justify-between gap-2 text-xs">
           {pricing.appliedCoupon ? (
             <>
               <div className="flex items-center gap-1.5 min-w-0">
                 <Tag className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
                 <span className="truncate">
-                  <strong className="font-bold text-[#0d2318]">{pricing.appliedCoupon.code}</strong>{" "}
+                  <strong className="font-bold text-[#005445]">{pricing.appliedCoupon.code}</strong>{" "}
                   {pricing.appliedCoupon.reward_type === "wing_credits"
                     ? `applied (+₹${pricing.couponWingCredits.toLocaleString("en-IN")} Wing Credits)`
                     : `applied (-₹${pricing.couponDiscount.toLocaleString("en-IN")})`}
@@ -364,7 +364,7 @@ export function BookingCard({
               <button
                 type="button"
                 onClick={pricing.removeCoupon}
-                className="text-[11px] text-muted-foreground hover:text-[#0d2318] underline shrink-0"
+                className="text-[11px] text-muted-foreground hover:text-[#005445] underline shrink-0"
               >
                 Remove
               </button>
@@ -375,10 +375,10 @@ export function BookingCard({
                 <Tag className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
                 <span className="truncate">
                   {pricing.bestOffer.coupon.min_pax && Number(pricing.bestOffer.coupon.min_pax) > 1 ? (
-                    <>Book {pricing.bestOffer.coupon.min_pax}+ &amp; save ₹{pricing.bestOffer.saving.toLocaleString("en-IN")} with <strong className="font-bold text-[#0d2318]">{pricing.bestOffer.coupon.code}</strong></>
+                    <>Book {pricing.bestOffer.coupon.min_pax}+ &amp; save ₹{pricing.bestOffer.saving.toLocaleString("en-IN")} with <strong className="font-bold text-[#005445]">{pricing.bestOffer.coupon.code}</strong></>
                   ) : (
                     <>
-                      Use <strong className="font-bold text-[#0d2318]">{pricing.bestOffer.coupon.code}</strong> &{" "}
+                      Use <strong className="font-bold text-[#005445]">{pricing.bestOffer.coupon.code}</strong> &{" "}
                       {pricing.bestOffer.coupon.reward_type === "wing_credits" ? "earn" : "save"} ₹{pricing.bestOffer.saving.toLocaleString("en-IN")}
                       {pricing.bestOffer.coupon.reward_type === "wing_credits" ? " Wing Credits" : ""}
                     </>
@@ -393,14 +393,14 @@ export function BookingCard({
                     toast.success(`Copied ${pricing.bestOffer!.coupon.code}`);
                   }}
                   aria-label="Copy coupon"
-                  className="p-1 rounded hover:bg-[#0d2318]/10 text-[#0d2318]/70"
+                  className="p-1 rounded hover:bg-[#005445]/10 text-[#005445]/70"
                 >
                   <Copy className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
                   onClick={() => pricing.applyCouponCode(pricing.bestOffer!.coupon.code)}
-                  className="px-2.5 py-0.5 rounded-full bg-[#E5F76D] hover:bg-[#d8ec58] text-[#0d2318] font-bold text-[11px] transition-colors"
+                  className="px-2.5 py-0.5 rounded-full bg-[#E5F76D] hover:bg-[#d8ec58] text-[#005445] font-bold text-[11px] transition-colors"
                 >
                   Apply
                 </button>
@@ -585,7 +585,7 @@ export function BookingCard({
                                 }}
                                 className={cn(
                                   "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors text-left",
-                                  disabled ? "opacity-45 cursor-not-allowed" : active ? "bg-[#0d2318] text-[#E5F76D] font-semibold" : "hover:bg-muted"
+                                  disabled ? "opacity-45 cursor-not-allowed" : active ? "bg-[#005445] text-[#E5F76D] font-semibold" : "hover:bg-muted"
                                 )}
                               >
                                 <div>
@@ -594,7 +594,7 @@ export function BookingCard({
                                     {format(new Date(d.departure_date + "T00:00:00"), "EEEE")}
                                   </div>
                                 </div>
-                                <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full", disabled ? "bg-red-100 text-red-700" : active ? "bg-[#E5F76D] text-[#0d2318]" : "bg-emerald-100 text-emerald-700")}>
+                                <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full", disabled ? "bg-red-100 text-red-700" : active ? "bg-[#E5F76D] text-[#005445]" : "bg-emerald-100 text-emerald-700")}>
                                   {closed ? "Closed" : soldOut ? "Full" : `${left} left`}
                                 </span>
                               </button>
@@ -708,7 +708,7 @@ export function BookingCard({
                               }}
                               className={cn(
                                 "w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors text-left",
-                                active ? "bg-[#0d2318] text-[#E5F76D] font-semibold" : "hover:bg-muted"
+                                active ? "bg-[#005445] text-[#E5F76D] font-semibold" : "hover:bg-muted"
                               )}
                             >
                               <div className="min-w-0">
@@ -950,7 +950,7 @@ export function BookingCard({
       )}
 
       {(pricing.couponWingCredits > 0 || (wingCreditsEnabled && pricing.finalTotal > 0)) && (
-        <div className="mt-3 rounded-xl bg-[#f4f9ef] border border-[#0d2318]/10 px-3 py-2 text-[11px] text-[#0d2318] flex items-center justify-between gap-2">
+        <div className="mt-3 rounded-xl bg-[#f4f9ef] border border-[#005445]/10 px-3 py-2 text-[11px] text-[#005445] flex items-center justify-between gap-2">
           {pricing.couponWingCredits > 0 ? (
             <>
               <span>
@@ -985,7 +985,7 @@ export function BookingCard({
               ₹{(pricing.finalTotal || startingPrice).toLocaleString("en-IN")}
             </span>
             {mobileOfferChip && (
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#E5F76D] text-[#0d2318]">
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#E5F76D] text-[#005445]">
                 {mobileOfferChip}
               </span>
             )}

@@ -406,7 +406,7 @@ export default function TourPackageDetail() {
       <div className="min-h-screen flex flex-col bg-[#f8faf7]">
         <Header />
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-          <h1 className="font-bold text-2xl text-[#0d2318] mb-2">Experience Not Found</h1>
+          <h1 className="font-bold text-2xl text-[#005445] mb-2">Experience Not Found</h1>
           <p className="text-muted-foreground text-sm">This package may be unpublished or no longer available.</p>
         </div>
         <Footer />
@@ -512,7 +512,7 @@ export default function TourPackageDetail() {
       <BackButton />
 
       {isPreview && pkg.status !== "published" && (
-        <div className="bg-[#E5F76D] text-[#0d2318] text-center py-2 px-4 text-xs font-bold">
+        <div className="bg-[#E5F76D] text-[#005445] text-center py-2 px-4 text-xs font-bold">
           ADMIN PREVIEW MODE — This package is currently "{pkg.status}" and not visible to the public.
         </div>
       )}
@@ -523,17 +523,17 @@ export default function TourPackageDetail() {
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge className="bg-[#0d2318] text-[#E5F76D] font-bold">{pkg.category}</Badge>
+              <Badge className="bg-[#005445] text-[#E5F76D] font-bold">{pkg.category}</Badge>
               {pkg.difficulty && <Badge variant="outline">{pkg.difficulty}</Badge>}
               <Badge variant="outline" className="border-emerald-300 text-emerald-800 bg-emerald-50">
                 <ShieldCheck className="h-3 w-3 mr-1" /> No hidden charges
               </Badge>
             </div>
-            <h1 className="font-bold text-3xl md:text-4xl lg:text-5xl text-[#0d2318] tracking-tight">
+            <h1 className="font-bold text-3xl md:text-4xl lg:text-5xl text-[#005445] tracking-tight">
               {pkg.name}
             </h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1 font-medium text-[#0d2318]">
+              <span className="flex items-center gap-1 font-medium text-[#005445]">
                 <MapPin className="h-4 w-4" /> {pkg.destination}
                 {pkg.state ? `, ${pkg.state}` : ""}
               </span>
@@ -546,8 +546,8 @@ export default function TourPackageDetail() {
                 </span>
               )}
               {avgRating && (
-                <span className="flex items-center gap-1 font-bold text-[#0d2318]">
-                  <Star className="h-4 w-4 fill-[#0d2318]" /> {avgRating} ({reviews.length})
+                <span className="flex items-center gap-1 font-bold text-[#005445]">
+                  <Star className="h-4 w-4 fill-[#005445]" /> {avgRating} ({reviews.length})
                 </span>
               )}
             </div>
@@ -555,7 +555,7 @@ export default function TourPackageDetail() {
 
           <div className="flex items-center gap-2 shrink-0">
             {brochureUrl && (
-              <Button variant="outline" size="sm" asChild className="rounded-xl border-[#0d2318]/20">
+              <Button variant="outline" size="sm" asChild className="rounded-xl border-[#005445]/20">
                 <a href={brochureUrl} target="_blank" rel="noreferrer">
                   <Download className="h-4 w-4 mr-1.5" /> Brochure
                 </a>
@@ -566,7 +566,7 @@ export default function TourPackageDetail() {
               size="icon"
               onClick={() => setWishlisted(!wishlisted)}
               aria-label="Save to wishlist"
-              className="rounded-xl border-[#0d2318]/20"
+              className="rounded-xl border-[#005445]/20"
             >
               <Heart className={`h-4 w-4 ${wishlisted ? "fill-red-500 text-red-500" : ""}`} />
             </Button>
@@ -575,7 +575,7 @@ export default function TourPackageDetail() {
               size="icon"
               onClick={handleShare}
               aria-label="Share experience"
-              className="rounded-xl border-[#0d2318]/20"
+              className="rounded-xl border-[#005445]/20"
             >
               <Share2 className="h-4 w-4" />
             </Button>
@@ -620,7 +620,7 @@ export default function TourPackageDetail() {
             <button
               type="button"
               onClick={() => setLightboxIndex(0)}
-              className="absolute bottom-3 right-3 bg-[#0d2318]/90 text-[#E5F76D] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md hover:bg-[#0d2318]"
+              className="absolute bottom-3 right-3 bg-[#005445]/90 text-[#E5F76D] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md hover:bg-[#005445]"
             >
               <Images className="h-4 w-4" /> {gallery.length === 1 ? "View photo" : `View all photos (${gallery.length})`}
             </button>
@@ -635,9 +635,9 @@ export default function TourPackageDetail() {
               return (
                 <div
                   key={pill.iconKey + pill.label}
-                  className="inline-flex items-center gap-1.5 bg-white border border-[#0d2318]/10 px-3 py-1.5 rounded-full text-xs font-semibold text-[#0d2318]"
+                  className="inline-flex items-center gap-1.5 bg-white border border-[#005445]/10 px-3 py-1.5 rounded-full text-xs font-semibold text-[#005445]"
                 >
-                  <Icon className="h-3.5 w-3.5 text-[#0d2318]" />
+                  <Icon className="h-3.5 w-3.5 text-[#005445]" />
                   <span className="capitalize">{pill.label}</span>
                 </div>
               );
@@ -660,7 +660,7 @@ export default function TourPackageDetail() {
               <button
                 type="button"
                 onClick={() => document.getElementById("offers")?.scrollIntoView({ behavior: "smooth" })}
-                className="inline-flex items-center rounded-full bg-[#E5F76D]/30 hover:bg-[#E5F76D]/50 text-[#0d2318] border border-[#0d2318]/15 px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center rounded-full bg-[#E5F76D]/30 hover:bg-[#E5F76D]/50 text-[#005445] border border-[#005445]/15 px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer"
               >
                 Offer: {topHeroOffer.coupon.reward_type === "wing_credits" ? "earn" : "save up to"} ₹{topHeroOffer.saving.toLocaleString("en-IN")}{topHeroOffer.coupon.reward_type === "wing_credits" ? " Wing Credits" : ""} with code {topHeroOffer.coupon.code}
               </button>

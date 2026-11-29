@@ -551,9 +551,9 @@ export default function PackageBookingFlow() {
 
               {/* Wing Credits */}
               {programEnabled && (
-                <div className="border border-[#0d2318]/15 bg-[#f4f9ef] dark:bg-emerald-950/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mt-4">
+                <div className="border border-[#005445]/15 bg-[#f4f9ef] dark:bg-emerald-950/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mt-4">
                   <div>
-                    <p className="font-bold text-[#0d2318] text-base mb-0.5">Wing Credits</p>
+                    <p className="font-bold text-[#005445] text-base mb-0.5">Wing Credits</p>
                     <p className="text-sm text-muted-foreground">
                       Available: <strong>₹{walletBalance.toLocaleString("en-IN")}</strong>
                       {walletBalance > 0
@@ -573,9 +573,9 @@ export default function PackageBookingFlow() {
                         id="useCredits"
                         checked={useWingCredits}
                         onChange={(e) => setUseWingCredits(e.target.checked)}
-                        className="w-5 h-5 rounded border-gray-300 text-[#0d2318] focus:ring-[#0d2318]"
+                        className="w-5 h-5 rounded border-gray-300 text-[#005445] focus:ring-[#005445]"
                       />
-                      <label htmlFor="useCredits" className="font-medium text-sm text-[#0d2318] cursor-pointer">
+                      <label htmlFor="useCredits" className="font-medium text-sm text-[#005445] cursor-pointer">
                         Apply
                       </label>
                     </div>
@@ -687,7 +687,7 @@ export default function PackageBookingFlow() {
                 Your booking for <strong>{pkg?.name}</strong> has been confirmed. You can view your itinerary and booking details in your profile.
               </p>
               {earnedCreditsOnBooking > 0 && (
-                <div className="inline-flex items-center gap-2 rounded-full bg-[#E5F76D]/40 border border-[#0d2318]/15 px-4 py-2 text-xs sm:text-sm font-bold text-[#0d2318]">
+                <div className="inline-flex items-center gap-2 rounded-full bg-[#E5F76D]/40 border border-[#005445]/15 px-4 py-2 text-xs sm:text-sm font-bold text-[#005445]">
                   🎉 You earned +₹{earnedCreditsOnBooking.toLocaleString("en-IN")} Wing Credits!
                 </div>
               )}

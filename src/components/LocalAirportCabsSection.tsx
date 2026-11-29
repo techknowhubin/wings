@@ -496,7 +496,7 @@ export default function LocalAirportCabsSection() {
             <button
               type="button"
               className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${tripSubType === "drop"
-                ? "bg-[#013220] text-white shadow-md"
+                ? "bg-[#005445] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
               onClick={() => handleTripSubTypeChange("drop")}
@@ -506,7 +506,7 @@ export default function LocalAirportCabsSection() {
             <button
               type="button"
               className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${tripSubType === "pickup"
-                ? "bg-[#013220] text-white shadow-md"
+                ? "bg-[#005445] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
               onClick={() => handleTripSubTypeChange("pickup")}
@@ -522,7 +522,7 @@ export default function LocalAirportCabsSection() {
             <button
               type="button"
               className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${activeBookingType === "4 Hours Local"
-                ? "bg-[#013220] text-white shadow-md"
+                ? "bg-[#005445] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
               onClick={() => setActiveBookingType("4 Hours Local")}
@@ -532,7 +532,7 @@ export default function LocalAirportCabsSection() {
             <button
               type="button"
               className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${activeBookingType === "8 Hours Local"
-                ? "bg-[#013220] text-white shadow-md"
+                ? "bg-[#005445] text-white shadow-md"
                 : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
               onClick={() => setActiveBookingType("8 Hours Local")}
@@ -586,7 +586,7 @@ export default function LocalAirportCabsSection() {
               <div className="space-y-1.5">
                 {isAirport && tripSubType === "pickup" ? (
                   <>
-                    <Label className="text-sm font-semibold text-[#013220]">✈ Pickup Location</Label>
+                    <Label className="text-sm font-semibold text-[#005445]">✈ Pickup Location</Label>
                     <div className="flex items-center gap-2 px-3 h-10 rounded-xl border border-[#e2e8f0] bg-muted/50 text-sm text-muted-foreground font-medium">
                       ✈ {pickupAddress || getCityAirport().name}
                     </div>
@@ -617,7 +617,7 @@ export default function LocalAirportCabsSection() {
                     />
                   ) : (
                     <>
-                      <Label className="text-sm font-semibold text-[#013220]">✈ Destination</Label>
+                      <Label className="text-sm font-semibold text-[#005445]">✈ Destination</Label>
                       <div className="flex items-center gap-2 px-3 h-10 rounded-xl border border-[#e2e8f0] bg-muted/50 text-sm text-muted-foreground font-medium">
                         ✈ {dropAddress || getCityAirport().name}
                       </div>
@@ -625,7 +625,7 @@ export default function LocalAirportCabsSection() {
                   )
                 ) : (
                   <>
-                    <Label className="text-sm font-semibold text-[#013220]">
+                    <Label className="text-sm font-semibold text-[#005445]">
                       {activeBookingType === "4 Hours Local" ? "🔄 Round Trip Local Rental" : "📅 Full Day Local Rental"}
                     </Label>
                     <div className="flex items-center gap-2 px-3 h-10 rounded-xl border border-[#e2e8f0] bg-muted/50 text-sm text-muted-foreground font-medium">
@@ -638,7 +638,7 @@ export default function LocalAirportCabsSection() {
               {/* Date & Time */}
               <div className="grid grid-cols-2 gap-2 md:gap-4">
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">
+                  <Label className="text-xs md:text-sm font-semibold text-[#005445]">
                     {activeBookingType === "Airport Transfer" ? "Pickup Date *" : "Date *"}
                   </Label>
                   <Input
@@ -650,13 +650,13 @@ export default function LocalAirportCabsSection() {
                   />
                 </div>
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">
+                  <Label className="text-xs md:text-sm font-semibold text-[#005445]">
                     {activeBookingType === "Airport Transfer" ? "Pickup Time *" : "Start Time *"}
                   </Label>
                   <select
                     value={travelTime}
                     onChange={(e) => setTravelTime(e.target.value)}
-                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-xs md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#013220]"
+                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-xs md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#005445]"
                   >
                     {getFilteredTimeSlots().map((slot) => (
                       <option key={slot.value} value={slot.value}>
@@ -670,7 +670,7 @@ export default function LocalAirportCabsSection() {
               {/* Traveller Details */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-4">
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">Traveller Name</Label>
+                  <Label className="text-xs md:text-sm font-semibold text-[#005445]">Traveller Name</Label>
                   <Input
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
@@ -679,7 +679,7 @@ export default function LocalAirportCabsSection() {
                   />
                 </div>
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label className="text-xs md:text-sm font-semibold text-[#013220]">Mobile Number</Label>
+                  <Label className="text-xs md:text-sm font-semibold text-[#005445]">Mobile Number</Label>
                   <Input
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
@@ -690,7 +690,7 @@ export default function LocalAirportCabsSection() {
               </div>
 
               <div className="space-y-1 md:space-y-1.5">
-                <Label className="text-xs md:text-sm font-semibold text-[#013220]">Special Instructions (Optional)</Label>
+                <Label className="text-xs md:text-sm font-semibold text-[#005445]">Special Instructions (Optional)</Label>
                 <Input
                   value={specialInstructions}
                   onChange={(e) => setSpecialInstructions(e.target.value)}
@@ -702,11 +702,11 @@ export default function LocalAirportCabsSection() {
               {/* Price & Fare Summary UI */}
               {activeBookingType === "Airport Transfer" ? (
                 <div className="rounded-xl md:rounded-2xl border border-border p-3 md:p-4 bg-muted/20 space-y-1.5 md:space-y-2 text-xs md:text-sm shadow-sm">
-                  <p className="font-bold text-[#013220] dark:text-[#E5F76D] mb-1">Fare Breakdown</p>
+                  <p className="font-bold text-[#005445] dark:text-[#E5F76D] mb-1">Fare Breakdown</p>
 
                   {isCalculatingDistance ? (
                     <div className="flex items-center justify-center py-4 gap-2 text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin text-[#013220]" />
+                      <Loader2 className="h-4 w-4 animate-spin text-[#005445]" />
                       <span>Calculating distance and fares...</span>
                     </div>
                   ) : routeError ? (
@@ -721,19 +721,19 @@ export default function LocalAirportCabsSection() {
                     <>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Base Fare</span>
-                        <span className="font-semibold text-[#013220]">
+                        <span className="font-semibold text-[#005445]">
                           ₹{getAirportFares(pickedVehicle).baseFare}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Included Distance</span>
-                        <span className="font-semibold text-[#013220]">
+                        <span className="font-semibold text-[#005445]">
                           {getAirportFares(pickedVehicle).includedDistance} km
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Actual Distance</span>
-                        <span className="font-semibold text-[#013220]">
+                        <span className="font-semibold text-[#005445]">
                           {getAirportFares(pickedVehicle).actualDistance} km
                         </span>
                       </div>
@@ -748,7 +748,7 @@ export default function LocalAirportCabsSection() {
                       {getAirportFares(pickedVehicle).parkingCharge > 0 && (
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Parking Charges</span>
-                          <span className="font-semibold text-[#013220]">
+                          <span className="font-semibold text-[#005445]">
                             ₹{getAirportFares(pickedVehicle).parkingCharge}
                           </span>
                         </div>
@@ -756,13 +756,13 @@ export default function LocalAirportCabsSection() {
                       {durationMins && (
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Estimated Duration</span>
-                          <span className="font-semibold text-[#013220]">{durationMins} mins</span>
+                          <span className="font-semibold text-[#005445]">{durationMins} mins</span>
                         </div>
                       )}
 
                       <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1 bg-gradient-to-r from-emerald-50/50 to-teal-50/50 px-2 py-1 rounded">
-                        <span className="font-bold text-sm md:text-base text-[#013220]">Total Payable</span>
-                        <span className="font-bold text-lg md:text-xl text-[#013220]">
+                        <span className="font-bold text-sm md:text-base text-[#005445]">Total Payable</span>
+                        <span className="font-bold text-lg md:text-xl text-[#005445]">
                           ₹{getAirportFares(pickedVehicle).totalFare}
                         </span>
                       </div>
@@ -771,22 +771,22 @@ export default function LocalAirportCabsSection() {
                 </div>
               ) : (
                 <div className="rounded-xl md:rounded-2xl border border-[#e2e8f0] p-3 md:p-4 bg-muted/20 space-y-2 md:space-y-2.5 text-xs md:text-sm shadow-sm">
-                  <p className="font-bold text-[#013220] mb-1">Price Summary</p>
+                  <p className="font-bold text-[#005445] mb-1">Price Summary</p>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Booking Type</span>
-                    <span className="font-semibold text-right text-[#013220]">{activeBookingType}</span>
+                    <span className="font-semibold text-right text-[#005445]">{activeBookingType}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Vehicle</span>
-                    <span className="font-semibold text-[#013220]">{pickedVehicle}</span>
+                    <span className="font-semibold text-[#005445]">{pickedVehicle}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Included Distance</span>
-                    <span className="font-semibold text-[#013220]">{PRICING[activeBookingType].distance}</span>
+                    <span className="font-semibold text-[#005445]">{PRICING[activeBookingType].distance}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Base Fare</span>
-                    <span className="font-semibold text-[#013220]">₹{PRICING[activeBookingType].prices[pickedVehicle]}</span>
+                    <span className="font-semibold text-[#005445]">₹{PRICING[activeBookingType].prices[pickedVehicle]}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Extra KM</span>
@@ -797,8 +797,8 @@ export default function LocalAirportCabsSection() {
                     <span className="text-xs text-amber-600 font-semibold">Additional charges apply Rs. 100/Hour</span>
                   </div>
                   <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1">
-                    <span className="font-bold text-sm md:text-base text-[#013220]">Estimated Total</span>
-                    <span className="font-bold text-lg md:text-xl text-[#013220]">
+                    <span className="font-bold text-sm md:text-base text-[#005445]">Estimated Total</span>
+                    <span className="font-bold text-lg md:text-xl text-[#005445]">
                       ₹{PRICING[activeBookingType].prices[pickedVehicle]}
                     </span>
                   </div>
@@ -830,7 +830,7 @@ export default function LocalAirportCabsSection() {
                 <Button
                   type="button"
                   disabled={isBookDisabled}
-                  className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#013220] text-white dark:bg-[#E5F76D] dark:text-[#0d2318] rounded-xl hover:bg-[#013220]/90 dark:hover:bg-[#d6ea5c] shadow-md disabled:opacity-50 disabled:pointer-events-none"
+                  className="flex-1 h-10 md:h-12 text-xs md:text-sm font-bold bg-[#005445] text-white dark:bg-[#E5F76D] dark:text-[#005445] rounded-xl hover:bg-[#005445]/90 dark:hover:bg-[#d6ea5c] shadow-md disabled:opacity-50 disabled:pointer-events-none"
                   onClick={() => {
                     setIsVehicleSelectOpen(false);
                     handleOnlinePayment();
@@ -876,7 +876,7 @@ export default function LocalAirportCabsSection() {
             <div className="relative w-full h-[210px] sm:h-[225px] md:h-[235px] rounded-2xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.12)] group">
               <img src={airportCabsOriginalImg} alt="Airport Transfer Cabs" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#0d2318] text-[11px] font-bold shadow-sm">
+              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#005445] text-[11px] font-bold shadow-sm">
                 ✈ Airport Pickup & Drop
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
@@ -886,7 +886,7 @@ export default function LocalAirportCabsSection() {
                 </div>
                 <button
                   onClick={() => openBookingFor("Airport Transfer")}
-                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#0d2318] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
+                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#005445] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
                 >
                   Book Airport Transfer
                 </button>
@@ -899,7 +899,7 @@ export default function LocalAirportCabsSection() {
             <div className="relative w-full h-[210px] sm:h-[225px] md:h-[235px] rounded-2xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.12)] group">
               <img src={airportCabsImg} alt="Local Cabs (4hrs & 8hrs)" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#0d2318] text-[11px] font-bold shadow-sm">
+              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#005445] text-[11px] font-bold shadow-sm">
                 🕒 4 Hrs & 8 Hrs Local
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
@@ -909,7 +909,7 @@ export default function LocalAirportCabsSection() {
                 </div>
                 <button
                   onClick={() => openBookingFor("4 Hours Local")}
-                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#0d2318] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
+                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#005445] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
                 >
                   Book Local Rental
                 </button>
@@ -924,7 +924,7 @@ export default function LocalAirportCabsSection() {
           {[0, 1].map((i) => (
             <div
               key={i}
-              className={`h-2 rounded-full transition-all duration-300 ${activeIndex === i ? "w-6 bg-[#013220] dark:bg-[#E5F76D]" : "w-2 bg-[#013220]/20 dark:bg-[#E5F76D]/25"
+              className={`h-2 rounded-full transition-all duration-300 ${activeIndex === i ? "w-6 bg-[#005445] dark:bg-[#E5F76D]" : "w-2 bg-[#005445]/20 dark:bg-[#E5F76D]/25"
                 }`}
             />
           ))}

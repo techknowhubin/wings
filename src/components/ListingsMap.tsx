@@ -19,7 +19,7 @@ interface ListingsMapProps {
 }
 
 const serviceColors: Record<string, string> = {
-  stay: "#013220",
+  stay: "#005445",
   car: "#1e40af",
   bike: "#b45309",
   experience: "#7c3aed",
@@ -33,7 +33,7 @@ const serviceIconSvgs: Record<string, string> = {
 };
 
 function createMarkerIcon(type: string) {
-  const color = serviceColors[type] || "#013220";
+  const color = serviceColors[type] || "#005445";
   const iconSvg = serviceIconSvgs[type] || serviceIconSvgs.stay;
 
   return L.divIcon({

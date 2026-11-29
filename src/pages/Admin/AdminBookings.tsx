@@ -466,7 +466,7 @@ export default function AdminBookings() {
 
                         <div className="flex justify-between font-bold text-base">
                           <span>Amount Paid</span>
-                          <span className="text-[#013220]">₹{amountPaid.toLocaleString('en-IN')}</span>
+                          <span className="text-[#005445]">₹{amountPaid.toLocaleString('en-IN')}</span>
                         </div>
 
                         {remainingAmount > 0 && (

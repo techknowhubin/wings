@@ -408,7 +408,7 @@ const StayDetail = ({ tableType = "stays" }: StayDetailProps) => {
                         <h4 className="font-semibold text-foreground mb-1">3D Virtual Tour</h4>
                         <p className="text-xs text-muted-foreground mb-4">Explore the property in a 3D immersive walk-through.</p>
                       </div>
-                      <Button asChild className="w-full bg-[#013220] hover:bg-[#013220]/90 text-white">
+                      <Button asChild className="w-full bg-[#005445] hover:bg-[#005445]/90 text-white">
                         <a href={richAmenities.virtualTourUrl} target="_blank" rel="noreferrer">Launch Virtual Tour</a>
                       </Button>
                     </Card>

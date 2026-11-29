@@ -104,7 +104,7 @@ export default function AdminListingRevenue() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
-          <Wallet className="h-6 w-6 text-[#013220]" /> Listing Revenue
+          <Wallet className="h-6 w-6 text-[#005445]" /> Listing Revenue
         </h1>
         <p className="text-muted-foreground text-sm mt-1">Platform-wide revenue analytics for marketplace listings.</p>
       </div>
@@ -188,7 +188,7 @@ export default function AdminListingRevenue() {
                   <TableRow key={l.name}>
                     <TableCell className="font-medium text-xs max-w-[150px] truncate">{l.name}</TableCell>
                     <TableCell className="text-right text-xs">{l.bookings}</TableCell>
-                    <TableCell className="text-right font-bold text-xs text-[#013220]">{INR(l.rev)}</TableCell>
+                    <TableCell className="text-right font-bold text-xs text-[#005445]">{INR(l.rev)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -208,7 +208,7 @@ export default function AdminListingRevenue() {
                   <TableRow key={h.name}>
                     <TableCell className="font-medium text-xs max-w-[150px] truncate">{h.name}</TableCell>
                     <TableCell className="text-right text-xs">{h.bookings}</TableCell>
-                    <TableCell className="text-right font-bold text-xs text-[#013220]">{INR(h.rev)}</TableCell>
+                    <TableCell className="text-right font-bold text-xs text-[#005445]">{INR(h.rev)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

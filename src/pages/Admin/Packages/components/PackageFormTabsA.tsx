@@ -330,7 +330,7 @@ export function MediaTab({ state, setState }: TabProps) {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <Label>Hero & Gallery Images *</Label>
-            <label className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#0d2318] text-[#E5F76D] text-xs font-semibold hover:opacity-90">
+            <label className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#005445] text-[#E5F76D] text-xs font-semibold hover:opacity-90">
               {uploadingImages ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               Upload Images
               <input type="file" multiple accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploadingImages} />
@@ -347,7 +347,7 @@ export function MediaTab({ state, setState }: TabProps) {
                 <div key={img.url + idx} className={`relative rounded-xl border overflow-hidden group ${img.isCover ? "ring-2 ring-[#E5F76D]" : ""}`}>
                   <img src={img.url} alt="" className="w-full h-36 object-cover" />
                   {img.isCover && (
-                    <span className="absolute top-2 left-2 bg-[#0d2318] text-[#E5F76D] text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    <span className="absolute top-2 left-2 bg-[#005445] text-[#E5F76D] text-[10px] font-bold px-2 py-0.5 rounded-full">
                       COVER
                     </span>
                   )}
@@ -689,7 +689,7 @@ export function ItineraryTab({ state, setState }: TabProps) {
 
       {/* Paste Itinerary Modal/Drawer Card */}
       {pasteTargetDayIdx !== null && (
-        <Card className="border-[#0d2318] bg-[#f8faf6]">
+        <Card className="border-[#005445] bg-[#f8faf6]">
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex items-center gap-2">
               <ClipboardPaste className="h-4 w-4" />
@@ -737,7 +737,7 @@ export function ItineraryTab({ state, setState }: TabProps) {
         <Card key={dIdx}>
           <CardHeader className="pb-3 flex flex-row flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Badge className="bg-[#0d2318] text-[#E5F76D]">Day {day.day_number}</Badge>
+              <Badge className="bg-[#005445] text-[#E5F76D]">Day {day.day_number}</Badge>
               <span className="font-semibold text-sm">{day.title || "Untitled Day"}</span>
             </div>
             <div className="flex items-center gap-1">

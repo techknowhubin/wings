@@ -61,7 +61,7 @@ function SettingSection({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
-          <Icon className="h-4 w-4 text-[#013220]" />{title}
+          <Icon className="h-4 w-4 text-[#005445]" />{title}
         </CardTitle>
         {description && <CardDescription className="text-xs">{description}</CardDescription>}
       </CardHeader>
@@ -341,7 +341,7 @@ ON CONFLICT (id) DO NOTHING;`}
               onChange={(e) => set('hub_commission_pct', Number(e.target.value))} />
           </Field>
         </div>
-        <Button disabled={saving.commission} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.commission} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('commission', {
             marketplace_commission_pct: settings.marketplace_commission_pct,
             linkinbio_commission_pct: settings.linkinbio_commission_pct,
@@ -372,7 +372,7 @@ ON CONFLICT (id) DO NOTHING;`}
             <Input type="number" min={0} value={settings.airport_parking_charge} onChange={(e) => set('airport_parking_charge', Number(e.target.value))} />
           </Field>
         </div>
-        <Button disabled={saving.platform} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.platform} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('platform', {
             platform_name: settings.platform_name,
             support_email: settings.support_email,
@@ -406,7 +406,7 @@ ON CONFLICT (id) DO NOTHING;`}
           <Switch checked={settings.require_email_verification}
             onCheckedChange={(v) => set('require_email_verification', v)} />
         </div>
-        <Button disabled={saving.kyc} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.kyc} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('kyc', {
             kyc_sla_hours: settings.kyc_sla_hours,
             max_kyc_attempts: settings.max_kyc_attempts,
@@ -476,7 +476,7 @@ ON CONFLICT (id) DO NOTHING;`}
           <Input type="number" min={0} value={settings.minimum_payout_amount}
             onChange={(e) => set('minimum_payout_amount', Number(e.target.value))} />
         </Field>
-        <Button disabled={saving.payment} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.payment} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('payment', {
             razorpay_enabled: settings.razorpay_enabled,
             minimum_payout_amount: settings.minimum_payout_amount,
@@ -505,7 +505,7 @@ ON CONFLICT (id) DO NOTHING;`}
           </Field>
         )}
         
-        <Button disabled={saving.cab_bookings} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.cab_bookings} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('cab_bookings', {
             same_day_restrictions_enabled: settings.same_day_restrictions_enabled,
             min_advance_hours: settings.min_advance_hours,
@@ -528,7 +528,7 @@ ON CONFLICT (id) DO NOTHING;`}
               onChange={(e) => set('referral_expiry_days', Number(e.target.value))} />
           </Field>
         </div>
-        <Button disabled={saving.referral} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.referral} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('referral', {
             referral_commission_pct: settings.referral_commission_pct,
             referral_expiry_days: settings.referral_expiry_days,
@@ -555,7 +555,7 @@ ON CONFLICT (id) DO NOTHING;`}
             </div>
           ))}
         </div>
-        <Button disabled={saving.notifications} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.notifications} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('notifications', {
             email_notifications_enabled: settings.email_notifications_enabled,
             whatsapp_notifications_enabled: settings.whatsapp_notifications_enabled,
@@ -596,7 +596,7 @@ ON CONFLICT (id) DO NOTHING;`}
           </div>
         </div>
 
-        <Button disabled={saving.security} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.security} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('security', { 
             session_timeout_hours: settings.session_timeout_hours,
             force_2fa_roles: settings.force_2fa_roles
@@ -626,7 +626,7 @@ ON CONFLICT (id) DO NOTHING;`}
             </div>
           ))}
         </div>
-        <Button disabled={saving.blog} className="bg-[#013220] text-white hover:bg-[#013220]/90"
+        <Button disabled={saving.blog} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('blog', {
             blog_auto_publish: settings.blog_auto_publish,
             blog_moderation_enabled: settings.blog_moderation_enabled,
@@ -647,7 +647,7 @@ ON CONFLICT (id) DO NOTHING;`}
             onKeyDown={(e) => e.key === 'Enter' && handleAddAdmin()}
           />
           <Button onClick={handleAddAdmin} disabled={addingAdmin || !newAdminPhone.trim()}
-            className="bg-[#013220] text-white hover:bg-[#013220]/90 shrink-0">
+            className="bg-[#005445] text-white hover:bg-[#005445]/90 shrink-0">
             <UserPlus className="h-4 w-4 mr-2" />
             {addingAdmin ? 'Adding…' : 'Add Admin'}
           </Button>
@@ -672,12 +672,12 @@ ON CONFLICT (id) DO NOTHING;`}
                 <TableRow key={a.user_id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-full bg-[#013220] text-[#D4E034] flex items-center justify-center font-black text-xs shrink-0">
+                      <div className="h-8 w-8 rounded-full bg-[#005445] text-[#D4E034] flex items-center justify-center font-black text-xs shrink-0">
                         {a.full_name?.[0]?.toUpperCase() ?? 'A'}
                       </div>
                       <div>
                         <p className="text-sm font-semibold">{a.full_name ?? '—'}</p>
-                        <Badge className="text-[9px] bg-[#D4E034]/20 text-[#013220] border-0">Admin</Badge>
+                        <Badge className="text-[9px] bg-[#D4E034]/20 text-[#005445] border-0">Admin</Badge>
                       </div>
                     </div>
                   </TableCell>

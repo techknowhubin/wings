@@ -448,7 +448,7 @@ export default function PackageCoupons() {
             setForm(emptyCouponForm());
             setDialogOpen(true);
           }}
-          className="bg-[#0d2318] text-[#E5F76D] hover:bg-[#0d2318]/90"
+          className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
         >
           <Plus className="h-4 w-4 mr-1.5" /> Create Coupon
         </Button>
@@ -515,9 +515,9 @@ export default function PackageCoupons() {
                               <div className="text-muted-foreground">Variant: {c.variant_filter}</div>
                             </TableCell>
                             <TableCell className="space-x-1">
-                              {c.is_featured && <Badge className="bg-[#0d2318] text-[#E5F76D] text-[10px]">Featured</Badge>}
+                              {c.is_featured && <Badge className="bg-[#005445] text-[#E5F76D] text-[10px]">Featured</Badge>}
                               {c.auto_display && <Badge variant="outline" className="text-[10px]">Display</Badge>}
-                              {c.auto_apply && <Badge className="bg-[#E5F76D] text-[#0d2318] text-[10px]">Auto-Apply</Badge>}
+                              {c.auto_apply && <Badge className="bg-[#E5F76D] text-[#005445] text-[10px]">Auto-Apply</Badge>}
                             </TableCell>
                             <TableCell>
                               <Badge
@@ -686,7 +686,7 @@ export default function PackageCoupons() {
                   <Input type="number" min={1} max={100} value={fillingFastPct} onChange={(e) => setFillingFastPct(e.target.value)} />
                 </div>
               </div>
-              <Button onClick={handleSaveGlobalSettings} disabled={savingSettings} className="bg-[#0d2318] text-[#E5F76D]">
+              <Button onClick={handleSaveGlobalSettings} disabled={savingSettings} className="bg-[#005445] text-[#E5F76D]">
                 {savingSettings && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
                 Save Global Rules
               </Button>
@@ -971,7 +971,7 @@ export default function PackageCoupons() {
 
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saving} className="bg-[#0d2318] text-[#E5F76D]">
+              <Button type="submit" disabled={saving} className="bg-[#005445] text-[#E5F76D]">
                 {saving && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
                 Save Coupon
               </Button>

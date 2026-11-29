@@ -579,9 +579,9 @@ export default function LocationAutocomplete({
   return (
     <div className="relative space-y-2">
       <div className="flex justify-between items-center">
-        <Label className="text-sm font-semibold text-[#013220]">{label}</Label>
+        <Label className="text-sm font-semibold text-[#005445]">{label}</Label>
         {restrictToCity && (
-          <span className="text-[10px] font-bold text-white bg-[#013220] px-2 py-0.5 rounded-md">Service Area: {restrictToCity === "bangalore" ? "Bangalore" : "Hyderabad"} Only</span>
+          <span className="text-[10px] font-bold text-white bg-[#005445] px-2 py-0.5 rounded-md">Service Area: {restrictToCity === "bangalore" ? "Bangalore" : "Hyderabad"} Only</span>
         )}
       </div>
 
@@ -604,7 +604,7 @@ export default function LocationAutocomplete({
         <button
           type="button"
           onClick={handleLocateUser}
-          className="absolute right-2 px-2.5 py-1 text-[11px] font-semibold text-[#013220] bg-emerald-50 hover:bg-[#013220]/10 border border-[#013220]/20 rounded-lg flex items-center gap-1 transition-all"
+          className="absolute right-2 px-2.5 py-1 text-[11px] font-semibold text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-lg flex items-center gap-1 transition-all"
         >
           📍 Locate
         </button>
@@ -617,7 +617,7 @@ export default function LocationAutocomplete({
                 onClick={() => handleSelectPrediction(p)}
                 className="px-3 py-3 text-sm hover:bg-muted cursor-pointer border-b last:border-0 border-[#e2e8f0] flex items-start gap-2 active:bg-muted"
               >
-                <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-[#013220]" />
+                <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-[#005445]" />
                 <span className="leading-snug">{p.description}</span>
               </div>
             ))}
@@ -655,7 +655,7 @@ export default function LocationAutocomplete({
             type="button"
             onClick={handleLocateUser}
             title="Use my current location"
-            className="absolute bottom-2.5 right-2.5 z-[1000] p-2 rounded-full bg-white shadow-md border border-[#e2e8f0] hover:bg-muted text-[#013220] hover:scale-105 active:scale-95 transition-all"
+            className="absolute bottom-2.5 right-2.5 z-[1000] p-2 rounded-full bg-white shadow-md border border-[#e2e8f0] hover:bg-muted text-[#005445] hover:scale-105 active:scale-95 transition-all"
           >
             <span className="text-base leading-none block">🎯</span>
           </button>

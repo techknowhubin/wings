@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { BadgePercent, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Loader2, X } from "lucide-react";
+import { BadgePercent, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { WingCreditsOffersBanner } from "@/components/WingCreditsOffersBanner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface HomeOffer {
   id: string;
@@ -423,57 +424,77 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
         </Link>
       </div>
 
-      {/* Terms & Conditions Modal */}
-      {selectedOffer && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
-          onClick={() => setSelectedOffer(null)}
-        >
-          <div
-            className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-border"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setSelectedOffer(null)}
-              className="absolute top-4 right-4 p-1.5 text-muted-foreground hover:text-foreground rounded-full hover:bg-muted"
-              aria-label="Close modal"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-lg bg-[#E5F76D]/50 text-[#005445] text-xs font-extrabold">
-                  {selectedOffer.code}
-                </span>
-                <span className="text-xs font-bold text-emerald-700">{selectedOffer.benefitLabel}</span>
+      {/* Terms & Conditions Modal (unified Xplorwing popup template) */}
+      <Dialog open={Boolean(selectedOffer)} onOpenChange={(open) => !open && setSelectedOffer(null)}>
+        <DialogContent className="sm:max-w-md">
+          {selectedOffer && (
+            <div className="relative z-10 space-y-4">
+              <div className="pr-8 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle className="text-base">{selectedOffer.title}</DialogTitle>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-[11px] font-bold shrink-0">
+                    {selectedOffer.benefitLabel}
+                  </span>
+                </div>
               </div>
-              <h3 className="text-base font-bold text-[#005445]">{selectedOffer.title}</h3>
-              <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
-                {selectedOffer.terms.map((t, i) => (
-                  <li key={i}>{t}</li>
-                ))}
-              </ul>
-              <div className="flex gap-2 pt-2">
+
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#005445]/12 bg-[#f8faf7] dark:bg-white/5 px-3.5 py-2.5">
+                <div className="text-xs truncate">
+                  <span className="text-muted-foreground mr-1.5">Code:</span>
+                  <strong className="font-bold text-[#005445] dark:text-[#E5F76D] tracking-wide">
+                    {selectedOffer.code}
+                  </strong>
+                </div>
                 <button
                   type="button"
                   onClick={(e) => handleCopy(e, selectedOffer)}
-                  className="flex-1 py-2 rounded-full border border-[#005445]/20 text-xs font-bold text-[#005445] hover:bg-[#005445]/5"
+                  aria-label={`Copy ${selectedOffer.code}`}
+                  className="text-[#005445]/75 dark:text-foreground/75 hover:text-[#005445] transition-colors shrink-0 inline-flex items-center gap-1 text-xs font-semibold"
+                >
+                  {copiedId === selectedOffer.id ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      <span className="text-emerald-600">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <ul className="space-y-1.5">
+                {selectedOffer.terms.map((t, i) => (
+                  <li key={i} className="flex items-start gap-2 text-xs text-[#005445]/85 dark:text-foreground/80">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={(e) => handleCopy(e, selectedOffer)}
+                  className="flex-1 py-2.5 px-4 rounded-xl border border-[#005445]/20 dark:border-white/15 text-xs font-bold text-[#005445] dark:text-foreground hover:bg-[#005445]/5 transition-colors"
                 >
                   Copy Code
                 </button>
                 <Link
                   to={selectedOffer.ctaLink}
                   onClick={() => setSelectedOffer(null)}
-                  className="flex-1 py-2 rounded-full bg-[#005445] text-[#E5F76D] text-xs font-bold text-center"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#005445] via-[#173c29] to-[#23583c] hover:from-[#123021] hover:to-[#2b6b49] text-[#E5F76D] text-xs font-bold shadow-[0_8px_20px_-4px_rgba(13,35,24,0.45)] transition-all"
                 >
-                  Book Now
+                  <span>Book Now</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 };

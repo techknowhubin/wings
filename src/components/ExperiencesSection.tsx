@@ -64,7 +64,7 @@ function getSmallCardImage(url: string | null): string | null {
 
 export default function ExperiencesSection() {
   const [packages, setPackages] = useState<PackageCard[]>([]);
-  const [activeDot, setActiveDot] = useState(0);
+  const [activeDot, setActiveDot] = useState(1);
   const [hasOverflow, setHasOverflow] = useState(false);
   const sliderRef = useRef<HTMLDivElement>(null);
   const scrollEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -178,10 +178,9 @@ export default function ExperiencesSection() {
 
     if (canLoop) {
       const setW = getOneSetWidth(el);
-      const maxOffsetInSet = Math.max(1, setW - el.clientWidth);
-      const normalized = setW > 0 ? ((el.scrollLeft % setW) + setW) % setW : 0;
-      const ratio = Math.min(1, normalized / maxOffsetInSet);
-      setActiveDot(ratio <= 0.15 ? 0 : ratio >= 0.85 ? 2 : 1);
+      const offsetFromStart = el.scrollLeft - setW;
+      const threshold = Math.max(80, el.clientWidth * 0.25);
+      setActiveDot(offsetFromStart < -threshold ? 0 : offsetFromStart > threshold ? 2 : 1);
 
       if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
       scrollEndTimerRef.current = setTimeout(() => {
@@ -226,13 +225,13 @@ export default function ExperiencesSection() {
     if (!el) return;
     if (canLoop) {
       const setW = getOneSetWidth(el);
-      const maxOffsetInSet = Math.max(0, setW - el.clientWidth);
+      const step = Math.max(280, el.clientWidth * 0.8);
       const target =
         dotIndex === 0
-          ? setW
+          ? setW - step
           : dotIndex === 2
-            ? setW + maxOffsetInSet
-            : setW + maxOffsetInSet / 2;
+            ? setW + step
+            : setW;
       el.scrollTo({ left: target, behavior: "smooth" });
     } else {
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
@@ -311,15 +310,15 @@ export default function ExperiencesSection() {
           <div
             ref={sliderRef}
             onScroll={handleSliderScroll}
-            className="flex overflow-x-auto hide-scrollbar snap-x snap-mandatory md:snap-none scroll-smooth gap-4 md:gap-6 py-10 -my-10 px-[5vw] -mx-4 md:px-6 md:-mx-6"
+            className="flex overflow-x-auto hide-scrollbar snap-x snap-mandatory md:snap-none scroll-smooth gap-4 md:gap-6 py-10 -my-10 px-[3vw] -mx-4 md:px-6 md:-mx-6"
           >
             {renderedPackages.map((pkg, idx) => (
               <Link
                 key={`${pkg.id}-${idx}`}
                 to={`/experiences/${pkg.slug || pkg.id}`}
-                className="flex-shrink-0 w-[90%] md:w-[calc((100%-48px)/3)] snap-center md:snap-start"
+                className="flex-shrink-0 w-[94%] md:w-[calc((100%-48px)/3)] snap-center md:snap-start"
               >
-                <div className="relative w-full h-[170px] sm:h-[195px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
+                <div className="relative w-full h-[230px] sm:h-[240px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
                   {pkg.cover_image ? (
                     <img
                       src={getSmallCardImage(pkg.cover_image) || pkg.cover_image}
@@ -343,24 +342,6 @@ export default function ExperiencesSection() {
                       <span className="px-2.5 py-0.5 rounded-full bg-white/95 text-[#005445] text-[10px] sm:text-[11px] font-bold shadow-sm truncate max-w-full">
                         {pkg.category}
                       </span>
-                      {pkg.inclusions && pkg.inclusions.length > 0 && (
-                        <div className="flex items-center gap-1 flex-wrap">
-                          {pkg.inclusions.map((inc) => {
-                            const iconEl = renderInclusionIcon(inc.iconKey);
-                            if (!iconEl) return null;
-                            return (
-                              <span
-                                key={inc.iconKey}
-                                title={inc.label}
-                                aria-label={inc.label}
-                                className="h-5 w-5 rounded-full bg-black/60 text-white inline-flex items-center justify-center"
-                              >
-                                {iconEl}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
                       {(pkg.distance_km || pkg.distance) && (
@@ -387,11 +368,29 @@ export default function ExperiencesSection() {
                         <MapPin className="h-3 w-3 shrink-0" />
                         {pkg.destination}
                       </p>
-                      <div className="mt-1.5 flex items-baseline gap-1.5">
-                        <span className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-sm">
-                          Starting from
+                      {pkg.inclusions && pkg.inclusions.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                          {pkg.inclusions.map((inc) => {
+                            const iconEl = renderInclusionIcon(inc.iconKey);
+                            if (!iconEl) return null;
+                            return (
+                              <span
+                                key={inc.iconKey}
+                                title={inc.label}
+                                aria-label={inc.label}
+                                className="h-5 w-5 rounded-full bg-black/55 border border-white/15 text-white inline-flex items-center justify-center"
+                              >
+                                {iconEl}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="mt-2 flex items-end gap-2">
+                        <span className="text-[10px] sm:text-xs font-medium leading-[1.1] text-white/90 drop-shadow-sm shrink-0 pb-[3px] sm:pb-1">
+                          Starting<br />from
                         </span>
-                        <span className="text-xl sm:text-2xl font-black tracking-tight text-[#E5F76D] drop-shadow-sm">
+                        <span className="text-[45px] sm:text-[54px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">
                           ₹{Number(pkg.adult_price).toLocaleString("en-IN")}
                         </span>
                       </div>

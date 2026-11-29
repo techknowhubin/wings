@@ -13,7 +13,7 @@ import suvImg from "@/assets/suv.png";
 import airportCabsImg from "@/assets/airport-cabs1.png";
 import airportCabsOriginalImg from "@/assets/airport-cabs.png";
 import { useAuth } from "@/hooks/useAuth";
-import { Loader2 } from "lucide-react";
+import { Loader2, ChevronRight } from "lucide-react";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
 import { getGoogleRouteDistance, haversineDistance, DEFAULT_AIRPORTS, AirportConfig } from "@/lib/googleMaps";
 import { useCity } from "@/contexts/CityContext";
@@ -848,7 +848,7 @@ export default function LocalAirportCabsSection() {
 
   return (
     <section className="py-6 md:py-10 px-4">
-      <div className="container mx-auto max-w-5xl">
+      <div className="w-full md:w-[90%] max-w-5xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -863,53 +863,59 @@ export default function LocalAirportCabsSection() {
 
         {vehicleSelectDialog}
 
-        {/* Mobile: swipe slider; Desktop: 2-column compact grid */}
+        {/* Mobile: Experience-style 94% swipe slider; Desktop: 2-column compact grid */}
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible hide-scrollbar snap-x snap-mandatory scroll-smooth gap-4 md:gap-6 w-full py-5 -my-5 px-1"
+          className="flex md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible hide-scrollbar snap-x snap-mandatory md:snap-none scroll-smooth gap-4 md:gap-6 py-5 -my-5 px-[3vw] -mx-4 md:px-0 md:mx-0"
         >
           {/* Airport Transfer card */}
-          <div className="flex-shrink-0 w-[90%] md:w-auto snap-center">
-            <div className="relative w-full h-[170px] sm:h-[195px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
+          <div className="flex-shrink-0 w-[94%] md:w-auto snap-center">
+            <div className="relative w-full h-[220px] sm:h-[230px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
               <img src={airportCabsOriginalImg} alt="Airport Transfer Cabs" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#005445] text-[11px] font-bold shadow-sm">
                 ✈ Airport Pickup & Drop
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
-                <div className="text-white leading-tight">
-                  <p className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-sm">Starting from</p>
-                  <p className="text-xl sm:text-2xl font-black tracking-tight drop-shadow-sm">₹1,099</p>
+                <div className="text-white flex items-end gap-2">
+                  <span className="text-[10px] sm:text-xs font-medium leading-[1.1] text-white/90 drop-shadow-sm shrink-0 pb-[3px] sm:pb-1">
+                    Starting<br />from
+                  </span>
+                  <p className="text-[45px] sm:text-[54px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,099</p>
                 </div>
                 <button
                   onClick={() => openBookingFor("Airport Transfer")}
-                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#005445] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
+                  className="inline-flex items-center justify-center gap-1 bg-white/25 hover:bg-white/35 group-hover:bg-white/35 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0"
                 >
-                  Book Airport Transfer
+                  <span>Book Airport Transfer</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
           </div>
 
           {/* Local Rental card */}
-          <div className="flex-shrink-0 w-[90%] md:w-auto snap-center">
-            <div className="relative w-full h-[170px] sm:h-[195px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
+          <div className="flex-shrink-0 w-[94%] md:w-auto snap-center">
+            <div className="relative w-full h-[220px] sm:h-[230px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
               <img src={airportCabsImg} alt="Local Cabs (4hrs & 8hrs)" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#005445] text-[11px] font-bold shadow-sm">
                 🕒 4 Hrs & 8 Hrs Local
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
-                <div className="text-white leading-tight">
-                  <p className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-sm">Starting from</p>
-                  <p className="text-xl sm:text-2xl font-black tracking-tight drop-shadow-sm">₹1,399</p>
+                <div className="text-white flex items-end gap-2">
+                  <span className="text-[10px] sm:text-xs font-medium leading-[1.1] text-white/90 drop-shadow-sm shrink-0 pb-[3px] sm:pb-1">
+                    Starting<br />from
+                  </span>
+                  <p className="text-[45px] sm:text-[54px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,399</p>
                 </div>
                 <button
                   onClick={() => openBookingFor("4 Hours Local")}
-                  className="px-4 py-2 rounded-full bg-[#E5F76D] hover:bg-[#d6ea5c] text-[#005445] text-xs font-bold shadow-lg transition-all duration-200 hover:scale-105"
+                  className="inline-flex items-center justify-center gap-1 bg-white/25 hover:bg-white/35 group-hover:bg-white/35 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0"
                 >
-                  Book Local Rental
+                  <span>Book Local Rental</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>

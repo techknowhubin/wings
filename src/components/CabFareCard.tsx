@@ -699,9 +699,9 @@ const CabFareCard = ({
         >
           <div className="flex items-center w-full relative min-h-[100px] md:min-h-[120px]">
             {/* From */}
-            <div className="flex-1 p-1 md:p-5 flex flex-col items-center justify-center text-center min-w-[60px] md:min-w-[110px]">
-              <p className="text-sm md:text-2xl font-bold text-foreground leading-tight">{fromCode}</p>
-              <p className="text-[9px] md:text-sm text-muted-foreground leading-tight mt-0.5">{fromCity}</p>
+            <div className="flex-1 p-1 md:p-5 flex flex-col items-center justify-center text-center min-w-0">
+              <p className="text-xs md:text-lg font-bold text-foreground leading-tight truncate max-w-full">{fromCode}</p>
+              <p className="text-[8px] md:text-xs text-muted-foreground leading-tight mt-0.5 truncate max-w-full" title={fromCity}>{fromCity}</p>
             </div>
 
             {/* Car icon + distance */}
@@ -718,9 +718,9 @@ const CabFareCard = ({
             </div>
 
             {/* To */}
-            <div className="flex-1 p-1 md:p-5 flex flex-col items-center justify-center text-center min-w-[60px] md:min-w-[110px]">
-              <p className="text-sm md:text-2xl font-bold text-foreground leading-tight">{toCode}</p>
-              <p className="text-[9px] md:text-sm text-muted-foreground leading-tight mt-0.5">{toCity}</p>
+            <div className="flex-1 p-1 md:p-5 flex flex-col items-center justify-center text-center min-w-0">
+              <p className="text-xs md:text-lg font-bold text-foreground leading-tight truncate max-w-full">{toCode}</p>
+              <p className="text-[8px] md:text-xs text-muted-foreground leading-tight mt-0.5 truncate max-w-full" title={toCity}>{toCity}</p>
               {placeType && (
                 <span style={{ 
                   fontSize: '9px', 
@@ -826,7 +826,7 @@ const CabFareCard = ({
             <div className="route-row">
               <div className="city-block" style={{ alignSelf: "flex-start" }}>
                 <div className="city-c">{fromCode}</div>
-                <div className="city-n">{fromCity}</div>
+                <div className="city-n" title={fromCity}>{fromCity}</div>
               </div>
               <div className="route-mid">
                 <span className="dist-chip-ow">
@@ -855,7 +855,7 @@ const CabFareCard = ({
               </div>
               <div className="city-block right" style={{ alignSelf: "flex-end" }}>
                 <div className="city-c">{toCode}</div>
-                <div className="city-n">{toCity}</div>
+                <div className="city-n" title={toCity}>{toCity}</div>
               </div>
             </div>
 

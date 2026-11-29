@@ -168,11 +168,14 @@
   width: 100%;
 }
 
-.city-block { flex-shrink: 0; }
+.city-block {
+  flex-shrink: 0;
+  max-width: 105px;
+}
 .city-block.right { text-align: right; }
 
 .city-c {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 800;
   color: #0d3d2e;
   letter-spacing: -0.02em;
@@ -180,13 +183,18 @@
 }
 
 @media (max-width: 480px) {
-  .city-c { font-size: 15px; }
+  .city-block { max-width: 82px; }
+  .city-c { font-size: 13px; }
 }
 
 .city-n {
-  font-size: 10px;
+  font-size: 9px;
+  line-height: 1.15;
   color: #7a9480;
-  margin-top: 1px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .route-mid {

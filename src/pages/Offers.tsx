@@ -14,6 +14,7 @@ import {
   BadgePercent,
   Check,
   CheckCircle2,
+  ChevronRight,
   Copy,
   Loader2,
   MessageCircle,
@@ -438,37 +439,61 @@ export default function Offers() {
       <Dialog open={Boolean(selectedOffer)} onOpenChange={(o) => !o && setSelectedOffer(null)}>
         <DialogContent className="sm:max-w-md">
           {selectedOffer && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2 text-[#005445]">
-                  <span className="px-2.5 py-0.5 rounded-lg bg-[#E5F76D]/50 text-xs font-extrabold">
-                    {selectedOffer.code}
+            <div className="relative z-10 space-y-4">
+              <div className="pr-8 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle className="text-base">{selectedOffer.title}</DialogTitle>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-[11px] font-bold shrink-0">
+                    {selectedOffer.benefitLabel}
                   </span>
-                  <span className="text-base">{selectedOffer.benefitLabel}</span>
-                </DialogTitle>
-              </DialogHeader>
-              <div className="space-y-3 text-sm">
-                <p className="font-semibold text-[#005445]">{selectedOffer.title}</p>
-                <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
-                  {selectedOffer.terms.map((t, idx) => (
-                    <li key={idx}>{t}</li>
-                  ))}
-                </ul>
-                <div className="flex gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => handleCopy(selectedOffer)}
-                    className="flex-1 rounded-full"
-                  >
-                    <Copy className="h-3.5 w-3.5 mr-1.5" /> Copy Code
-                  </Button>
-                  <Button asChild className="flex-1 bg-[#005445] text-[#E5F76D] rounded-full">
-                    <Link to={selectedOffer.ctaLink}>{selectedOffer.ctaLabel}</Link>
-                  </Button>
                 </div>
               </div>
-            </>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#005445]/12 bg-[#f8faf7] dark:bg-white/5 px-3.5 py-2.5">
+                <div className="text-xs truncate">
+                  <span className="text-muted-foreground mr-1.5">Code:</span>
+                  <strong className="font-bold text-[#005445] dark:text-[#E5F76D] tracking-wide">
+                    {selectedOffer.code}
+                  </strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(selectedOffer)}
+                  className="text-[#005445]/75 dark:text-foreground/75 hover:text-[#005445] transition-colors shrink-0 inline-flex items-center gap-1 text-xs font-semibold"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Copy</span>
+                </button>
+              </div>
+
+              <ul className="space-y-1.5">
+                {selectedOffer.terms.map((t, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-xs text-[#005445]/85 dark:text-foreground/80">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleCopy(selectedOffer)}
+                  className="flex-1 rounded-xl border-[#005445]/20 text-xs font-bold"
+                >
+                  <Copy className="h-3.5 w-3.5 mr-1.5" /> Copy Code
+                </Button>
+                <Link
+                  to={selectedOffer.ctaLink}
+                  onClick={() => setSelectedOffer(null)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#005445] via-[#173c29] to-[#23583c] hover:from-[#123021] hover:to-[#2b6b49] text-[#E5F76D] text-xs font-bold shadow-[0_8px_20px_-4px_rgba(13,35,24,0.45)] transition-all"
+                >
+                  <span>{selectedOffer.ctaLabel}</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
           )}
         </DialogContent>
       </Dialog>

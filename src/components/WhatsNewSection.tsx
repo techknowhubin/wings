@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Shield, Calendar, UserCheck, Link as LinkIcon, Grid, X, ArrowRight } from "lucide-react";
+import { motion } from "framer-motion";
+import { Shield, Calendar, UserCheck, Link as LinkIcon, Grid, ArrowRight } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 interface FeatureItem {
   id: number;
@@ -205,66 +206,45 @@ const WhatsNewSection = ({ variant = "default" }: WhatsNewSectionProps) => {
       </motion.div>
       </div>
 
-      {/* Feature Details Modal */}
-      <AnimatePresence>
-        {selectedFeature && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-            onClick={() => setSelectedFeature(null)}
-          >
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="relative w-full max-w-md overflow-hidden bg-white rounded-3xl p-6 shadow-2xl dark:bg-card border border-border"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Close button */}
-              <button 
-                onClick={() => setSelectedFeature(null)}
-                className="absolute top-4 right-4 p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-all duration-200"
-                aria-label="Close modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <div className="flex items-center gap-3.5 mb-5">
-                <div className="w-12 h-12 rounded-2xl bg-accent/5 dark:bg-primary/5 flex items-center justify-center">
+      {/* Feature Details Modal (unified Xplorwing popup template) */}
+      <Dialog open={Boolean(selectedFeature)} onOpenChange={(open) => !open && setSelectedFeature(null)}>
+        <DialogContent className="sm:max-w-md">
+          {selectedFeature && (
+            <div className="relative z-10 space-y-4">
+              <div className="flex items-center gap-3 pr-8">
+                <div className="w-11 h-11 rounded-2xl bg-[#005445] text-[#E5F76D] flex items-center justify-center shadow-md shrink-0">
                   {getIcon(selectedFeature.iconName)}
                 </div>
-                <div>
-                  <span className="text-[10px] font-bold text-accent dark:text-primary tracking-widest uppercase">Xplorwing Feature</span>
-                  <h3 className="text-lg font-bold text-foreground leading-tight">
+                <div className="min-w-0">
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-[10px] font-bold uppercase tracking-wider mb-1">
+                    Xplorwing Feature
+                  </span>
+                  <DialogTitle className="text-base leading-snug">
                     {selectedFeature.title}
-                  </h3>
+                  </DialogTitle>
                 </div>
               </div>
 
-              <div className="mb-6">
-                <p className="text-sm font-semibold text-muted-foreground mb-2 leading-relaxed italic">
+              <div className="rounded-2xl border border-[#005445]/12 bg-[#f8faf7] dark:bg-white/5 p-3.5 space-y-2">
+                <DialogDescription className="text-xs font-semibold text-[#005445] dark:text-[#E5F76D]">
                   "{selectedFeature.subtitle}"
-                </p>
-                <div className="h-px bg-border my-4" />
+                </DialogDescription>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {selectedFeature.details}
                 </p>
               </div>
 
-              <div className="flex justify-end">
-                <button 
-                  onClick={() => setSelectedFeature(null)}
-                  className="w-full py-2.5 rounded-xl bg-accent dark:bg-primary text-accent-foreground dark:text-primary-foreground font-semibold text-sm hover:opacity-95 active:scale-[0.98] transition-all duration-200"
-                >
-                  Got it
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <button
+                type="button"
+                onClick={() => setSelectedFeature(null)}
+                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#005445] via-[#173c29] to-[#23583c] hover:from-[#123021] hover:to-[#2b6b49] text-[#E5F76D] font-bold text-xs shadow-[0_8px_20px_-4px_rgba(13,35,24,0.45)] active:scale-[0.98] transition-all"
+              >
+                Got it
+              </button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 };

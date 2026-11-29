@@ -96,12 +96,7 @@ const Header = () => {
 
   return (
     <>
-      <motion.header
-        initial={{ y: -100 }}
-        animate={{ y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="sticky top-8 z-[90] glass-effect"
-      >
+      <header className="sticky top-8 z-[90] glass-effect">
         <div className="container mx-auto px-4 py-4 min-h-[72px] flex flex-col justify-center">
           <div className="flex items-center justify-between">
             {/* Logo */}
@@ -169,7 +164,7 @@ const Header = () => {
               </Button>
 
               {user ? (
-                <DropdownMenu>
+                <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" className="gap-2 rounded-full p-1 pr-1 md:pr-3 hover:bg-muted/60 transition-all">
                       <Avatar className="h-8 w-8 border border-border">
@@ -183,7 +178,7 @@ const Header = () => {
                       </span>
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56 mt-1 rounded-xl shadow-xl border-border/50 backdrop-blur-md">
+                  <DropdownMenuContent align="end" className="z-[100] w-56 mt-1 rounded-xl shadow-xl border-border/50 backdrop-blur-md">
                     <DropdownMenuLabel className="font-normal">
                       <div className="flex flex-col space-y-1">
                         <p className="text-sm font-semibold leading-none text-foreground">
@@ -265,7 +260,7 @@ const Header = () => {
             </div>
           </div>
         </div>
-      </motion.header>
+      </header>
 
       {/* Mobile Menu Overlay */}
       <AnimatePresence>

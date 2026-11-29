@@ -384,36 +384,6 @@ export default function TourPackageDetail() {
     return tabs;
   }, [pkg, facts, eligibleOffersForSection, highlights, days, inclusions, pickups, carryItems, faqs]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col bg-[#f8faf7]">
-        <Header />
-        <div className="container mx-auto px-4 py-12 space-y-6 flex-1 animate-pulse">
-          <div className="h-8 w-2/3 bg-muted rounded-xl" />
-          <div className="h-[380px] bg-muted rounded-3xl" />
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 h-64 bg-muted rounded-2xl" />
-            <div className="h-80 bg-muted rounded-2xl" />
-          </div>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (!pkg) {
-    return (
-      <div className="min-h-screen flex flex-col bg-[#f8faf7]">
-        <Header />
-        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-          <h1 className="font-bold text-2xl text-[#005445] mb-2">Experience Not Found</h1>
-          <p className="text-muted-foreground text-sm">This package may be unpublished or no longer available.</p>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
-
   const avgRating =
     reviews.length > 0
       ? (reviews.reduce((s, r) => s + Number(r.rating), 0) / reviews.length).toFixed(1)
@@ -428,29 +398,31 @@ export default function TourPackageDetail() {
     : 0;
   const topHeroOffer = eligibleOffersForSection[0] || null;
 
-  const seoTitle = pkg.meta_title || `${pkg.name} | Xplorwing`;
+  const seoTitle = pkg?.meta_title || (pkg?.name ? `${pkg.name} | Xplorwing` : "Experience Details | Xplorwing");
   const seoDescription =
-    pkg.meta_description ||
-    pkg.tagline ||
-    `Book ${pkg.name} in ${pkg.destination} (${pkg.duration}) with Xplorwing.`;
-  const seoImage = pkg.og_image || gallery[0] || "https://xplorwing.com/hero-xplorwing.jpg";
-  const canonicalUrl = `https://xplorwing.com/experiences/${pkg.slug || pkg.id}`;
+    pkg?.meta_description ||
+    pkg?.tagline ||
+    (pkg ? `Book ${pkg.name} in ${pkg.destination} (${pkg.duration}) with Xplorwing.` : "Explore curated travel experiences with Xplorwing.");
+  const seoImage = pkg?.og_image || gallery[0] || "https://xplorwing.com/hero-xplorwing.jpg";
+  const canonicalUrl = `https://xplorwing.com/experiences/${pkg?.slug || pkg?.id || id || ""}`;
 
-  const productJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "TouristTrip",
-    name: pkg.name,
-    description: seoDescription,
-    image: gallery,
-    touristType: pkg.category,
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "INR",
-      price: lowestOfferPrice,
-      availability: "https://schema.org/InStock",
-      url: canonicalUrl,
-    },
-  };
+  const productJsonLd = pkg
+    ? {
+        "@context": "https://schema.org",
+        "@type": "TouristTrip",
+        name: pkg.name,
+        description: seoDescription,
+        image: gallery,
+        touristType: pkg.category,
+        offers: {
+          "@type": "Offer",
+          priceCurrency: "INR",
+          price: lowestOfferPrice,
+          availability: "https://schema.org/InStock",
+          url: canonicalUrl,
+        },
+      }
+    : null;
 
   const faqJsonLd =
     faqs.length > 0
@@ -484,12 +456,12 @@ export default function TourPackageDetail() {
   };
 
   const cabInclusions =
-    Array.isArray(pkg.custom_cab_inclusions) && pkg.custom_cab_inclusions.length > 0
+    Array.isArray(pkg?.custom_cab_inclusions) && pkg.custom_cab_inclusions.length > 0
       ? pkg.custom_cab_inclusions
       : DEFAULT_CAB_INCLUSIONS;
 
   const whyItems =
-    Array.isArray(pkg.why_xplorwing) && pkg.why_xplorwing.length > 0
+    Array.isArray(pkg?.why_xplorwing) && pkg.why_xplorwing.length > 0
       ? pkg.why_xplorwing
       : DEFAULT_WHY_XPLORWING;
 
@@ -503,12 +475,29 @@ export default function TourPackageDetail() {
         <meta property="og:description" content={seoDescription} />
         <meta property="og:image" content={seoImage} />
         <meta property="og:url" content={canonicalUrl} />
-        <script type="application/ld+json">{JSON.stringify(productJsonLd)}</script>
+        {productJsonLd && <script type="application/ld+json">{JSON.stringify(productJsonLd)}</script>}
         {faqJsonLd && <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>}
       </Helmet>
 
       <Marquee />
       <Header />
+
+      {loading ? (
+        <div className="container mx-auto px-4 py-12 space-y-6 flex-1 animate-pulse">
+          <div className="h-8 w-2/3 bg-muted rounded-xl" />
+          <div className="h-[380px] bg-muted rounded-3xl" />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="lg:col-span-2 h-64 bg-muted rounded-2xl" />
+            <div className="h-80 bg-muted rounded-2xl" />
+          </div>
+        </div>
+      ) : !pkg ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <h1 className="font-bold text-2xl text-[#005445] mb-2">Experience Not Found</h1>
+          <p className="text-muted-foreground text-sm">This package may be unpublished or no longer available.</p>
+        </div>
+      ) : (
+        <>
       <BackButton />
 
       {isPreview && pkg.status !== "published" && (
@@ -790,6 +779,8 @@ export default function TourPackageDetail() {
           )}
         </DialogContent>
       </Dialog>
+        </>
+      )}
 
       <Footer />
     </div>

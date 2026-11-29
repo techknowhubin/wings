@@ -17,6 +17,22 @@ const DEFAULT_CITIES: ServiceCityOption[] = [
 ];
 
 const CITY_KEY = 'xplorwing_city';
+const CITY_PROMPT_COOKIE = 'xplorwing_city_prompted';
+const ONE_WEEK_SECONDS = 7 * 24 * 60 * 60;
+
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie
+    .split(';')
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${name}=`));
+  return match ? decodeURIComponent(match.split('=')[1] || '') : null;
+}
+
+function setSevenDayCookie(name: string, value: string) {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${name}=${encodeURIComponent(value)}; max-age=${ONE_WEEK_SECONDS}; path=/; SameSite=Lax`;
+}
 
 interface CityContextValue {
   selectedCity: City | null;
@@ -60,11 +76,16 @@ export function CityProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (authLoading) return;
 
-    const stored = localStorage.getItem(CITY_KEY) as City | null;
+    const stored = (localStorage.getItem(CITY_KEY) || getCookie(CITY_KEY)) as City | null;
 
     if (!user) {
       setSelectedCity(stored);
-      setShowCityPicker(!stored);
+      if (!stored && !getCookie(CITY_PROMPT_COOKIE)) {
+        setShowCityPicker(true);
+        setSevenDayCookie(CITY_PROMPT_COOKIE, '1');
+      } else {
+        setShowCityPicker(false);
+      }
       setCityLoading(false);
       return;
     }
@@ -80,17 +101,20 @@ export function CityProvider({ children }: { children: ReactNode }) {
         if (profileCity) {
           setSelectedCity(profileCity);
           localStorage.setItem(CITY_KEY, profileCity);
+          setSevenDayCookie(CITY_KEY, profileCity);
           setShowCityPicker(false);
         } else if (stored) {
           setSelectedCity(stored);
+          setSevenDayCookie(CITY_KEY, stored);
           setShowCityPicker(false);
           supabase
             .from('profiles')
             .update({ selected_city: stored } as any)
             .eq('id', user.id);
         } else {
+          // Signed-in user without a saved city: don't force-open popup on load
           setSelectedCity(null);
-          setShowCityPicker(true);
+          setShowCityPicker(false);
         }
         setCityLoading(false);
       });
@@ -112,6 +136,8 @@ export function CityProvider({ children }: { children: ReactNode }) {
     setSelectedCity(city);
     setShowCityPicker(false);
     localStorage.setItem(CITY_KEY, city);
+    setSevenDayCookie(CITY_KEY, city);
+    setSevenDayCookie(CITY_PROMPT_COOKIE, '1');
     if (user) {
       await supabase
         .from('profiles')

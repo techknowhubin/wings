@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Gift, Sparkles, Users, Wallet, ChevronRight } from "lucide-react";
+import { Gift, Sparkles, Users, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -21,7 +21,7 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
       if (error && error.code !== "PGRST116") throw error;
       return data as any;
     },
-    staleTime: 2 * 60 * 1000,
+    staleTime: 0,
   });
 
   if (!ws || !ws.program_enabled) return null;
@@ -35,7 +35,7 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
 
   const refereeSignup = Number(ws.referral_bonus || 0);
   const refereePackage = Number(ws.package_referral_referee_bonus || 0);
-  const totalReferee = refereeSignup + refereePackage;
+  const totalReferee = signupBonus + refereeSignup + refereePackage;
 
   const refLocal = Number(ws.referral_local_bonus || 0);
   const refOutstation = Number(ws.referral_outstation_bonus || 0);
@@ -49,6 +49,8 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
   const maxRedeemPct = Number(ws.max_redemption_percentage || 0);
   const maxRedeemCap = Number(ws.max_redemption_cap || 0);
   const minBookingVal = Number(ws.min_booking_value || 0);
+  const expiryDays = Number(ws.expiry_days || 0);
+  const referralExpiryDays = Number(ws.referral_expiry_days || ws.expiry_days || 0);
 
   if (totalWelcome <= 0 && totalPerReferral <= 0) return null;
 
@@ -89,9 +91,14 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
                   Signup: ₹{signupBonus.toLocaleString("en-IN")}
                 </span>
               )}
-              {welcomeCabTotal > 0 && (
+              {welcomeLocal > 0 && (
                 <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
-                  Cab Rides: ₹{welcomeCabTotal.toLocaleString("en-IN")}
+                  First Local/Airport: ₹{welcomeLocal.toLocaleString("en-IN")}
+                </span>
+              )}
+              {welcomeOutstation > 0 && (
+                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
+                  First Outstation: ₹{welcomeOutstation.toLocaleString("en-IN")}
                 </span>
               )}
               {welcomePackage > 0 && (
@@ -110,14 +117,19 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
               <span>{user ? "View My Wing Credits" : "Sign Up & Claim Bonus"}</span>
               <ChevronRight className="h-3.5 w-3.5" />
             </Link>
-            <div className="flex items-center justify-between text-[11px] text-foreground/70">
-              <span className="inline-flex items-center gap-1">
-                <Wallet className="h-3 w-3 text-[#005445] dark:text-[#E5F76D]" />
-                Redeem up to {maxRedeemPct}%
-                {maxRedeemCap > 0 ? ` (₹${maxRedeemCap.toLocaleString("en-IN")} cap)` : ""}
-              </span>
-              {minBookingVal > 0 && <span>Min ₹{minBookingVal.toLocaleString("en-IN")}</span>}
-            </div>
+            <p className="text-[10.5px] leading-relaxed text-foreground/65 px-0.5">
+              <span className="font-semibold text-foreground/75">T&amp;C:</span>{" "}
+              {[
+                maxRedeemPct > 0
+                  ? `Max Redemption: ${maxRedeemPct}%${maxRedeemCap > 0 ? ` (up to ₹${maxRedeemCap.toLocaleString("en-IN")})` : ""}`
+                  : null,
+                minBookingVal > 0 ? `Min Booking: ₹${minBookingVal.toLocaleString("en-IN")}` : null,
+                expiryDays > 0 ? `Welcome Credit Expiry: ${expiryDays} days` : null,
+                "One-time for new users",
+              ]
+                .filter(Boolean)
+                .join(" • ")}
+            </p>
           </div>
         </div>
       )}
@@ -140,37 +152,65 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
               <span className="px-2 py-0.5 rounded-full bg-[#005445] text-[#E5F76D] text-[10px] font-bold inline-flex items-center gap-1">
                 <Users className="h-3 w-3" />
                 {maxReferrals > 0
-                  ? `Up to ₹${totalMaxReferralEarnings.toLocaleString("en-IN")} / user`
+                  ? `Max ${maxReferrals} Referrals`
                   : `₹${totalPerReferral.toLocaleString("en-IN")} / friend`}
               </span>
             </div>
 
             <div>
               <p className="text-xl sm:text-2xl font-black uppercase tracking-tight text-[#005445] dark:text-[#E5F76D] leading-none">
-                EARN ₹{totalPerReferral.toLocaleString("en-IN")} PER FRIEND
+                EARN UP TO ₹{totalPerReferral.toLocaleString("en-IN")} PER FRIEND
               </p>
               <p className="text-xs text-foreground/75 mt-1">
                 {maxReferrals > 0
-                  ? `Up to ₹${totalMaxReferralEarnings.toLocaleString("en-IN")} total referral earnings (${maxReferrals} referrals max)`
-                  : "Earn Wing Credits every time a referred friend books a cab or package"}
+                  ? `Earn up to ₹${totalMaxReferralEarnings.toLocaleString("en-IN")} total across ${maxReferrals} referrals`
+                  : "Earn Wing Credits when a referred friend signs up & books a cab or package"}
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              {refCabTotal > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
-                  Friend's Cabs: +₹{refCabTotal.toLocaleString("en-IN")}
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[10.5px] font-bold text-[#005445] dark:text-[#E5F76D] mr-0.5">
+                  You Earn:
                 </span>
-              )}
-              {refPackage > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-white/55 dark:bg-white/10 text-[11px] font-semibold text-foreground">
-                  Friend's Package: +₹{refPackage.toLocaleString("en-IN")}
-                </span>
-              )}
+                {refLocal > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-white/55 dark:bg-white/10 text-[10.5px] font-semibold text-foreground">
+                    Local Cab: ₹{refLocal.toLocaleString("en-IN")}
+                  </span>
+                )}
+                {refOutstation > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-white/55 dark:bg-white/10 text-[10.5px] font-semibold text-foreground">
+                    Outstation: ₹{refOutstation.toLocaleString("en-IN")}
+                  </span>
+                )}
+                {refPackage > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-white/55 dark:bg-white/10 text-[10.5px] font-semibold text-foreground">
+                    Package: ₹{refPackage.toLocaleString("en-IN")}
+                  </span>
+                )}
+              </div>
+
               {totalReferee > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/65 text-[11px] font-semibold text-[#005445]">
-                  Friend Gets: ₹{totalReferee.toLocaleString("en-IN")}
-                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10.5px] font-bold text-[#005445] dark:text-[#E5F76D] mr-0.5">
+                    Friend Gets (₹{totalReferee.toLocaleString("en-IN")}):
+                  </span>
+                  {signupBonus > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-[#E5F76D]/65 text-[10.5px] font-semibold text-[#005445]">
+                      Welcome: ₹{signupBonus.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                  {refereeSignup > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-[#E5F76D]/65 text-[10.5px] font-semibold text-[#005445]">
+                      Referral: ₹{refereeSignup.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                  {refereePackage > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-[#E5F76D]/65 text-[10.5px] font-semibold text-[#005445]">
+                      1st Package: ₹{refereePackage.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -183,13 +223,19 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
               <span>Invite Friends &amp; Earn</span>
               <ChevronRight className="h-3.5 w-3.5" />
             </Link>
-            <div className="flex items-center justify-between text-[11px] text-foreground/70">
-              <span>
-                {refLocal > 0 && refOutstation > 0
-                  ? `Local ₹${refLocal} + Outstation ₹${refOutstation}`
-                  : "Instant Wing Credits on trip completion"}
-              </span>
-            </div>
+            <p className="text-[10.5px] leading-relaxed text-foreground/65 px-0.5">
+              <span className="font-semibold text-foreground/75">T&amp;C:</span>{" "}
+              {[
+                maxRedeemPct > 0
+                  ? `Max Redemption: ${maxRedeemPct}%${maxRedeemCap > 0 ? ` (up to ₹${maxRedeemCap.toLocaleString("en-IN")})` : ""}`
+                  : null,
+                minBookingVal > 0 ? `Min Booking: ₹${minBookingVal.toLocaleString("en-IN")}` : null,
+                referralExpiryDays > 0 ? `Referral Credit Expiry: ${referralExpiryDays} days` : null,
+                maxReferrals > 0 ? `Max ${maxReferrals} referrals per user` : "Unlimited referrals",
+              ]
+                .filter(Boolean)
+                .join(" • ")}
+            </p>
           </div>
         </div>
       )}

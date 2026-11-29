@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,26 +13,27 @@ import { format } from "date-fns";
 import { INR } from "@/lib/utils";
 
 export default function AdminWalletManagement() {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("settings");
 
-  // Wallet Settings Form State
+  // Wallet Settings Form State (populated dynamically from backend)
   const [settings, setSettings] = useState({
-    signup_bonus: 300,
-    referral_bonus: 200,
-    welcome_local_bonus: 200,
-    welcome_outstation_bonus: 500,
+    signup_bonus: 0,
+    referral_bonus: 0,
+    welcome_local_bonus: 0,
+    welcome_outstation_bonus: 0,
     welcome_package_bonus: 0,
-    referral_local_bonus: 300,
-    referral_outstation_bonus: 500,
-    package_referral_referrer_bonus: 250,
-    package_referral_referee_bonus: 250,
-    expiry_days: 90,
-    referral_expiry_days: 90,
-    max_redemption_percentage: 10,
+    referral_local_bonus: 0,
+    referral_outstation_bonus: 0,
+    package_referral_referrer_bonus: 0,
+    package_referral_referee_bonus: 0,
+    expiry_days: 0,
+    referral_expiry_days: 0,
+    max_redemption_percentage: 0,
     max_redemption_cap: 0,
     min_booking_value: 0,
     max_referrals_per_user: 0,
-    program_enabled: true,
+    program_enabled: false,
   });
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -55,23 +56,24 @@ export default function AdminWalletManagement() {
 
   useEffect(() => {
     if (serverSettings) {
+      const s: any = serverSettings;
       setSettings({
-        signup_bonus: Number(serverSettings.signup_bonus),
-        referral_bonus: Number(serverSettings.referral_bonus),
-        welcome_local_bonus: Number(serverSettings.welcome_local_bonus ?? 200),
-        welcome_outstation_bonus: Number(serverSettings.welcome_outstation_bonus ?? 500),
-        welcome_package_bonus: Number((serverSettings as any).welcome_package_bonus ?? 0),
-        referral_local_bonus: Number(serverSettings.referral_local_bonus ?? 300),
-        referral_outstation_bonus: Number(serverSettings.referral_outstation_bonus ?? 500),
-        package_referral_referrer_bonus: Number((serverSettings as any).package_referral_referrer_bonus ?? 250),
-        package_referral_referee_bonus: Number((serverSettings as any).package_referral_referee_bonus ?? 250),
-        expiry_days: Number(serverSettings.expiry_days),
-        referral_expiry_days: Number((serverSettings as any).referral_expiry_days ?? serverSettings.expiry_days ?? 90),
-        max_redemption_percentage: Number(serverSettings.max_redemption_percentage),
-        max_redemption_cap: Number((serverSettings as any).max_redemption_cap ?? 0),
-        min_booking_value: Number((serverSettings as any).min_booking_value ?? 0),
-        max_referrals_per_user: Number((serverSettings as any).max_referrals_per_user ?? 0),
-        program_enabled: Boolean(serverSettings.program_enabled),
+        signup_bonus: Number(s.signup_bonus ?? 0),
+        referral_bonus: Number(s.referral_bonus ?? 0),
+        welcome_local_bonus: Number(s.welcome_local_bonus ?? 0),
+        welcome_outstation_bonus: Number(s.welcome_outstation_bonus ?? 0),
+        welcome_package_bonus: Number(s.welcome_package_bonus ?? 0),
+        referral_local_bonus: Number(s.referral_local_bonus ?? 0),
+        referral_outstation_bonus: Number(s.referral_outstation_bonus ?? 0),
+        package_referral_referrer_bonus: Number(s.package_referral_referrer_bonus ?? 0),
+        package_referral_referee_bonus: Number(s.package_referral_referee_bonus ?? 0),
+        expiry_days: Number(s.expiry_days ?? 0),
+        referral_expiry_days: Number(s.referral_expiry_days ?? 0),
+        max_redemption_percentage: Number(s.max_redemption_percentage ?? 0),
+        max_redemption_cap: Number(s.max_redemption_cap ?? 0),
+        min_booking_value: Number(s.min_booking_value ?? 0),
+        max_referrals_per_user: Number(s.max_referrals_per_user ?? 0),
+        program_enabled: Boolean(s.program_enabled),
       });
     }
   }, [serverSettings]);
@@ -80,12 +82,20 @@ export default function AdminWalletManagement() {
     setSavingSettings(true);
     try {
       if (serverSettings?.id) {
-        await supabase.from("wallet_settings").update(settings).eq("id", serverSettings.id);
+        const { error } = await supabase
+          .from("wallet_settings")
+          .update(settings)
+          .eq("id", serverSettings.id);
+        if (error) throw error;
       } else {
-        await supabase.from("wallet_settings").insert([settings]);
+        const { error } = await supabase
+          .from("wallet_settings")
+          .insert([settings]);
+        if (error) throw error;
       }
       toast.success("Settings saved successfully.");
       refetchSettings();
+      queryClient.invalidateQueries({ queryKey: ["wallet-settings-global"] });
     } catch (err: any) {
       toast.error(err.message || "Failed to save settings.");
     } finally {

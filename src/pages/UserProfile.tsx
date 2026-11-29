@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { WalletSection } from "@/components/dashboard/WalletSection";
+import { ReferralJourney } from "@/components/dashboard/EarningsJourney";
 import {
   User, Users, Calendar, ShieldCheck, Lock, Bell, HelpCircle, LogOut,
   Camera, Edit2, Save, Check, Clock, Upload, X, Eye, EyeOff,
@@ -339,10 +340,46 @@ export default function UserProfile() {
   const buildReferralMessage = () => {
     const link = `${window.location.origin}/signup?ref=${referralCode}`;
     const ws: any = walletSettings || {};
-    const pkgRefAmt = Number(ws.package_referral_referee_bonus || ws.package_referral_referrer_bonus || ws.referral_bonus || 0);
-    if (pkgRefAmt > 0) {
-      return `Join me on Xplorwing and earn ₹${pkgRefAmt.toLocaleString("en-IN")} Wing Credits! Sign up with my code ${referralCode} and complete your first trip:\n${link}`;
+    const signupBonus = Number(ws.signup_bonus || 0);
+    const refSignupBonus = Number(ws.referral_bonus || 0);
+    const refPkgFriend = Number(ws.package_referral_referee_bonus || 0);
+    const welcomeLocal = Number(ws.welcome_local_bonus || 0);
+    const welcomeOut = Number(ws.welcome_outstation_bonus || 0);
+    const welcomePkg = Number(ws.welcome_package_bonus || 0);
+
+    const signupTotal = signupBonus + refSignupBonus;
+    const totalFriendEarn = signupTotal + refPkgFriend + welcomeLocal + welcomeOut + welcomePkg;
+
+    if (totalFriendEarn > 0) {
+      const lines: string[] = [
+        `Join me on Xplorwing and earn up to ₹${totalFriendEarn.toLocaleString("en-IN")} in Wing Credits!`,
+      ];
+      if (signupTotal > 0) {
+        const parts = [
+          signupBonus > 0 ? `₹${signupBonus.toLocaleString("en-IN")} Welcome` : null,
+          refSignupBonus > 0 ? `₹${refSignupBonus.toLocaleString("en-IN")} Referral` : null,
+        ].filter(Boolean);
+        lines.push(`• ₹${signupTotal.toLocaleString("en-IN")} on verified signup (${parts.join(" + ")})`);
+      }
+      if (welcomeLocal > 0 || welcomeOut > 0) {
+        const cabParts = [
+          welcomeLocal > 0 ? `₹${welcomeLocal.toLocaleString("en-IN")} on 1st local/airport cab` : null,
+          welcomeOut > 0 ? `₹${welcomeOut.toLocaleString("en-IN")} on 1st outstation cab` : null,
+        ].filter(Boolean);
+        lines.push(`• ${cabParts.join(" & ")}`);
+      }
+      if (refPkgFriend > 0 || welcomePkg > 0) {
+        const pkgTotal = refPkgFriend + welcomePkg;
+        const pkgParts = [
+          refPkgFriend > 0 ? `₹${refPkgFriend.toLocaleString("en-IN")} Referral` : null,
+          welcomePkg > 0 ? `₹${welcomePkg.toLocaleString("en-IN")} Welcome` : null,
+        ].filter(Boolean);
+        lines.push(`• ₹${pkgTotal.toLocaleString("en-IN")} on your 1st package trip${pkgParts.length > 1 ? ` (${pkgParts.join(" + ")})` : ""}`);
+      }
+      lines.push(`Sign up with my code ${referralCode}:\n${link}`);
+      return lines.join("\n");
     }
+
     return `Join me on Xplorwing! Sign up with my referral code ${referralCode} to explore curated trips & cabs:\n${link}`;
   };
 
@@ -588,12 +625,43 @@ export default function UserProfile() {
       }
       const { data } = await supabase
         .from("wallets")
-        .select("balance, total_earned, total_redeemed")
+        .select("id, balance, total_earned, total_redeemed")
         .eq("user_id", user.id)
         .maybeSingle();
-      return data || { balance: 0, total_earned: 0, total_redeemed: 0 };
+      return data || { id: null, balance: 0, total_earned: 0, total_redeemed: 0 };
     },
     enabled: !!user,
+  });
+
+  // Fetch user's referrals & wallet transactions for Referral Journey
+  const { data: userReferrals = [] } = useQuery({
+    queryKey: ["user-referrals-list", user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from("referrals")
+        .select("*")
+        .eq("referrer_id", user.id)
+        .order("created_at", { ascending: false });
+      if (error) return [];
+      return data || [];
+    },
+    enabled: !!user,
+  });
+
+  const { data: referralWalletTransactions = [] } = useQuery({
+    queryKey: ["wallet-transactions", userWallet?.id],
+    queryFn: async () => {
+      if (!userWallet?.id) return [];
+      const { data, error } = await supabase
+        .from("wallet_transactions")
+        .select("*")
+        .eq("wallet_id", userWallet.id)
+        .order("created_at", { ascending: false });
+      if (error) return [];
+      return data || [];
+    },
+    enabled: !!userWallet?.id,
   });
 
   // My Coupons: fetch coupons from hosts the user has booked with
@@ -762,8 +830,8 @@ export default function UserProfile() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col lg:flex-row gap-6">
-        {/* Sidebar */}
-        <aside className="lg:w-64 shrink-0">
+        {/* Sidebar (desktop only; mobile uses horizontal nav below) */}
+        <aside className="hidden lg:block lg:w-64 shrink-0">
           <Card className="sticky top-6">
             <CardContent className="p-4">
               {/* Profile card */}
@@ -2167,6 +2235,14 @@ export default function UserProfile() {
               <div className="space-y-6">
                 <h1 className="text-2xl font-bold text-foreground">Refer &amp; Earn</h1>
 
+                {walletSettings && walletSettings.program_enabled && (
+                  <ReferralJourney
+                    walletSettings={walletSettings}
+                    referrals={userReferrals}
+                    transactions={referralWalletTransactions}
+                  />
+                )}
+
                 <Card className="overflow-hidden border-primary/20">
                   {walletSettings && !walletSettings.program_enabled ? (
                     <CardContent className="p-12 text-center">
@@ -2174,45 +2250,79 @@ export default function UserProfile() {
                       <h3 className="text-lg font-semibold mb-2">Referrals Disabled</h3>
                       <p className="text-muted-foreground">The referral program is currently disabled.</p>
                     </CardContent>
-                  ) : (
+                  ) : (() => {
+                    const ws: any = walletSettings || {};
+                    const signupBonus = Number(ws.signup_bonus || 0);
+                    const refSignup = Number(ws.referral_bonus || 0);
+                    const refPkgReferee = Number(ws.package_referral_referee_bonus || 0);
+                    const refLocal = Number(ws.referral_local_bonus || 0);
+                    const refOutstation = Number(ws.referral_outstation_bonus || 0);
+                    const refPkg = Number(ws.package_referral_referrer_bonus || 0);
+                    const totalPerFriend = refLocal + refOutstation + refPkg;
+                    const totalFriendGets = signupBonus + refSignup + refPkgReferee;
+                    const maxReferrals = Number(ws.max_referrals_per_user || 0);
+                    const maxTotalEarn = maxReferrals > 0 ? totalPerFriend * maxReferrals : 0;
+                    const maxRedeemPct = Number(ws.max_redemption_percentage || 0);
+                    const maxRedeemCap = Number(ws.max_redemption_cap || 0);
+                    const minBooking = Number(ws.min_booking_value || 0);
+                    const refExpiryDays = Number(ws.referral_expiry_days || ws.expiry_days || 0);
+
+                    return (
                     <>
                       <div className="bg-primary/5 p-6 border-b border-primary/10">
                         <h3 className="text-lg font-semibold flex items-center gap-2">
                           <Gift className="h-5 w-5 text-primary-text" />
-                          Invite Friends &amp; Earn Wing Credits
+                          Invite Friends &amp; Earn up to ₹{totalPerFriend.toLocaleString("en-IN")} per Friend
                         </h3>
                         <p className="text-sm text-muted-foreground mt-1">
-                          {Number((walletSettings as any)?.package_referral_referrer_bonus || 0) > 0
-                            ? `Earn ₹${Number((walletSettings as any)?.package_referral_referrer_bonus).toLocaleString("en-IN")} Wing Credits (and your friend gets ₹${Number((walletSettings as any)?.package_referral_referee_bonus || 0).toLocaleString("en-IN")}) when they sign up with your link and complete their first trip!`
+                          {totalPerFriend > 0
+                            ? `Earn up to ₹${totalPerFriend.toLocaleString("en-IN")} per referred friend${maxTotalEarn > 0 ? ` (up to ₹${maxTotalEarn.toLocaleString("en-IN")} total across ${maxReferrals} referrals)` : ""} — and your friend gets up to ₹${totalFriendGets.toLocaleString("en-IN")}!`
                             : "Share your referral link with friends to unlock Wing Credits rewards configured by Xplorwing."}
                         </p>
                       </div>
-                      <CardContent className="p-6 space-y-4">
-                        {/* Dynamic Referral Rewards Breakdown from Admin Wallet Settings */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                          <div className="rounded-xl border border-border bg-muted/25 p-3">
-                            <p className="text-[11px] text-muted-foreground">Signup Bonus</p>
-                            <p className="text-base font-bold text-primary-text mt-0.5">
-                              ₹{Number((walletSettings as any)?.referral_bonus || 0).toLocaleString("en-IN")}
-                            </p>
+                      <CardContent className="p-6 space-y-5">
+                        {/* Clear Two-Sided Breakup: You Earn vs Friend Gets */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">You Earn (Referrer)</p>
+                              <span className="text-sm font-bold text-primary-text">Up to ₹{totalPerFriend.toLocaleString("en-IN")} / friend</span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="rounded-lg bg-background/80 border border-border/60 p-2.5">
+                                <p className="text-[11px] text-muted-foreground">Local Cab</p>
+                                <p className="text-sm font-bold text-foreground mt-0.5">₹{refLocal.toLocaleString("en-IN")}</p>
+                              </div>
+                              <div className="rounded-lg bg-background/80 border border-border/60 p-2.5">
+                                <p className="text-[11px] text-muted-foreground">Outstation</p>
+                                <p className="text-sm font-bold text-foreground mt-0.5">₹{refOutstation.toLocaleString("en-IN")}</p>
+                              </div>
+                              <div className="rounded-lg bg-background/80 border border-border/60 p-2.5">
+                                <p className="text-[11px] text-muted-foreground">Package</p>
+                                <p className="text-sm font-bold text-foreground mt-0.5">₹{refPkg.toLocaleString("en-IN")}</p>
+                              </div>
+                            </div>
                           </div>
-                          <div className="rounded-xl border border-border bg-muted/25 p-3">
-                            <p className="text-[11px] text-muted-foreground">Package Trip (You)</p>
-                            <p className="text-base font-bold text-primary-text mt-0.5">
-                              ₹{Number((walletSettings as any)?.package_referral_referrer_bonus || 0).toLocaleString("en-IN")}
-                            </p>
-                          </div>
-                          <div className="rounded-xl border border-border bg-muted/25 p-3">
-                            <p className="text-[11px] text-muted-foreground">Package Trip (Friend)</p>
-                            <p className="text-base font-bold text-primary-text mt-0.5">
-                              ₹{Number((walletSettings as any)?.package_referral_referee_bonus || 0).toLocaleString("en-IN")}
-                            </p>
-                          </div>
-                          <div className="rounded-xl border border-border bg-muted/25 p-3">
-                            <p className="text-[11px] text-muted-foreground">Cab Referral</p>
-                            <p className="text-base font-bold text-primary-text mt-0.5">
-                              ₹{Number((walletSettings as any)?.referral_outstation_bonus || (walletSettings as any)?.referral_local_bonus || 0).toLocaleString("en-IN")}
-                            </p>
+
+                          <div className="rounded-xl border border-border bg-muted/25 p-4 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Friend Gets (Referee)</p>
+                              <span className="text-sm font-bold text-primary-text">Up to ₹{totalFriendGets.toLocaleString("en-IN")}</span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="rounded-lg bg-background/80 border border-border/60 p-2.5">
+                                <p className="text-[11px] text-muted-foreground">Welcome</p>
+                                <p className="text-sm font-bold text-foreground mt-0.5">₹{signupBonus.toLocaleString("en-IN")}</p>
+                              </div>
+                              <div className="rounded-lg bg-background/80 border border-border/60 p-2.5">
+                                <p className="text-[11px] text-muted-foreground">Referral Signup</p>
+                                <p className="text-sm font-bold text-foreground mt-0.5">₹{refSignup.toLocaleString("en-IN")}</p>
+                              </div>
+                              <div className="rounded-lg bg-background/80 border border-border/60 p-2.5">
+                                <p className="text-[11px] text-muted-foreground">1st Package</p>
+                                <p className="text-sm font-bold text-foreground mt-0.5">₹{refPkgReferee.toLocaleString("en-IN")}</p>
+                              </div>
+                            </div>
                           </div>
                         </div>
 
@@ -2257,18 +2367,29 @@ export default function UserProfile() {
                           <p className="text-sm font-semibold text-foreground">How it works</p>
                           <ol className="text-sm text-muted-foreground space-y-1 list-decimal list-inside">
                             <li>Share your unique referral link with friends who are new to Xplorwing</li>
-                            <li>Friend signs up on Xplorwing using your referral link</li>
+                            <li>Friend signs up on Xplorwing using your referral link (receives ₹{(signupBonus + refSignup).toLocaleString("en-IN")} on verified signup{refPkgReferee > 0 ? ` + ₹${refPkgReferee.toLocaleString("en-IN")} on their first package trip` : ""})</li>
                             <li>
-                              {Number((walletSettings as any)?.package_referral_referrer_bonus || 0) > 0
-                                ? `You earn ₹${Number((walletSettings as any)?.package_referral_referrer_bonus).toLocaleString("en-IN")} Wing Credits once their first trip is marked Completed`
+                              {totalPerFriend > 0
+                                ? `You earn up to ₹${totalPerFriend.toLocaleString("en-IN")} per friend (₹${refLocal} Local + ₹${refOutstation} Outstation + ₹${refPkg} Package) once their first bookings are marked Completed`
                                 : "You earn Wing Credits once their first trip is marked Completed"}
                             </li>
                             <li>Credits are automatically reversed if the referred booking is cancelled or refunded</li>
                           </ol>
                         </div>
+
+                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                          <span className="font-semibold text-foreground">T&amp;C:</span>{" "}
+                          {[
+                            maxRedeemPct > 0 ? `Max Redemption: ${maxRedeemPct}%${maxRedeemCap > 0 ? ` (up to ₹${maxRedeemCap.toLocaleString("en-IN")})` : ""}` : null,
+                            minBooking > 0 ? `Min Booking: ₹${minBooking.toLocaleString("en-IN")}` : null,
+                            refExpiryDays > 0 ? `Referral Credit Expiry: ${refExpiryDays} days` : null,
+                            maxReferrals > 0 ? `Max ${maxReferrals} referrals per user (up to ₹${maxTotalEarn.toLocaleString("en-IN")} total)` : "Unlimited referrals",
+                          ].filter(Boolean).join(" • ")}
+                        </p>
                       </CardContent>
                     </>
-                  )}
+                    );
+                  })()}
                 </Card>
               </div>
             </motion.div>

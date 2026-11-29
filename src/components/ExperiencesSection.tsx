@@ -1,8 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ChevronRight, MapPin } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, Navigation, Car, BedDouble, Coffee, Utensils, Ticket, UserCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+
+interface InclusionPill {
+  iconKey: string;
+  label: string;
+}
 
 interface PackageCard {
   id: string;
@@ -13,12 +18,57 @@ interface PackageCard {
   cover_image: string | null;
   category: string;
   duration: string;
+  distance_km?: number | string | null;
+  distance?: number | string | null;
+  inclusions?: InclusionPill[];
+}
+
+function renderInclusionIcon(iconKey: string) {
+  switch (iconKey) {
+    case "transport":
+      return <Car className="h-3 w-3" />;
+    case "stay":
+      return <BedDouble className="h-3 w-3" />;
+    case "breakfast":
+      return <Coffee className="h-3 w-3" />;
+    case "meal":
+      return <Utensils className="h-3 w-3" />;
+    case "guide":
+      return <UserCheck className="h-3 w-3" />;
+    case "entry":
+      return <Ticket className="h-3 w-3" />;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Downsizes supported external CDN image URLs (Unsplash) while keeping
+ * Supabase Storage / R2 public object URLs intact so images always load.
+ */
+function getSmallCardImage(url: string | null): string | null {
+  if (!url) return null;
+  if (url.includes("images.unsplash.com")) {
+    try {
+      const u = new URL(url);
+      u.searchParams.set("w", "600");
+      u.searchParams.set("q", "75");
+      u.searchParams.set("auto", "format");
+      return u.toString();
+    } catch {
+      return url;
+    }
+  }
+  return url;
 }
 
 export default function ExperiencesSection() {
   const [packages, setPackages] = useState<PackageCard[]>([]);
   const [activeDot, setActiveDot] = useState(0);
+  const [hasOverflow, setHasOverflow] = useState(false);
   const sliderRef = useRef<HTMLDivElement>(null);
+  const scrollEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initializedLoopRef = useRef(false);
 
   useEffect(() => {
     const loadPackages = async () => {
@@ -26,35 +76,64 @@ export default function ExperiencesSection() {
         const [{ data: assignments }, { data: allPkgs }] = await Promise.all([
           supabase
             .from("package_assignments")
-            .select("tour_packages (id, slug, name, destination, adult_price, cover_image, category, duration, status)")
+            .select("tour_packages (*)")
             .eq("status", "published")
             .limit(12),
           supabase
             .from("tour_packages")
-            .select("id, slug, name, destination, adult_price, cover_image, category, duration")
+            .select("*")
             .eq("status", "published")
             .order("created_at", { ascending: false })
             .limit(12),
         ]);
 
+        let resolved: PackageCard[] = [];
+
         if (assignments && assignments.length > 0) {
           const seen = new Set<string>();
-          const pkgs: PackageCard[] = [];
           assignments.forEach((a: any) => {
             if (a.tour_packages && a.tour_packages.status === "published" && !seen.has(a.tour_packages.id)) {
               seen.add(a.tour_packages.id);
-              pkgs.push(a.tour_packages);
+              resolved.push(a.tour_packages);
             }
           });
-          if (pkgs.length > 0) {
-            setPackages(pkgs);
-            return;
-          }
         }
 
-        if (allPkgs && allPkgs.length > 0) {
-          setPackages(allPkgs as PackageCard[]);
+        if (resolved.length === 0 && allPkgs && allPkgs.length > 0) {
+          resolved = allPkgs as PackageCard[];
         }
+
+        if (resolved.length > 0) {
+          const ids = resolved.map((p) => p.id);
+          const { data: incRows } = await supabase
+            .from("package_inclusions" as any)
+            .select("package_id, type, icon, text")
+            .in("package_id", ids)
+            .eq("type", "include");
+
+          const incByPkg = new Map<string, Map<string, InclusionPill>>();
+          (incRows || []).forEach((row: any) => {
+            if (!row.icon || row.icon === "check") return;
+            if (!incByPkg.has(row.package_id)) incByPkg.set(row.package_id, new Map());
+            const m = incByPkg.get(row.package_id)!;
+            const rawKey = String(row.icon);
+            const txt = String(row.text || "").toLowerCase();
+            if (rawKey === "breakfast" || (rawKey === "meal" && /breakfast/.test(txt) && !/(lunch|dinner|all\s*meals)/.test(txt))) {
+              if (!m.has("meal_group")) m.set("meal_group", { iconKey: "breakfast", label: "Breakfast" });
+            } else if (rawKey === "meal") {
+              m.set("meal_group", { iconKey: "meal", label: "Meals" });
+            } else if (!m.has(rawKey)) {
+              m.set(rawKey, { iconKey: rawKey, label: rawKey.charAt(0).toUpperCase() + rawKey.slice(1) });
+            }
+          });
+
+          resolved = resolved.map((p) => ({
+            ...p,
+            inclusions: Array.from(incByPkg.get(p.id)?.values() || []).slice(0, 4),
+          }));
+        }
+
+        setPackages(resolved);
       } catch (err) {
         console.warn("ExperiencesSection: failed to load packages", err);
       }
@@ -62,101 +141,275 @@ export default function ExperiencesSection() {
     loadPackages();
   }, []);
 
+  const canLoop = packages.length > 3;
+  const renderedPackages = canLoop ? [...packages, ...packages, ...packages] : packages;
+
+  const getOneSetWidth = useCallback((el: HTMLDivElement) => {
+    if (!canLoop) return 0;
+    // Total scrollable content of 3 sets plus 2 inter-set gaps equals 3 * oneSetWidth approximately
+    return el.scrollWidth / 3;
+  }, [canLoop]);
+
+  const normalizeLoopPosition = useCallback(() => {
+    const el = sliderRef.current;
+    if (!el || !canLoop) return;
+    const setW = getOneSetWidth(el);
+    if (setW <= 0) return;
+    if (el.scrollLeft < setW * 0.45) {
+      el.style.scrollBehavior = "auto";
+      el.scrollLeft += setW;
+      el.style.scrollBehavior = "";
+    } else if (el.scrollLeft >= setW * 1.55) {
+      el.style.scrollBehavior = "auto";
+      el.scrollLeft -= setW;
+      el.style.scrollBehavior = "";
+    }
+  }, [canLoop, getOneSetWidth]);
+
   const handleSliderScroll = useCallback(() => {
     const el = sliderRef.current;
     if (!el) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
+    setHasOverflow(maxScroll > 4);
     if (maxScroll <= 4) {
       setActiveDot(0);
       return;
     }
-    const ratio = el.scrollLeft / maxScroll;
-    setActiveDot(ratio < 0.33 ? 0 : ratio < 0.67 ? 1 : 2);
-  }, []);
+
+    if (canLoop) {
+      const setW = getOneSetWidth(el);
+      const maxOffsetInSet = Math.max(1, setW - el.clientWidth);
+      const normalized = setW > 0 ? ((el.scrollLeft % setW) + setW) % setW : 0;
+      const ratio = Math.min(1, normalized / maxOffsetInSet);
+      setActiveDot(ratio <= 0.15 ? 0 : ratio >= 0.85 ? 2 : 1);
+
+      if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
+      scrollEndTimerRef.current = setTimeout(() => {
+        normalizeLoopPosition();
+      }, 450);
+    } else {
+      const ratio = el.scrollLeft / maxScroll;
+      setActiveDot(ratio <= 0.15 ? 0 : ratio >= 0.85 ? 2 : 1);
+    }
+  }, [canLoop, getOneSetWidth, normalizeLoopPosition]);
+
+  useEffect(() => {
+    const initPosition = () => {
+      const el = sliderRef.current;
+      if (!el) return;
+      if (canLoop && !initializedLoopRef.current) {
+        const setW = getOneSetWidth(el);
+        if (setW > 0) {
+          el.style.scrollBehavior = "auto";
+          el.scrollLeft = setW;
+          el.style.scrollBehavior = "";
+          initializedLoopRef.current = true;
+        }
+      }
+      handleSliderScroll();
+    };
+
+    const raf = requestAnimationFrame(initPosition);
+    const timer = setTimeout(initPosition, 150);
+    window.addEventListener("resize", handleSliderScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      if (scrollEndTimerRef.current) clearTimeout(scrollEndTimerRef.current);
+      window.removeEventListener("resize", handleSliderScroll);
+    };
+  }, [packages, canLoop, getOneSetWidth, handleSliderScroll]);
 
   const scrollToDot = (dotIndex: number) => {
     setActiveDot(dotIndex);
     const el = sliderRef.current;
     if (!el) return;
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    el.scrollTo({ left: (maxScroll * dotIndex) / 2, behavior: "smooth" });
+    if (canLoop) {
+      const setW = getOneSetWidth(el);
+      const maxOffsetInSet = Math.max(0, setW - el.clientWidth);
+      const target =
+        dotIndex === 0
+          ? setW
+          : dotIndex === 2
+            ? setW + maxOffsetInSet
+            : setW + maxOffsetInSet / 2;
+      el.scrollTo({ left: target, behavior: "smooth" });
+    } else {
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      const target =
+        dotIndex === 0 ? 0 : dotIndex === 2 ? maxScroll : maxScroll / 2;
+      el.scrollTo({ left: target, behavior: "smooth" });
+    }
+  };
+
+  const scrollByStep = (dir: "left" | "right") => {
+    const el = sliderRef.current;
+    if (!el) return;
+    const firstCard = el.querySelector("a") as HTMLElement | null;
+    const step = firstCard ? firstCard.offsetWidth + 24 : Math.max(280, el.clientWidth / 3);
+    if (canLoop) {
+      const setW = getOneSetWidth(el);
+      if (dir === "left" && el.scrollLeft < step) {
+        el.style.scrollBehavior = "auto";
+        el.scrollLeft += setW;
+        el.style.scrollBehavior = "";
+      } else if (dir === "right" && el.scrollLeft + el.clientWidth + step > el.scrollWidth) {
+        el.style.scrollBehavior = "auto";
+        el.scrollLeft -= setW;
+        el.style.scrollBehavior = "";
+      }
+      el.scrollBy({ left: dir === "left" ? -step : step, behavior: "smooth" });
+      return;
+    }
+    el.scrollBy({ left: dir === "left" ? -step : step, behavior: "smooth" });
   };
 
   if (packages.length === 0) return null;
 
   return (
-    <section className="container mx-auto px-4 py-10 md:py-12">
-      <div>
-        <div className="flex items-center justify-between mb-6 md:mb-8">
-          <div>
-            <h2 className="text-2xl md:text-3xl font-bold text-foreground">Featured Experiences</h2>
-            <p className="text-xs md:text-sm text-muted-foreground mt-1">
-              Handcrafted day tours, heritage trails, and weekend group getaways
-            </p>
-          </div>
-          <Link
-            to="/experiences"
-            className="flex items-center gap-1 text-sm font-medium text-primary-text hover:underline shrink-0"
-          >
-            See all <ChevronRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        <div
-          ref={sliderRef}
-          onScroll={handleSliderScroll}
-          className="flex gap-4 sm:gap-5 overflow-x-auto hide-scrollbar scroll-smooth snap-x snap-mandatory py-1"
+    <section className="py-6 md:py-10 px-4">
+      <div className="w-full md:w-[90%] mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="text-center mb-5 md:mb-7"
         >
-          {packages.map((pkg, index) => (
-            <Link
-              key={pkg.id}
-              to={`/experiences/${pkg.slug || pkg.id}`}
-              className="w-[calc((100%-16px)/2)] sm:w-[calc((100%-20px)/2)] md:w-[calc((100%-40px)/3)] lg:w-[calc((100%-60px)/4)] xl:w-[calc((100%-100px)/6)] shrink-0 snap-start"
-            >
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.05 }}
-                className="group cursor-pointer"
+          <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-2">
+            India's finest places.
+            <br />
+            Curated under one roof.
+          </h2>
+          <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto">
+            Sunrises, temples, laser shows, artisan villages. Handpicked experiences, starting from Bangalore. More experiences on the way.
+          </p>
+        </motion.div>
+
+        {/* Mobile: 90% swipe slider; Desktop: single-row 3-card slider */}
+        <div className="relative group/exp-slider">
+          {hasOverflow && (
+            <>
+              <button
+                type="button"
+                onClick={() => scrollByStep("left")}
+                aria-label="Previous experiences"
+                className="hidden md:flex items-center justify-center absolute -left-5 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full bg-background/90 hover:bg-background backdrop-blur-md border border-foreground/15 text-foreground shadow-md transition-all hover:scale-105"
               >
-                <div className="relative overflow-hidden rounded-2xl mb-2.5 aspect-square bg-muted">
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollByStep("right")}
+                aria-label="Next experiences"
+                className="hidden md:flex items-center justify-center absolute -right-5 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full bg-background/90 hover:bg-background backdrop-blur-md border border-foreground/15 text-foreground shadow-md transition-all hover:scale-105"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </>
+          )}
+
+          <div
+            ref={sliderRef}
+            onScroll={handleSliderScroll}
+            className="flex overflow-x-auto hide-scrollbar snap-x snap-mandatory md:snap-none scroll-smooth gap-4 md:gap-6 py-10 -my-10 px-[5vw] -mx-4 md:px-6 md:-mx-6"
+          >
+            {renderedPackages.map((pkg, idx) => (
+              <Link
+                key={`${pkg.id}-${idx}`}
+                to={`/experiences/${pkg.slug || pkg.id}`}
+                className="flex-shrink-0 w-[90%] md:w-[calc((100%-48px)/3)] snap-center md:snap-start"
+              >
+                <div className="relative w-full h-[170px] sm:h-[195px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
                   {pkg.cover_image ? (
                     <img
-                      src={pkg.cover_image}
+                      src={getSmallCardImage(pkg.cover_image) || pkg.cover_image}
                       alt={pkg.name}
+                      width={600}
+                      height={400}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                      className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-300 will-change-transform"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
+                    <div className="w-full h-full bg-muted flex items-center justify-center text-xs text-muted-foreground">
                       No Image
                     </div>
                   )}
-                  <div className="absolute top-2 left-2 bg-background/80 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-semibold">
-                    {pkg.category}
+
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/5" />
+
+                  <div className="absolute top-2.5 left-3 right-3 flex items-start justify-between gap-2">
+                    <div className="flex flex-col items-start gap-1 max-w-[55%]">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white/95 text-[#005445] text-[10px] sm:text-[11px] font-bold shadow-sm truncate max-w-full">
+                        {pkg.category}
+                      </span>
+                      {pkg.inclusions && pkg.inclusions.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {pkg.inclusions.map((inc) => {
+                            const iconEl = renderInclusionIcon(inc.iconKey);
+                            if (!iconEl) return null;
+                            return (
+                              <span
+                                key={inc.iconKey}
+                                title={inc.label}
+                                aria-label={inc.label}
+                                className="h-5 w-5 rounded-full bg-black/60 text-white inline-flex items-center justify-center"
+                              >
+                                {iconEl}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      {(pkg.distance_km || pkg.distance) && (
+                        <span className="px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] sm:text-[11px] font-medium inline-flex items-center gap-1">
+                          <Navigation className="h-2.5 w-2.5 shrink-0" />
+                          {pkg.distance_km || pkg.distance} km
+                        </span>
+                      )}
+                      {pkg.duration && (
+                        <span className="px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] sm:text-[11px] font-medium shrink-0">
+                          ⏱ {pkg.duration}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Bottom content: big pricing left + compact Destinations-style frosted button right */}
+                  <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-3">
+                    <div className="text-white leading-tight min-w-0">
+                      <h3 className="font-bold text-sm sm:text-base text-white line-clamp-1 drop-shadow-sm">
+                        {pkg.name}
+                      </h3>
+                      <p className="text-[11px] sm:text-xs text-white/80 flex items-center gap-1 mt-0.5 truncate">
+                        <MapPin className="h-3 w-3 shrink-0" />
+                        {pkg.destination}
+                      </p>
+                      <div className="mt-1.5 flex items-baseline gap-1.5">
+                        <span className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-sm">
+                          Starting from
+                        </span>
+                        <span className="text-xl sm:text-2xl font-black tracking-tight text-[#E5F76D] drop-shadow-sm">
+                          ₹{Number(pkg.adult_price).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="inline-flex items-center justify-center gap-1 bg-white/25 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium group-hover:bg-white/35 transition-colors shrink-0">
+                      <span>Explore Now</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </div>
                   </div>
                 </div>
-                <div className="space-y-0.5">
-                  <h3 className="font-semibold text-foreground line-clamp-1 text-xs sm:text-sm">{pkg.name}</h3>
-                  <p className="text-[11px] sm:text-xs text-muted-foreground flex items-center gap-0.5 truncate">
-                    <MapPin className="h-3 w-3 shrink-0" />{pkg.destination}
-                  </p>
-                  {pkg.duration && (
-                    <p className="text-[11px] text-muted-foreground">⏱ {pkg.duration}</p>
-                  )}
-                  <p className="text-xs sm:text-sm">
-                    <span className="font-semibold text-foreground">₹{Number(pkg.adult_price).toLocaleString("en-IN")}</span>
-                    <span className="text-muted-foreground"> / person</span>
-                  </p>
-                </div>
-              </motion.div>
-            </Link>
-          ))}
+              </Link>
+            ))}
+          </div>
         </div>
 
         {/* Three-dot slider indicator across all devices */}
-        <div className="flex justify-center items-center gap-2 mt-5">
+        <div className="flex justify-center items-center gap-2 mt-4">
           {[0, 1, 2].map((dot) => (
             <button
               key={dot}
@@ -170,6 +423,16 @@ export default function ExperiencesSection() {
               }`}
             />
           ))}
+        </div>
+
+        {/* Explore All Experiences button below cards, center-aligned */}
+        <div className="flex justify-center mt-5">
+          <Link
+            to="/experiences"
+            className="inline-flex items-center gap-1 rounded-full bg-[#005445] text-[#E5F76D] hover:bg-[#004236] px-5 py-2 text-xs md:text-sm font-bold transition-colors shadow-sm"
+          >
+            Explore All Experiences <ChevronRight className="h-4 w-4" />
+          </Link>
         </div>
       </div>
     </section>

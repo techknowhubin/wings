@@ -4,7 +4,21 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, CheckCircle2, ChevronRight, Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { OfferSealIcon } from "@/components/ui/offer-seal-icon";
+
+const POPUP_COOKIE_NAME = "xplorwing_offers_popup_seen";
+const ONE_WEEK_SECONDS = 7 * 24 * 60 * 60;
+
+function hasCookie(name: string): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split(";").some((c) => c.trim().startsWith(`${name}=`));
+}
+
+function setSevenDayCookie(name: string, value: string) {
+  if (typeof document === "undefined") return;
+  document.cookie = `${name}=${encodeURIComponent(value)}; max-age=${ONE_WEEK_SECONDS}; path=/; SameSite=Lax`;
+}
 
 interface FeaturedOfferData {
   code: string;
@@ -19,15 +33,15 @@ const HIDDEN_PREFIXES = ["/admin", "/host", "/hub", "/auth", "/login", "/signup"
 
 export function FloatingOffersButton() {
   const location = useLocation();
+  const { user, loading: authLoading } = useAuth();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [featured, setFeatured] = useState<FeaturedOfferData | null>(null);
-  const [hasAutoPopped, setHasAutoPopped] = useState(false);
 
   const isHiddenRoute = HIDDEN_PREFIXES.some((p) => location.pathname.startsWith(p));
 
   useEffect(() => {
-    if (isHiddenRoute) return;
+    if (isHiddenRoute || authLoading) return;
 
     let active = true;
     async function loadFeatured() {
@@ -107,9 +121,10 @@ export function FloatingOffersButton() {
 
         if (!active || !chosen) return;
         setFeatured(chosen);
-        if (!hasAutoPopped) {
+        // Only auto-open once per 7 days for first-time, non-signed-in visitors
+        if (!user && !hasCookie(POPUP_COOKIE_NAME)) {
           setOpen(true);
-          setHasAutoPopped(true);
+          setSevenDayCookie(POPUP_COOKIE_NAME, "1");
         }
       } catch {
         /* non-fatal */
@@ -120,7 +135,7 @@ export function FloatingOffersButton() {
     return () => {
       active = false;
     };
-  }, [isHiddenRoute]);
+  }, [isHiddenRoute, authLoading, user]);
 
   if (isHiddenRoute || !featured) return null;
 

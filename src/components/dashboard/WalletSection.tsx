@@ -14,6 +14,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { INR } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
+import { WelcomeJourney } from '@/components/dashboard/EarningsJourney';
 
 export function WalletSection() {
   const { user } = useAuth();
@@ -56,6 +57,41 @@ export function WalletSection() {
       if (error && error.code !== 'PGRST116') throw error;
       return data;
     },
+  });
+
+  // Fetch active (in-progress, non-cancelled, non-completed) bookings for Welcome Journey milestones
+  const { data: activeBookings = { hasActiveLocal: false, hasActiveOutstation: false, hasActivePackage: false } } = useQuery({
+    queryKey: ['wallet-active-bookings', user?.id],
+    queryFn: async () => {
+      if (!user) return { hasActiveLocal: false, hasActiveOutstation: false, hasActivePackage: false };
+      const [cabRes, pkgRes] = await Promise.all([
+        supabase
+          .from('bookings')
+          .select('id, listing_type, status, cab_bookings(booking_source)')
+          .eq('user_id', user.id)
+          .in('listing_type', ['cab', 'airport_cab', 'outstation_cab'])
+          .not('status', 'in', '(cancelled,refunded,completed)'),
+        supabase
+          .from('package_bookings')
+          .select('id, status')
+          .eq('user_id', user.id)
+          .not('status', 'in', '(cancelled,refunded,completed)'),
+      ]);
+
+      let hasActiveLocal = false;
+      let hasActiveOutstation = false;
+      for (const b of (cabRes.data || []) as any[]) {
+        const src = Array.isArray(b.cab_bookings) ? b.cab_bookings[0]?.booking_source : b.cab_bookings?.booking_source;
+        if (b.listing_type === 'outstation_cab' || src === 'outstation_cab') {
+          hasActiveOutstation = true;
+        } else {
+          hasActiveLocal = true;
+        }
+      }
+      const hasActivePackage = (pkgRes.data || []).length > 0;
+      return { hasActiveLocal, hasActiveOutstation, hasActivePackage };
+    },
+    enabled: !!user,
   });
 
   // Fetch Transactions
@@ -141,25 +177,14 @@ export function WalletSection() {
         <h1 className="text-2xl font-bold text-foreground">Wing Credits</h1>
       </div>
 
-      {/* Info Banner */}
-      <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 text-sm text-muted-foreground flex flex-col gap-1">
-        <p className="flex items-center gap-2 font-medium text-foreground">
-          <AlertCircle className="h-4 w-4 text-primary-text" />
-          How Wing Credits Work
-        </p>
-        <ul className="list-disc list-inside ml-2 mt-1 space-y-1">
-          {walletSettings?.signup_bonus > 0 && (
-            <li>New sign-ups receive <strong className="text-foreground">₹{Number(walletSettings.signup_bonus).toLocaleString()}</strong> Wing Credits.</li>
-          )}
-          <li>Refer a friend, you both get <strong className="text-foreground">₹{Number((walletSettings as any)?.package_referral_referrer_bonus ?? 250).toLocaleString("en-IN")}</strong> Wing Credits for each new friend who signs up and completes their first trip.</li>
-          {walletSettings?.max_redemption_percentage > 0 && (
-            <li>You can use up to <strong className="text-foreground">{Math.min(10, Number(walletSettings.max_redemption_percentage))}%</strong> of your booking value in credits per booking.</li>
-          )}
-          {walletSettings?.expiry_days > 0 && (
-            <li>Credits automatically expire after <strong className="text-foreground">{walletSettings.expiry_days} days</strong>.</li>
-          )}
-        </ul>
-      </div>
+      {/* Welcome Earnings Journey */}
+      {walletSettings && (
+        <WelcomeJourney
+          walletSettings={walletSettings}
+          transactions={transactions}
+          activeBookings={activeBookings}
+        />
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

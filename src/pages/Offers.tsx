@@ -278,6 +278,9 @@ export default function Offers() {
           </div>
         </section>
 
+        {/* Dynamic Wing Credits, Welcome Bonus & Referral Program */}
+        <WingCreditsOffersBanner />
+
         {/* Filter Bar + Search */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
@@ -310,9 +313,6 @@ export default function Offers() {
             />
           </div>
         </div>
-
-        {/* Dynamic Wing Credits, Welcome Bonus & Referral Program */}
-        <WingCreditsOffersBanner />
 
         {/* Coupons Grid */}
         {loading ? (

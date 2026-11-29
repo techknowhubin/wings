@@ -63,6 +63,8 @@ export default function PackageBookingFlow() {
 
   const [walletBalance, setWalletBalance] = useState(0);
   const [maxRedemptionPercentage, setMaxRedemptionPercentage] = useState(10);
+  const [maxRedemptionCap, setMaxRedemptionCap] = useState(0);
+  const [minBookingValue, setMinBookingValue] = useState(0);
   const [programEnabled, setProgramEnabled] = useState(true);
   const [useWingCredits, setUseWingCredits] = useState(false);
   const [earnedCreditsOnBooking, setEarnedCreditsOnBooking] = useState(0);
@@ -74,10 +76,14 @@ export default function PackageBookingFlow() {
   const payNowBase       = isPartialPayment ? Math.round(grandTotal * 0.5) : grandTotal;
   const balanceDueLater  = Math.max(0, grandTotal - payNowBase);
 
-  // Credits: max 10% per booking
-  const cappedRedemptionPct     = Math.min(10, Math.max(0, maxRedemptionPercentage));
-  const allowedCredits          = Math.round(payNowBase * (cappedRedemptionPct / 100) * 100) / 100;
-  const wingCreditsDiscountAmount = useWingCredits && programEnabled ? Math.min(walletBalance, allowedCredits) : 0;
+  // Credits: governed by admin wallet_settings (percentage, rupee cap, min booking value)
+  const meetsMinBookingValue    = minBookingValue <= 0 || payNowBase >= minBookingValue;
+  const cappedRedemptionPct     = Math.min(100, Math.max(0, maxRedemptionPercentage));
+  const pctAllowedCredits       = Math.round(payNowBase * (cappedRedemptionPct / 100) * 100) / 100;
+  const allowedCredits          = meetsMinBookingValue
+    ? (maxRedemptionCap > 0 ? Math.min(pctAllowedCredits, maxRedemptionCap) : pctAllowedCredits)
+    : 0;
+  const wingCreditsDiscountAmount = useWingCredits && programEnabled && meetsMinBookingValue ? Math.min(walletBalance, allowedCredits) : 0;
   const finalPayable            = Math.max(payNowBase - wingCreditsDiscountAmount, 0);
   const expectedCouponWingCredits = Number(effectiveState?.couponWingCredits || 0);
 
@@ -162,7 +168,9 @@ export default function PackageBookingFlow() {
     if (walletRes.data) setWalletBalance(Number(walletRes.data.balance || 0));
     if (settingsRes.data) {
       const ws: any = settingsRes.data;
-      setMaxRedemptionPercentage(Math.min(10, Number(ws.max_redemption_percentage ?? 10)));
+      setMaxRedemptionPercentage(Number(ws.max_redemption_percentage ?? 10));
+      setMaxRedemptionCap(Number(ws.max_redemption_cap ?? 0));
+      setMinBookingValue(Number(ws.min_booking_value ?? 0));
       setProgramEnabled(Boolean(ws.program_enabled ?? true));
     }
   };
@@ -556,9 +564,11 @@ export default function PackageBookingFlow() {
                     <p className="font-bold text-[#005445] text-base mb-0.5">Wing Credits</p>
                     <p className="text-sm text-muted-foreground">
                       Available: <strong>₹{walletBalance.toLocaleString("en-IN")}</strong>
-                      {walletBalance > 0
-                        ? ` • You can use up to ₹${allowedCredits.toLocaleString("en-IN")} (${cappedRedemptionPct}% of this booking)`
-                        : ` • You can use up to ${cappedRedemptionPct}% of this booking`}
+                      {!meetsMinBookingValue
+                        ? ` • Min booking value ₹${minBookingValue.toLocaleString("en-IN")} required to redeem`
+                        : walletBalance > 0
+                          ? ` • You can use up to ₹${allowedCredits.toLocaleString("en-IN")} (${cappedRedemptionPct}% of booking${maxRedemptionCap > 0 ? `, max ₹${maxRedemptionCap.toLocaleString("en-IN")}` : ""})`
+                          : ` • You can use up to ${cappedRedemptionPct}% of this booking${maxRedemptionCap > 0 ? ` (max ₹${maxRedemptionCap.toLocaleString("en-IN")})` : ""}`}
                     </p>
                     {expectedCouponWingCredits > 0 && (
                       <p className="text-xs text-emerald-700 font-semibold mt-1">
@@ -566,7 +576,7 @@ export default function PackageBookingFlow() {
                       </p>
                     )}
                   </div>
-                  {walletBalance > 0 && allowedCredits > 0 && (
+                  {walletBalance > 0 && allowedCredits > 0 && meetsMinBookingValue && (
                     <div className="flex items-center gap-2 shrink-0">
                       <input
                         type="checkbox"

@@ -6,28 +6,50 @@ import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import CabFareSection from "@/components/CabFareSection";
 import HomeFAQ from "@/components/HomeFAQ";
 import { motion } from "framer-motion";
-import { ShieldCheck, Clock, Plane, Sparkles, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, Clock, Plane, Sparkles, MapPin, Headphones } from "lucide-react";
 
 const PREMIUM_FEATURES = [
   {
     icon: ShieldCheck,
+    eyebrow: "VERIFIED DRIVERS",
     title: "Verified Chauffeurs",
-    desc: "Background-checked, uniformed drivers trained for safe and courteous highway & city travel.",
+    desc: "Background-checked, uniformed drivers trained for safe highway & city travel.",
+    pill: "✓ Verified",
   },
   {
     icon: Plane,
-    title: "24/7 Flight Tracking",
-    desc: "Real-time flight monitoring ensures punctual airport pickups and zero waiting stress.",
+    eyebrow: "FLIGHT TRACKING",
+    title: "24/7 Airport Tracking",
+    desc: "Real-time flight monitoring ensures punctual pickups with zero waiting stress.",
+    pill: "✓ On-Time",
   },
   {
     icon: Clock,
-    title: "Transparent Fixed Fares",
-    desc: "Upfront pricing with zero hidden surges across local hourly, airport, and outstation rides.",
+    eyebrow: "FIXED FARES",
+    title: "Transparent Pricing",
+    desc: "Upfront pricing with zero hidden surges across local, airport & outstation rides.",
+    pill: "✓ No Surges",
   },
   {
     icon: Sparkles,
-    title: "Sanitized Executive Fleet",
-    desc: "Well-maintained Sedans, MUVs, and SUVs inspected before every trip for comfort.",
+    eyebrow: "EXECUTIVE FLEET",
+    title: "Sanitized Comfort Fleet",
+    desc: "Clean Sedans, MUVs & SUVs inspected before every trip for comfort.",
+    pill: "✓ AC Vehicles",
+  },
+  {
+    icon: MapPin,
+    eyebrow: "DOORSTEP PICKUP",
+    title: "Local & Outstation",
+    desc: "Book hourly city rentals, airport transfers, or intercity outstation rides.",
+    pill: "✓ Flexible",
+  },
+  {
+    icon: Headphones,
+    eyebrow: "LIVE ASSISTANCE",
+    title: "24/7 Trip Support",
+    desc: "Instant online & WhatsApp booking with round-the-clock trip assistance.",
+    pill: "✓ 24/7 Help",
   },
 ];
 
@@ -43,64 +65,106 @@ const AirportCabs = () => (
     <Header />
 
     <main className="flex-grow flex flex-col">
-      {/* About Premium Cabs Section */}
+      {/* Headline & Subline Section (matching Experiences page) */}
+      <section className="bg-gradient-to-br from-primary/10 to-accent/5 py-10 md:py-14">
+        <div className="container mx-auto px-4">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+            className="text-center"
+          >
+            <h1 className="text-3xl md:text-5xl font-bold text-foreground mb-3 leading-tight">
+              Premium Chauffeur Cabs.
+              <br />
+              Built for every journey.
+            </h1>
+            <p className="text-sm md:text-lg text-muted-foreground max-w-2xl mx-auto">
+              On-time airport pickups, flexible local hourly rentals, and comfortable intercity outstation rides with verified drivers and transparent pricing.
+            </p>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Why Ride With Premium Cabs Features Section (2x3 Square Grid matching Experiences page) */}
       <section className="container mx-auto px-4 pt-10 pb-6 md:pt-14 md:pb-8">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
           transition={{ duration: 0.45 }}
-          className="rounded-3xl border border-border bg-card/70 backdrop-blur-sm p-6 md:p-10 text-center max-w-4xl mx-auto"
+          className="text-center mb-8"
         >
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-xs font-bold mb-4">
-            About Xplorwing Premium Cabs
-          </span>
-          <h1 className="text-3xl md:text-4xl font-bold text-foreground tracking-tight mb-3">
-            Seamless Chauffeur-Driven Rides Across India
-          </h1>
-          <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto leading-relaxed mb-5">
-            Whether you need an on-time airport pickup, flexible local hourly rental, or a comfortable intercity outstation trip, Xplorwing Premium Cabs pairs clean executive vehicles with verified local drivers and upfront pricing.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs md:text-sm font-medium text-foreground/85">
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-primary-text" /> On-Time Guarantee
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-primary-text" /> Instant Online &amp; WhatsApp Booking
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-primary-text" /> 24/7 Live Trip Support
-            </span>
-          </div>
-        </motion.div>
-      </section>
-
-      {/* Key Features of Premium Cabs */}
-      <section className="container mx-auto px-4 py-8 md:py-10">
-        <div className="text-center mb-6 md:mb-8">
-          <h2 className="text-2xl md:text-3xl font-bold text-foreground">
-            Why Ride With Premium Cabs
+          <h2 className="text-2xl md:text-4xl font-bold text-foreground mb-2">
+            Why ride with Xplorwing
           </h2>
-          <p className="text-sm md:text-base text-muted-foreground mt-1">
-            Built for comfort, reliability, and peace of mind on every kilometer.
+          <p className="text-sm md:text-base text-muted-foreground max-w-xl mx-auto">
+            Reliable, comfortable, and transparent rides on every kilometer.
           </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-          {PREMIUM_FEATURES.map((f, i) => (
-            <motion.div
-              key={f.title}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.35, delay: i * 0.08 }}
-              className="glass-effect rounded-2xl p-5 md:p-6 text-center hover-lift border border-border/60"
-            >
-              <div className="w-11 h-11 rounded-xl bg-primary/15 flex items-center justify-center mx-auto mb-3.5">
-                <f.icon className="h-5 w-5 text-primary-text" />
-              </div>
-              <h3 className="text-base font-bold text-foreground mb-1.5">{f.title}</h3>
-              <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
-            </motion.div>
-          ))}
+        </motion.div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-5 justify-items-center w-fit mx-auto">
+          {PREMIUM_FEATURES.map((f, i) => {
+            const isDark = i % 2 === 0;
+            return (
+              <motion.div
+                key={f.title}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.35, delay: i * 0.06 }}
+                className={`rounded-2xl w-[165px] sm:w-[215px] aspect-square p-4 sm:p-5 border shadow-md hover:shadow-xl hover:-translate-y-1.5 hover:scale-[1.03] active:scale-[0.98] transition-all duration-300 dark:ring-1 dark:ring-white/5 flex flex-col justify-between text-left shrink-0 ${
+                  isDark
+                    ? "bg-[#005445]/90 border-[#005445]/90 text-white"
+                    : "bg-[#dffb5f]/90 border-[#005445]/10 text-[#005445]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider truncate ${
+                      isDark ? "text-white/75" : "text-[#005445]/75"
+                    }`}
+                  >
+                    {f.eyebrow}
+                  </span>
+                  <f.icon
+                    className={`h-4 w-4 shrink-0 ${
+                      isDark ? "text-[#E5F76D]" : "text-[#005445]"
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <h3
+                    className={`text-sm sm:text-base font-extrabold leading-tight mb-1 ${
+                      isDark ? "text-[#E5F76D]" : "text-[#005445]"
+                    }`}
+                  >
+                    {f.title}
+                  </h3>
+                  <p
+                    className={`text-[10px] sm:text-xs leading-snug line-clamp-3 ${
+                      isDark ? "text-white/80" : "text-[#005445]/80"
+                    }`}
+                  >
+                    {f.desc}
+                  </p>
+                </div>
+
+                <div>
+                  <span
+                    className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      isDark
+                        ? "bg-white/15 text-[#E5F76D]"
+                        : "bg-[#005445] text-[#E5F76D]"
+                    }`}
+                  >
+                    {f.pill}
+                  </span>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       </section>
 

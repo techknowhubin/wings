@@ -119,15 +119,65 @@ const outstationCabFaqCategories = [
   },
 ];
 
+const experiencesFaqCategories = [
+  {
+    label: "Experiences & Trips",
+    questions: [
+      {
+        q: "What is the difference between Group Trips and Custom Trips?",
+        a: "Group Trips follow fixed departure dates in comfortable AC Tempo Travellers or Urbania vans with a dedicated trip organizer. Custom Trips let your private group choose your preferred travel date and vehicle (Sedan, MUV, or SUV).",
+      },
+      {
+        q: "Are meals, entry tickets, and transport included?",
+        a: "Each experience clearly lists what is included — such as AC transport, trip organizer, breakfast or meals, and monument entry fees — right on the package page before checkout.",
+      },
+      {
+        q: "Where do pickups start from?",
+        a: "Currently, our curated day tours and weekend experiences start from Bangalore with convenient city pickup points shown during booking.",
+      },
+    ],
+  },
+  {
+    label: "Pricing & Group Savings",
+    questions: [
+      {
+        q: "How do Group Savings and coupon codes work?",
+        a: "Booking for larger groups automatically unlocks tiered group discounts, and you can also apply active promo codes or redeem eligible Wing Credits at checkout with zero hidden charges.",
+      },
+      {
+        q: "Can I pay 50% now and the rest later?",
+        a: "Eligible experiences support 50% partial payment at the time of booking, with the remaining balance payable before departure.",
+      },
+    ],
+  },
+  {
+    label: "Wing Pass & Safety",
+    questions: [
+      {
+        q: "What is KYC check-in with Wing Pass?",
+        a: "Wing Pass verifies traveller details via quick KYC so boarding and check-in with your trip organizer are fast, safe, and paperless.",
+      },
+      {
+        q: "Can I add multiple travellers in one booking?",
+        a: "Yes! You can enter details for all travellers during Step 1 of checkout, and saved co-travellers are mapped to your profile for 1-tap selection on future trips.",
+      },
+    ],
+  },
+];
+
 interface HomeFAQProps {
-  variant?: "default" | "outstation-cabs";
+  variant?: "default" | "outstation-cabs" | "experiences";
 }
 
 const HomeFAQ = ({ variant = "default" }: HomeFAQProps) => {
   const [activeCategory, setActiveCategory] = useState(0);
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const faqCategories =
-    variant === "outstation-cabs" ? outstationCabFaqCategories : defaultFaqCategories;
+    variant === "outstation-cabs"
+      ? outstationCabFaqCategories
+      : variant === "experiences"
+        ? experiencesFaqCategories
+        : defaultFaqCategories;
 
   const questions = faqCategories[activeCategory].questions;
 

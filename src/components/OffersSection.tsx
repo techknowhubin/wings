@@ -267,21 +267,13 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
 
   return (
     <section className="container mx-auto px-4 py-8 md:py-12">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h2 className="text-2xl md:text-3xl font-bold text-foreground">
-            Offers and Coupon Codes
-          </h2>
-          <p className="text-xs md:text-sm text-muted-foreground mt-0.5">
-            Apply promo codes at checkout on curated packages, cabs, and stays.
-          </p>
-        </div>
-        <Link
-          to="/offers"
-          className="inline-flex items-center gap-1 rounded-full bg-[#005445] text-[#E5F76D] hover:bg-[#163826] px-4 py-2 text-xs md:text-sm font-bold transition-colors"
-        >
-          View All Coupons <ChevronRight className="h-4 w-4" />
-        </Link>
+      <div className="mb-5">
+        <h2 className="text-2xl md:text-3xl font-bold text-foreground">
+          Offers and Coupon Codes
+        </h2>
+        <p className="text-xs md:text-sm text-muted-foreground mt-0.5">
+          Apply promo codes at checkout on curated packages, cabs, and stays.
+        </p>
       </div>
 
       {/* Category Bubbles */}
@@ -420,6 +412,16 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
 
       {/* Dynamic Wing Credits, Welcome Bonus & Referral Program */}
       <WingCreditsOffersBanner compact />
+
+      {/* View All Coupons button below Offers & Welcome Bonus / Referral cards, center-aligned */}
+      <div className="flex justify-center mt-6">
+        <Link
+          to="/offers"
+          className="inline-flex items-center gap-1 rounded-full bg-[#005445] text-[#E5F76D] hover:bg-[#004236] px-5 py-2 text-xs md:text-sm font-bold transition-colors shadow-sm"
+        >
+          View All Coupons <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
 
       {/* Terms & Conditions Modal */}
       {selectedOffer && (

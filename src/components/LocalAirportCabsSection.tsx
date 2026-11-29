@@ -864,25 +864,23 @@ export default function LocalAirportCabsSection() {
         {vehicleSelectDialog}
 
         {/* Mobile: swipe slider; Desktop: 2-column compact grid */}
-        <div className="overflow-hidden w-full md:overflow-visible">
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible snap-x snap-mandatory scroll-smooth gap-0 md:gap-6 w-full"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none", paddingBottom: 20, marginBottom: -20 }}
+          className="flex md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible hide-scrollbar snap-x snap-mandatory scroll-smooth gap-4 md:gap-6 w-full py-5 -my-5 px-1"
         >
           {/* Airport Transfer card */}
-          <div className="flex-shrink-0 w-full md:w-auto snap-center">
-            <div className="relative w-full h-[210px] sm:h-[225px] md:h-[235px] rounded-2xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.12)] group">
+          <div className="flex-shrink-0 w-[90%] md:w-auto snap-center">
+            <div className="relative w-full h-[170px] sm:h-[195px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
               <img src={airportCabsOriginalImg} alt="Airport Transfer Cabs" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#005445] text-[11px] font-bold shadow-sm">
                 ✈ Airport Pickup & Drop
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
                 <div className="text-white leading-tight">
-                  <p className="text-xs text-white/80">Starting from</p>
-                  <p className="text-base font-extrabold">₹1,099</p>
+                  <p className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-sm">Starting from</p>
+                  <p className="text-xl sm:text-2xl font-black tracking-tight drop-shadow-sm">₹1,099</p>
                 </div>
                 <button
                   onClick={() => openBookingFor("Airport Transfer")}
@@ -895,17 +893,17 @@ export default function LocalAirportCabsSection() {
           </div>
 
           {/* Local Rental card */}
-          <div className="flex-shrink-0 w-full md:w-auto snap-center">
-            <div className="relative w-full h-[210px] sm:h-[225px] md:h-[235px] rounded-2xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.12)] group">
+          <div className="flex-shrink-0 w-[90%] md:w-auto snap-center">
+            <div className="relative w-full h-[170px] sm:h-[195px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
               <img src={airportCabsImg} alt="Local Cabs (4hrs & 8hrs)" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#005445] text-[11px] font-bold shadow-sm">
                 🕒 4 Hrs & 8 Hrs Local
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
                 <div className="text-white leading-tight">
-                  <p className="text-xs text-white/80">Starting from</p>
-                  <p className="text-base font-extrabold">₹1,399</p>
+                  <p className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-sm">Starting from</p>
+                  <p className="text-xl sm:text-2xl font-black tracking-tight drop-shadow-sm">₹1,399</p>
                 </div>
                 <button
                   onClick={() => openBookingFor("4 Hours Local")}
@@ -916,7 +914,6 @@ export default function LocalAirportCabsSection() {
               </div>
             </div>
           </div>
-        </div>
         </div>
 
         {/* Pagination Dots for Mobile */}

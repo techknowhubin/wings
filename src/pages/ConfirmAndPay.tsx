@@ -137,6 +137,8 @@ const ConfirmAndPay = () => {
   // Wing Credits
   const [walletBalance, setWalletBalance] = useState(0);
   const [maxRedemptionPercentage, setMaxRedemptionPercentage] = useState(10);
+  const [maxRedemptionCap, setMaxRedemptionCap] = useState(0);
+  const [minBookingValue, setMinBookingValue] = useState(0);
   const [programEnabled, setProgramEnabled] = useState(true);
   const [useWingCredits, setUseWingCredits] = useState(false);
 
@@ -159,12 +161,15 @@ const ConfirmAndPay = () => {
       if (user) {
         const [walletRes, settingsRes] = await Promise.all([
           supabase.from('wallets').select('balance').eq('user_id', user.id).maybeSingle(),
-          supabase.from('wallet_settings').select('max_redemption_percentage, program_enabled').maybeSingle()
+          supabase.from('wallet_settings').select('max_redemption_percentage, max_redemption_cap, min_booking_value, program_enabled').maybeSingle()
         ]);
         if (walletRes.data) setWalletBalance(Number(walletRes.data.balance || 0));
         if (settingsRes.data) {
-          setMaxRedemptionPercentage(Number(settingsRes.data.max_redemption_percentage || 10));
-          setProgramEnabled(Boolean(settingsRes.data.program_enabled ?? true));
+          const ws: any = settingsRes.data;
+          setMaxRedemptionPercentage(Number(ws.max_redemption_percentage ?? 10));
+          setMaxRedemptionCap(Number(ws.max_redemption_cap ?? 0));
+          setMinBookingValue(Number(ws.min_booking_value ?? 0));
+          setProgramEnabled(Boolean(ws.program_enabled ?? true));
         }
       }
 
@@ -433,13 +438,16 @@ const ConfirmAndPay = () => {
     return (couponBase * appliedCoupon.value) / 100;
   }, [appliedCoupon, booking, normalBookingFee, isLocalOrAirport, baseTotal]);
 
-  const maxRedeemableCredits = useMemo(() => {
-    if (!booking) return 0;
-    const rawMax = (baseTotal * maxRedemptionPercentage) / 100;
-    return Math.min(rawMax, walletBalance);
-  }, [baseTotal, maxRedemptionPercentage, walletBalance, booking]);
+  const meetsMinBookingValue = minBookingValue <= 0 || baseTotal >= minBookingValue;
 
-  const wingCreditsDiscountAmount = useWingCredits ? maxRedeemableCredits : 0;
+  const maxRedeemableCredits = useMemo(() => {
+    if (!booking || !programEnabled || !meetsMinBookingValue) return 0;
+    const rawPct = (baseTotal * Math.min(100, Math.max(0, maxRedemptionPercentage))) / 100;
+    const capped = maxRedemptionCap > 0 ? Math.min(rawPct, maxRedemptionCap) : rawPct;
+    return Math.min(Math.round(capped * 100) / 100, walletBalance);
+  }, [baseTotal, maxRedemptionPercentage, maxRedemptionCap, meetsMinBookingValue, programEnabled, walletBalance, booking]);
+
+  const wingCreditsDiscountAmount = useWingCredits && programEnabled && meetsMinBookingValue ? maxRedeemableCredits : 0;
 
   const fullBaseAmount = baseTotal;
   const gstAmount = gstEnabled ? (fullBaseAmount * gstPercentage) / 100 : 0;
@@ -1282,21 +1290,29 @@ const ConfirmAndPay = () => {
                       Available: <span className="font-semibold text-foreground">{booking?.currencySymbol}{formatAmount(walletBalance)}</span>
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      You can use up to <span className="font-semibold">{booking?.currencySymbol}{formatAmount(maxRedeemableCredits)}</span> for this booking.
+                      {!meetsMinBookingValue ? (
+                        <>Min booking value <span className="font-semibold">{booking?.currencySymbol}{formatAmount(minBookingValue)}</span> required to redeem.</>
+                      ) : (
+                        <>
+                          You can use up to <span className="font-semibold">{booking?.currencySymbol}{formatAmount(maxRedeemableCredits)}</span> ({maxRedemptionPercentage}%{maxRedemptionCap > 0 ? `, max ${booking?.currencySymbol}${formatAmount(maxRedemptionCap)}` : ""}) for this booking.
+                        </>
+                      )}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      id="use-wing-credits"
-                      checked={useWingCredits}
-                      onChange={(e) => setUseWingCredits(e.target.checked)}
-                      className="h-4 w-4 rounded border-primary/30 accent-primary"
-                    />
-                    <Label htmlFor="use-wing-credits" className="text-xs font-semibold cursor-pointer">
-                      Apply
-                    </Label>
-                  </div>
+                  {meetsMinBookingValue && maxRedeemableCredits > 0 && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id="use-wing-credits"
+                        checked={useWingCredits}
+                        onChange={(e) => setUseWingCredits(e.target.checked)}
+                        className="h-4 w-4 rounded border-primary/30 accent-primary"
+                      />
+                      <Label htmlFor="use-wing-credits" className="text-xs font-semibold cursor-pointer">
+                        Apply
+                      </Label>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

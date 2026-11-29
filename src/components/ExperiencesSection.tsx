@@ -386,11 +386,11 @@ export default function ExperiencesSection() {
                           })}
                         </div>
                       )}
-                      <div className="mt-2 flex items-end gap-2">
-                        <span className="text-[10px] sm:text-xs font-medium leading-[1.1] text-white/90 drop-shadow-sm shrink-0 pb-[3px] sm:pb-1">
+                      <div className="mt-2 flex items-end gap-1">
+                        <span className="text-[7.5px] sm:text-[9px] font-medium leading-[1.05] text-white/90 drop-shadow-sm shrink-0 pb-[2px] sm:pb-[3px]">
                           Starting<br />from
                         </span>
-                        <span className="text-[45px] sm:text-[54px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">
+                        <span className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">
                           ₹{Number(pkg.adult_price).toLocaleString("en-IN")}
                         </span>
                       </div>

@@ -878,11 +878,11 @@ export default function LocalAirportCabsSection() {
                 ✈ Airport Pickup & Drop
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
-                <div className="text-white flex items-end gap-2">
-                  <span className="text-[10px] sm:text-xs font-medium leading-[1.1] text-white/90 drop-shadow-sm shrink-0 pb-[3px] sm:pb-1">
+                <div className="text-white flex items-end gap-1">
+                  <span className="text-[7.5px] sm:text-[9px] font-medium leading-[1.05] text-white/90 drop-shadow-sm shrink-0 pb-[2px] sm:pb-[3px]">
                     Starting<br />from
                   </span>
-                  <p className="text-[45px] sm:text-[54px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,099</p>
+                  <p className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,099</p>
                 </div>
                 <button
                   onClick={() => openBookingFor("Airport Transfer")}
@@ -904,11 +904,11 @@ export default function LocalAirportCabsSection() {
                 🕒 4 Hrs & 8 Hrs Local
               </span>
               <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
-                <div className="text-white flex items-end gap-2">
-                  <span className="text-[10px] sm:text-xs font-medium leading-[1.1] text-white/90 drop-shadow-sm shrink-0 pb-[3px] sm:pb-1">
+                <div className="text-white flex items-end gap-1">
+                  <span className="text-[7.5px] sm:text-[9px] font-medium leading-[1.05] text-white/90 drop-shadow-sm shrink-0 pb-[2px] sm:pb-[3px]">
                     Starting<br />from
                   </span>
-                  <p className="text-[45px] sm:text-[54px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,399</p>
+                  <p className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,399</p>
                 </div>
                 <button
                   onClick={() => openBookingFor("4 Hours Local")}

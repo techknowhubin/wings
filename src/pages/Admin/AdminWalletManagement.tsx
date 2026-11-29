@@ -21,12 +21,17 @@ export default function AdminWalletManagement() {
     referral_bonus: 200,
     welcome_local_bonus: 200,
     welcome_outstation_bonus: 500,
+    welcome_package_bonus: 0,
     referral_local_bonus: 300,
     referral_outstation_bonus: 500,
     package_referral_referrer_bonus: 250,
     package_referral_referee_bonus: 250,
     expiry_days: 90,
+    referral_expiry_days: 90,
     max_redemption_percentage: 10,
+    max_redemption_cap: 0,
+    min_booking_value: 0,
+    max_referrals_per_user: 0,
     program_enabled: true,
   });
   const [savingSettings, setSavingSettings] = useState(false);
@@ -55,12 +60,17 @@ export default function AdminWalletManagement() {
         referral_bonus: Number(serverSettings.referral_bonus),
         welcome_local_bonus: Number(serverSettings.welcome_local_bonus ?? 200),
         welcome_outstation_bonus: Number(serverSettings.welcome_outstation_bonus ?? 500),
+        welcome_package_bonus: Number((serverSettings as any).welcome_package_bonus ?? 0),
         referral_local_bonus: Number(serverSettings.referral_local_bonus ?? 300),
         referral_outstation_bonus: Number(serverSettings.referral_outstation_bonus ?? 500),
         package_referral_referrer_bonus: Number((serverSettings as any).package_referral_referrer_bonus ?? 250),
         package_referral_referee_bonus: Number((serverSettings as any).package_referral_referee_bonus ?? 250),
         expiry_days: Number(serverSettings.expiry_days),
+        referral_expiry_days: Number((serverSettings as any).referral_expiry_days ?? serverSettings.expiry_days ?? 90),
         max_redemption_percentage: Number(serverSettings.max_redemption_percentage),
+        max_redemption_cap: Number((serverSettings as any).max_redemption_cap ?? 0),
+        min_booking_value: Number((serverSettings as any).min_booking_value ?? 0),
+        max_referrals_per_user: Number((serverSettings as any).max_referrals_per_user ?? 0),
         program_enabled: Boolean(serverSettings.program_enabled),
       });
     }
@@ -83,27 +93,39 @@ export default function AdminWalletManagement() {
     }
   };
 
-  // Search Users
+  // Fetch All Users by default (filtered when searchQuery is typed)
   const { data: searchResults, isLoading: searching } = useQuery({
     queryKey: ["admin-user-search", searchQuery],
     queryFn: async () => {
-      if (!searchQuery.trim() || searchQuery.length < 3) return [];
-      const { data, error } = await supabase
+      const q = searchQuery.trim();
+      let query = supabase
         .from("profiles")
-        .select("id, full_name, display_name, email, phone")
-        .or(`full_name.ilike.%${searchQuery}%,email.ilike.%${searchQuery}%,phone.ilike.%${searchQuery}%`)
-        .limit(10);
+        .select("id, full_name, display_name, email, phone, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100);
+
+      if (q.length > 0) {
+        query = query.or(`full_name.ilike.%${q}%,display_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`);
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
       return data || [];
     },
-    enabled: searchQuery.length >= 3,
   });
 
-  // Fetch Selected User Wallet
+  // Fetch Selected User Wallet (expiring due credits first)
   const { data: userWallet, isLoading: walletLoading, refetch: refetchWallet } = useQuery({
     queryKey: ["admin-user-wallet", selectedUser?.id],
     queryFn: async () => {
       if (!selectedUser) return null;
+      try {
+        await supabase.rpc("expire_due_wallet_credits" as any, {
+          p_user_id: selectedUser.id,
+        });
+      } catch {
+        /* non-fatal */
+      }
       const { data, error } = await supabase.from("wallets").select("*").eq("user_id", selectedUser.id).maybeSingle();
       if (error && error.code !== "PGRST116") throw error;
       return data;
@@ -160,8 +182,34 @@ export default function AdminWalletManagement() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Wing Credits Management</h1>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={async () => {
+            try {
+              const { data: count, error: rpcErr } = await supabase.rpc("expire_due_wallet_credits" as any, {
+                p_user_id: null,
+              });
+              if (rpcErr) {
+                const { data: fnData, error: fnErr } = await supabase.functions.invoke("expire-wallet-credits");
+                if (fnErr) throw fnErr;
+                toast.success(fnData?.message || "Processed expired Wing Credits.");
+              } else {
+                toast.success(`Processed ${count ?? 0} expired Wing Credit lot(s).`);
+              }
+              if (selectedUser) {
+                refetchWallet();
+                refetchTx();
+              }
+            } catch (err: any) {
+              toast.error(err.message || "Failed to process expired credits.");
+            }
+          }}
+        >
+          <RefreshCw className="h-4 w-4 mr-2" /> Process Expired Credits
+        </Button>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -180,8 +228,8 @@ export default function AdminWalletManagement() {
               {settingsLoading ? (
                 <div className="flex items-center justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-primary-text" /></div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl">
-                  <div className="space-y-2 col-span-full">
+                <div className="space-y-8 max-w-3xl">
+                  <div className="space-y-2">
                     <Label className="flex items-center justify-between p-4 border border-border rounded-xl bg-muted/20">
                       <div>
                         <p className="font-semibold text-foreground">Enable Program</p>
@@ -194,97 +242,163 @@ export default function AdminWalletManagement() {
                     </Label>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Welcome Signup Bonus (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.signup_bonus}
-                      onChange={(e) => setSettings({ ...settings, signup_bonus: Number(e.target.value) })}
-                    />
+                  {/* WELCOME (new user, one-time) */}
+                  <div className="space-y-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border pb-2">
+                      WELCOME (new user, one-time)
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Welcome Credit: On Verified Signup (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.signup_bonus}
+                          onChange={(e) => setSettings({ ...settings, signup_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Welcome Credit: First Local/Airport Booking (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.welcome_local_bonus}
+                          onChange={(e) => setSettings({ ...settings, welcome_local_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Welcome Credit: First Outstation Booking (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.welcome_outstation_bonus}
+                          onChange={(e) => setSettings({ ...settings, welcome_outstation_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Welcome Credit: First Package Trip (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.welcome_package_bonus}
+                          onChange={(e) => setSettings({ ...settings, welcome_package_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Referral Signup Bonus (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.referral_bonus}
-                      onChange={(e) => setSettings({ ...settings, referral_bonus: Number(e.target.value) })}
-                    />
+                  {/* REFERRAL – Referee (friend who joins) */}
+                  <div className="space-y-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border pb-2">
+                      REFERRAL – Referee (friend who joins)
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Referee Credit: On Verified Signup via Referral (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.referral_bonus}
+                          onChange={(e) => setSettings({ ...settings, referral_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Referee Credit: First Package Trip (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.package_referral_referee_bonus}
+                          onChange={(e) => setSettings({ ...settings, package_referral_referee_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Welcome: First Local/Airport Booking (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.welcome_local_bonus}
-                      onChange={(e) => setSettings({ ...settings, welcome_local_bonus: Number(e.target.value) })}
-                    />
+                  {/* REFERRAL – Referrer (person who invited) */}
+                  <div className="space-y-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border pb-2">
+                      REFERRAL – Referrer (person who invited)
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Referrer Credit: Friend's First Local/Airport Booking (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.referral_local_bonus}
+                          onChange={(e) => setSettings({ ...settings, referral_local_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Referrer Credit: Friend's First Outstation Booking (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.referral_outstation_bonus}
+                          onChange={(e) => setSettings({ ...settings, referral_outstation_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Referrer Credit: Friend's First Package Trip (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.package_referral_referrer_bonus}
+                          onChange={(e) => setSettings({ ...settings, package_referral_referrer_bonus: Number(e.target.value) })}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Welcome: First Outstation Booking (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.welcome_outstation_bonus}
-                      onChange={(e) => setSettings({ ...settings, welcome_outstation_bonus: Number(e.target.value) })}
-                    />
+                  {/* RULES */}
+                  <div className="space-y-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border pb-2">
+                      RULES
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Welcome Credit Expiry (Days)</Label>
+                        <Input
+                          type="number"
+                          value={settings.expiry_days}
+                          onChange={(e) => setSettings({ ...settings, expiry_days: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Referral Credit Expiry (Days)</Label>
+                        <Input
+                          type="number"
+                          value={settings.referral_expiry_days}
+                          onChange={(e) => setSettings({ ...settings, referral_expiry_days: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Max Redemption per Booking (% of Base Fare)</Label>
+                        <Input
+                          type="number"
+                          value={settings.max_redemption_percentage}
+                          onChange={(e) => setSettings({ ...settings, max_redemption_percentage: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Max Redemption per Booking (₹ Cap)</Label>
+                        <Input
+                          type="number"
+                          value={settings.max_redemption_cap}
+                          onChange={(e) => setSettings({ ...settings, max_redemption_cap: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Min Booking Value to Use Credits (₹)</Label>
+                        <Input
+                          type="number"
+                          value={settings.min_booking_value}
+                          onChange={(e) => setSettings({ ...settings, min_booking_value: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Max Referrals Rewarded per User</Label>
+                        <Input
+                          type="number"
+                          value={settings.max_referrals_per_user}
+                          onChange={(e) => setSettings({ ...settings, max_referrals_per_user: Number(e.target.value) })}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Referral: Friend's First Local/Airport Booking (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.referral_local_bonus}
-                      onChange={(e) => setSettings({ ...settings, referral_local_bonus: Number(e.target.value) })}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Referral: Friend's First Outstation Booking (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.referral_outstation_bonus}
-                      onChange={(e) => setSettings({ ...settings, referral_outstation_bonus: Number(e.target.value) })}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Referral: Friend's First Package Trip — Referrer (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.package_referral_referrer_bonus}
-                      onChange={(e) => setSettings({ ...settings, package_referral_referrer_bonus: Number(e.target.value) })}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Referral: Friend's First Package Trip — Referee (₹)</Label>
-                    <Input
-                      type="number"
-                      value={settings.package_referral_referee_bonus}
-                      onChange={(e) => setSettings({ ...settings, package_referral_referee_bonus: Number(e.target.value) })}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Credit Expiry (Days)</Label>
-                    <Input 
-                      type="number" 
-                      value={settings.expiry_days} 
-                      onChange={(e) => setSettings({ ...settings, expiry_days: Number(e.target.value) })} 
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Max Redemption per Booking (%)</Label>
-                    <Input 
-                      type="number" 
-                      value={settings.max_redemption_percentage} 
-                      onChange={(e) => setSettings({ ...settings, max_redemption_percentage: Number(e.target.value) })} 
-                    />
-                  </div>
-
-                  <div className="col-span-full pt-4">
+                  <div className="pt-2">
                     <Button onClick={handleSaveSettings} disabled={savingSettings}>
                       {savingSettings ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
                       Save Configuration
@@ -301,29 +415,31 @@ export default function AdminWalletManagement() {
             {/* Search Panel */}
             <Card className="lg:col-span-1 h-fit">
               <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2"><Users className="h-5 w-5 text-[#005445]" /> Search User</CardTitle>
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Users className="h-5 w-5 text-[#005445] dark:text-[#E5F76D]" /> Users ({searchResults?.length || 0})
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <Input 
-                  placeholder="Search by name, email or phone (min 3 chars)" 
+                  placeholder="Filter by name, email or phone..." 
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
                 
                 {searching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground mx-auto" />}
                 
-                <div className="divide-y divide-border border border-border rounded-xl overflow-hidden max-h-96 overflow-y-auto">
+                <div className="divide-y divide-border border border-border rounded-xl overflow-hidden max-h-[480px] overflow-y-auto">
                   {searchResults?.map((u: any) => (
                     <button
                       key={u.id}
                       onClick={() => setSelectedUser(u)}
-                      className={`w-full text-left p-3 text-sm transition-colors ${selectedUser?.id === u.id ? "bg-primary/10 text-primary-text" : "hover:bg-muted"}`}
+                      className={`w-full text-left p-3 text-sm transition-colors ${selectedUser?.id === u.id ? "bg-primary/15 text-primary-text" : "hover:bg-muted"}`}
                     >
                       <p className="font-semibold truncate">{u.full_name || u.display_name || "Unknown"}</p>
                       <p className="text-xs text-muted-foreground truncate">{u.email || u.phone}</p>
                     </button>
                   ))}
-                  {searchQuery.length >= 3 && searchResults?.length === 0 && !searching && (
+                  {searchResults?.length === 0 && !searching && (
                     <p className="p-4 text-center text-xs text-muted-foreground">No users found.</p>
                   )}
                 </div>
@@ -364,7 +480,7 @@ export default function AdminWalletManagement() {
                         <div className="grid grid-cols-3 gap-4 mb-6">
                           <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
                             <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider mb-1">Balance</p>
-                            <p className="text-2xl font-bold text-[#005445]">{INR(userWallet.balance)}</p>
+                            <p className="text-2xl font-bold text-[#005445] dark:text-[#E5F76D]">{INR(userWallet.balance)}</p>
                           </div>
                           <div className="p-4 rounded-xl bg-green-500/10 border border-green-500/20">
                             <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider mb-1">Lifetime Earned</p>

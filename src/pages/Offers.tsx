@@ -4,6 +4,7 @@ import { Helmet } from "react-helmet-async";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Marquee from "@/components/Marquee";
+import { WingCreditsOffersBanner } from "@/components/WingCreditsOffersBanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -292,6 +293,9 @@ export default function Offers() {
             />
           </div>
         </div>
+
+        {/* Dynamic Wing Credits, Welcome Bonus & Referral Program */}
+        <WingCreditsOffersBanner />
 
         {/* Coupons Grid */}
         {loading ? (

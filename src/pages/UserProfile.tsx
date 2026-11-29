@@ -338,8 +338,12 @@ export default function UserProfile() {
 
   const buildReferralMessage = () => {
     const link = `${window.location.origin}/signup?ref=${referralCode}`;
-    const pkgRefAmt = Number((walletSettings as any)?.package_referral_referee_bonus ?? 250);
-    return `Refer a friend, you both get ₹${pkgRefAmt} on Xplorwing! Sign up with my code ${referralCode} and complete your first trip to earn ₹${pkgRefAmt} Wing Credits:\n${link}`;
+    const ws: any = walletSettings || {};
+    const pkgRefAmt = Number(ws.package_referral_referee_bonus || ws.package_referral_referrer_bonus || ws.referral_bonus || 0);
+    if (pkgRefAmt > 0) {
+      return `Join me on Xplorwing and earn ₹${pkgRefAmt.toLocaleString("en-IN")} Wing Credits! Sign up with my code ${referralCode} and complete your first trip:\n${link}`;
+    }
+    return `Join me on Xplorwing! Sign up with my referral code ${referralCode} to explore curated trips & cabs:\n${link}`;
   };
 
   const handleCopyReferral = () => {
@@ -567,6 +571,31 @@ export default function UserProfile() {
     },
   });
 
+  // Fetch User's Live Wallet Balance (auto-expiring due credits first)
+  const { data: userWallet } = useQuery({
+    queryKey: ["user-wallet-summary", user?.id],
+    queryFn: async () => {
+      if (!user) return null;
+      try {
+        const { error: rpcErr } = await supabase.rpc("expire_due_wallet_credits" as any, {
+          p_user_id: user.id,
+        });
+        if (rpcErr) {
+          await supabase.functions.invoke("expire-wallet-credits");
+        }
+      } catch {
+        /* non-fatal */
+      }
+      const { data } = await supabase
+        .from("wallets")
+        .select("balance, total_earned, total_redeemed")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      return data || { balance: 0, total_earned: 0, total_redeemed: 0 };
+    },
+    enabled: !!user,
+  });
+
   // My Coupons: fetch coupons from hosts the user has booked with
   const { data: myCoupons = [], isLoading: couponsLoading } = useQuery({
     queryKey: ["my-coupons", user?.id],
@@ -785,8 +814,28 @@ export default function UserProfile() {
 
         {/* Mobile bottom nav — hidden */}
 
+        {/* Mobile horizontal section nav */}
+        <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+          {navItems.map((item) => (
+            <button
+              key={item.section}
+              type="button"
+              onClick={() => navigateSection(item.section)}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium whitespace-nowrap border transition-colors shrink-0",
+                activeSection === item.section
+                  ? "bg-[#005445] text-[#E5F76D] border-[#005445]"
+                  : "bg-card text-muted-foreground border-border hover:text-foreground"
+              )}
+            >
+              <item.icon className="h-3.5 w-3.5" />
+              {item.label}
+            </button>
+          ))}
+        </div>
+
         {/* Main Content */}
-        <main className="flex-1">
+        <main className="flex-1 min-w-0">
           <motion.div
             key={activeSection}
             initial={{ opacity: 0, y: 10 }}
@@ -797,7 +846,12 @@ export default function UserProfile() {
             {activeSection === "profile" && (
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                  <h1 className="text-2xl font-bold text-foreground">My Profile</h1>
+                  <div>
+                    <h1 className="text-2xl font-bold text-foreground">My Profile</h1>
+                    <p className="text-xs sm:text-sm text-muted-foreground">
+                      Manage your account details, saved travellers, bookings, and rewards.
+                    </p>
+                  </div>
                   <Button
                     variant={editing ? "default" : "outline"}
                     size="sm"
@@ -806,6 +860,103 @@ export default function UserProfile() {
                     {editing ? <><Save className="h-4 w-4 mr-1" /> Save Changes</> : <><Edit2 className="h-4 w-4 mr-1" /> Edit</>}
                   </Button>
                 </div>
+
+                {/* Account Overview Quick Stats */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigateSection("bookings")}
+                    className="p-4 rounded-2xl border border-border bg-card hover:border-primary-text/40 text-left transition-all"
+                  >
+                    <p className="text-xs text-muted-foreground">Total Bookings</p>
+                    <p className="text-xl font-bold text-foreground mt-1">{bookings.length}</p>
+                    <span className="text-[11px] text-primary-text font-medium inline-flex items-center gap-0.5 mt-1">
+                      View history <ChevronRight className="h-3 w-3" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateSection("wallet")}
+                    className="p-4 rounded-2xl border border-border bg-card hover:border-primary-text/40 text-left transition-all"
+                  >
+                    <p className="text-xs text-muted-foreground">Wing Credits</p>
+                    <p className="text-xl font-bold text-primary-text mt-1">
+                      ₹{Number(userWallet?.balance || 0).toLocaleString("en-IN")}
+                    </p>
+                    <span className="text-[11px] text-primary-text font-medium inline-flex items-center gap-0.5 mt-1">
+                      View wallet <ChevronRight className="h-3 w-3" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateSection("kyc")}
+                    className="p-4 rounded-2xl border border-border bg-card hover:border-primary-text/40 text-left transition-all"
+                  >
+                    <p className="text-xs text-muted-foreground">KYC Verification</p>
+                    <p className="text-base font-bold text-foreground mt-1 capitalize">
+                      {overallKycStatus.replace(/_/g, " ")}
+                    </p>
+                    <span className="text-[11px] text-primary-text font-medium inline-flex items-center gap-0.5 mt-1">
+                      {kycVerifiedCount}/{kycDocs.length} docs <ChevronRight className="h-3 w-3" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateSection("travellers")}
+                    className="p-4 rounded-2xl border border-border bg-card hover:border-primary-text/40 text-left transition-all"
+                  >
+                    <p className="text-xs text-muted-foreground">Saved Travellers</p>
+                    <p className="text-xl font-bold text-foreground mt-1">{savedTravellers.length}</p>
+                    <span className="text-[11px] text-primary-text font-medium inline-flex items-center gap-0.5 mt-1">
+                      Manage <ChevronRight className="h-3 w-3" />
+                    </span>
+                  </button>
+                </div>
+
+                {/* Recent Bookings Snapshot */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                    <div>
+                      <CardTitle className="text-base">Recent Bookings</CardTitle>
+                      <CardDescription>Your latest trips and reservations</CardDescription>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => navigateSection("bookings")}>
+                      View All
+                    </Button>
+                  </CardHeader>
+                  <CardContent>
+                    {bookings.length === 0 ? (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2">
+                        <p className="text-sm text-muted-foreground">
+                          No bookings yet. Explore packages and cab transfers to plan your next trip.
+                        </p>
+                        <Button size="sm" onClick={() => navigate("/experiences")} className="shrink-0">
+                          Explore Packages
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {bookings.slice(0, 2).map((b: any) => (
+                          <div
+                            key={b.id}
+                            onClick={() => setSelectedBooking(b)}
+                            className="p-3 rounded-xl border border-border bg-muted/20 hover:bg-muted/40 cursor-pointer flex items-center justify-between gap-3 transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-foreground truncate">{b.listing_title}</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {format(new Date(b.start_date), "MMM d, yyyy")} · ₹{Number(b.total_price || 0).toLocaleString("en-IN")}
+                              </p>
+                            </div>
+                            <Badge variant="outline" className={cn("text-[10px] capitalize shrink-0", statusColor[b.booking_status] || "")}>
+                              {b.booking_status}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
                 <Card>
                   <CardContent className="p-6">
@@ -1817,8 +1968,11 @@ export default function UserProfile() {
                   <CardContent className="space-y-3">
                     <div className="flex items-center justify-between p-3 rounded-xl border border-border">
                       <div>
-                        <p className="text-sm font-medium text-foreground">Current Device</p>
-                        <p className="text-xs text-muted-foreground">Chrome • Active now</p>
+                        <p className="text-sm font-medium text-foreground">Current Session</p>
+                        <p className="text-xs text-muted-foreground">
+                          {/Edg/.test(navigator.userAgent) ? "Edge" : /Chrome/.test(navigator.userAgent) ? "Chrome" : /Firefox/.test(navigator.userAgent) ? "Firefox" : /Safari/.test(navigator.userAgent) ? "Safari" : "Browser"}
+                          {user?.last_sign_in_at ? ` • Last active ${format(new Date(user.last_sign_in_at), "MMM d, h:mm a")}` : " • Active now"}
+                        </p>
                       </div>
                       <Badge variant="outline" className="text-accent border-accent/30 text-[10px]">Current</Badge>
                     </div>
@@ -2028,10 +2182,40 @@ export default function UserProfile() {
                           Invite Friends &amp; Earn Wing Credits
                         </h3>
                         <p className="text-sm text-muted-foreground mt-1">
-                          Refer a friend, you both get ₹{Number((walletSettings as any)?.package_referral_referrer_bonus ?? 250).toLocaleString("en-IN")} Wing Credits for each new friend who signs up with your link and completes their first trip!
+                          {Number((walletSettings as any)?.package_referral_referrer_bonus || 0) > 0
+                            ? `Earn ₹${Number((walletSettings as any)?.package_referral_referrer_bonus).toLocaleString("en-IN")} Wing Credits (and your friend gets ₹${Number((walletSettings as any)?.package_referral_referee_bonus || 0).toLocaleString("en-IN")}) when they sign up with your link and complete their first trip!`
+                            : "Share your referral link with friends to unlock Wing Credits rewards configured by Xplorwing."}
                         </p>
                       </div>
                       <CardContent className="p-6 space-y-4">
+                        {/* Dynamic Referral Rewards Breakdown from Admin Wallet Settings */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          <div className="rounded-xl border border-border bg-muted/25 p-3">
+                            <p className="text-[11px] text-muted-foreground">Signup Bonus</p>
+                            <p className="text-base font-bold text-primary-text mt-0.5">
+                              ₹{Number((walletSettings as any)?.referral_bonus || 0).toLocaleString("en-IN")}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-border bg-muted/25 p-3">
+                            <p className="text-[11px] text-muted-foreground">Package Trip (You)</p>
+                            <p className="text-base font-bold text-primary-text mt-0.5">
+                              ₹{Number((walletSettings as any)?.package_referral_referrer_bonus || 0).toLocaleString("en-IN")}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-border bg-muted/25 p-3">
+                            <p className="text-[11px] text-muted-foreground">Package Trip (Friend)</p>
+                            <p className="text-base font-bold text-primary-text mt-0.5">
+                              ₹{Number((walletSettings as any)?.package_referral_referee_bonus || 0).toLocaleString("en-IN")}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-border bg-muted/25 p-3">
+                            <p className="text-[11px] text-muted-foreground">Cab Referral</p>
+                            <p className="text-base font-bold text-primary-text mt-0.5">
+                              ₹{Number((walletSettings as any)?.referral_outstation_bonus || (walletSettings as any)?.referral_local_bonus || 0).toLocaleString("en-IN")}
+                            </p>
+                          </div>
+                        </div>
+
                         <div>
                           <Label className="text-sm font-medium mb-2 block">Your Referral Code</Label>
                           <div className="flex gap-2">
@@ -2074,7 +2258,11 @@ export default function UserProfile() {
                           <ol className="text-sm text-muted-foreground space-y-1 list-decimal list-inside">
                             <li>Share your unique referral link with friends who are new to Xplorwing</li>
                             <li>Friend signs up on Xplorwing using your referral link</li>
-                            <li>Refer a friend, you both get ₹{Number((walletSettings as any)?.package_referral_referrer_bonus ?? 250).toLocaleString("en-IN")} Wing Credits once their first trip is marked Completed</li>
+                            <li>
+                              {Number((walletSettings as any)?.package_referral_referrer_bonus || 0) > 0
+                                ? `You earn ₹${Number((walletSettings as any)?.package_referral_referrer_bonus).toLocaleString("en-IN")} Wing Credits once their first trip is marked Completed`
+                                : "You earn Wing Credits once their first trip is marked Completed"}
+                            </li>
                             <li>Credits are automatically reversed if the referred booking is cancelled or refunded</li>
                           </ol>
                         </div>

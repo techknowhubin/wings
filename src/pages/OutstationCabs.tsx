@@ -348,9 +348,9 @@ const OutstationCabs = () => {
 
 
       <main className="flex-grow flex flex-col">
+        <ExperiencesSection />
         <OffersSection />
         <LocalAirportCabsSection />
-        <ExperiencesSection />
         <div className="pt-2 md:pt-16">
           <CabFareSection />
         </div>

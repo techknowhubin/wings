@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { MiniFlipCountdown } from "@/components/package-detail/CountdownTimer";
+import { WingCreditsOffersBanner } from "@/components/WingCreditsOffersBanner";
 
 interface HomeOffer {
   id: string;
@@ -387,6 +388,9 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
           </div>
         </div>
       )}
+
+      {/* Dynamic Wing Credits, Welcome Bonus & Referral Program */}
+      <WingCreditsOffersBanner compact />
 
       {/* Terms & Conditions Modal */}
       {selectedOffer && (

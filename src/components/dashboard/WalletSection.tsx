@@ -18,11 +18,21 @@ import { useAuth } from '@/hooks/useAuth';
 export function WalletSection() {
   const { user } = useAuth();
 
-  // Fetch Wallet Data
+  // Fetch Wallet Data (auto-expiring any due Wing Credits first)
   const { data: wallet, isLoading: walletLoading } = useQuery({
     queryKey: ['user-wallet', user?.id],
     queryFn: async () => {
       if (!user) return null;
+      try {
+        const { error: rpcErr } = await supabase.rpc('expire_due_wallet_credits' as any, {
+          p_user_id: user.id,
+        });
+        if (rpcErr) {
+          await supabase.functions.invoke('expire-wallet-credits');
+        }
+      } catch {
+        /* non-fatal */
+      }
       const { data, error } = await supabase
         .from('wallets')
         .select('*')
@@ -232,8 +242,15 @@ export function WalletSection() {
                           {tx.amount > 0 ? '+' : ''}{INR(tx.amount)}
                         </p>
                         {tx.expiry_date && tx.amount > 0 && tx.status === 'completed' && (
-                          <p className="text-[10px] text-muted-foreground mt-1">
-                            Exp. {format(new Date(tx.expiry_date), 'MMM dd')}
+                          <p
+                            className={`text-[10px] mt-1 font-medium ${
+                              new Date(tx.expiry_date) <= new Date()
+                                ? 'text-destructive'
+                                : 'text-muted-foreground'
+                            }`}
+                          >
+                            {new Date(tx.expiry_date) <= new Date() ? 'Expired' : 'Exp.'}{' '}
+                            {format(new Date(tx.expiry_date), 'MMM dd')}
                           </p>
                         )}
                       </div>

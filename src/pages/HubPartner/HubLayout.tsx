@@ -102,6 +102,7 @@ export default function HubLayout() {
         { label: 'Outstation Cabs', to: `${baseUrl}/outstation-cabs`, icon: Car },
         { label: 'Airport & Local Rentals', to: `${baseUrl}/local-cabs`, icon: Car },
         { label: 'Marketplace Bookings', to: `${baseUrl}/marketplace-bookings`, icon: ShoppingBag },
+        { label: 'Manual Cab Bookings', to: `${baseUrl}/manual-bookings`, icon: Car },
         { label: 'Walk-In Enquiries', to: `${baseUrl}/walkin-enquiries`, icon: PhoneIncoming },
         { label: 'Traveller Assistance', to: `${baseUrl}/traveller-assistance`, icon: HeadphonesIcon },
       ],
@@ -126,6 +127,7 @@ export default function HubLayout() {
       items: [
         { label: 'Assigned Packages', to: `${baseUrl}/experiences`, icon: Map },
         { label: 'Package Bookings', to: `${baseUrl}/experiences/bookings`, icon: Map },
+        { label: 'Manual Experience Bookings', to: `${baseUrl}/experiences/manual-bookings`, icon: CalendarCheck },
       ],
     },
     {

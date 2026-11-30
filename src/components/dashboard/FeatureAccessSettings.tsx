@@ -18,7 +18,7 @@ const ALL_LISTING_TYPES = [
   { key: 'resorts',     icon: Palmtree, label: 'Resorts' },
   { key: 'cars',        icon: Car,     label: 'Car Rentals' },
   { key: 'bikes',       icon: Bike,    label: 'Bike Rentals' },
-  { key: 'experiences', icon: Compass, label: 'Packages/Experiences' },
+  { key: 'experiences', icon: Compass, label: 'Tour Packages' },
 ] as const;
 
 export function FeatureAccessSettings() {

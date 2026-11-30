@@ -438,7 +438,7 @@ export default function PackageCoupons() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Package Coupons & Marketing</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Experience Coupons &amp; Marketing</h1>
           <p className="text-sm text-muted-foreground">
             Manage rule-based package discounts, booking cutoffs, urgency thresholds, and marketing analytics.
           </p>
@@ -626,7 +626,7 @@ export default function PackageCoupons() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Top Packages by Bookings</CardTitle>
+              <CardTitle className="text-base">Top Experiences by Bookings</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               {topPackages.length === 0 ? (
@@ -849,8 +849,8 @@ export default function PackageCoupons() {
                   onChange={(e) => setForm({ ...form, applies_to: e.target.value as CouponForm["applies_to"] })}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
-                  <option value="all">All Packages</option>
-                  <option value="specific">Specific Packages</option>
+                  <option value="all">All Experiences</option>
+                  <option value="specific">Specific Experiences</option>
                   <option value="category">Category</option>
                   <option value="destination">Destination</option>
                 </select>

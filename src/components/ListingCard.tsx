@@ -18,6 +18,7 @@ interface ListingCardProps {
     discount14?: number;
     discount30?: number;
   };
+  detailPath?: string;
 }
 
 const ListingCard = ({ 
@@ -30,11 +31,13 @@ const ListingCard = ({
   type = "stay",
   id = "1",
   hostName,
-  longStayDiscounts
+  longStayDiscounts,
+  detailPath
 }: ListingCardProps) => {
   const [isWishlisted, setIsWishlisted] = useState(false);
 
   const getDetailPath = () => {
+    if (detailPath) return detailPath;
     switch(type) {
       case "bike": return `/bikes/${id}`;
       case "car": return `/cars/${id}`;

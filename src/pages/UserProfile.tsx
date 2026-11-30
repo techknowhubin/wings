@@ -29,6 +29,8 @@ import { uploadImage } from "@/lib/r2-upload";
 import { useTheme } from "@/components/ThemeProvider";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { generateInvoicePDF } from "@/lib/invoice";
+import { formatOrderNumber, getChannelBadgeLabel } from "@/lib/orderNumber";
 import { DynamicLogo } from "@/components/DynamicLogo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO, isValid } from "date-fns";
@@ -1474,12 +1476,18 @@ export default function UserProfile() {
                                   <Calendar className="h-6 w-6 text-muted-foreground" />
                                 </div>
                               )}
-                              <div>
+                                <div>
                                 <p className="font-semibold text-foreground">{selectedBooking.listing_title}</p>
                                 {selectedBooking.listing_location && (
                                   <p className="text-xs text-muted-foreground mt-0.5">{selectedBooking.listing_location}</p>
                                 )}
-                                <Badge variant="outline" className="mt-1.5 capitalize text-[10px]">{selectedBooking.listing_type}</Badge>
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                  <Badge variant="outline" className="capitalize text-[10px]">{selectedBooking.listing_type}</Badge>
+                                  <Badge variant="secondary" className="font-mono text-[10px]">{formatOrderNumber(selectedBooking)}</Badge>
+                                  {selectedBooking.booking_channel && (
+                                    <Badge variant="outline" className="text-[10px]">{getChannelBadgeLabel(selectedBooking.booking_channel)}</Badge>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
@@ -1641,6 +1649,27 @@ export default function UserProfile() {
                                 </div>
                               )}
                             </div>
+
+                            <Separator />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="w-full gap-2"
+                              onClick={() =>
+                                generateInvoicePDF({
+                                  ...selectedBooking,
+                                  service_title: selectedBooking.listing_title,
+                                  base_amount:
+                                    selectedBooking.base_amount ??
+                                    Number(selectedBooking.total_price || 0) + Number(selectedBooking.wing_credits_used || 0),
+                                  wing_credits_used: Number(selectedBooking.wing_credits_used || 0),
+                                  final_amount: Number(selectedBooking.total_price || 0),
+                                })
+                              }
+                            >
+                              <FileText className="h-4 w-4" />
+                              Download GST Invoice
+                            </Button>
 
                             {/* Booking ID and Actions */}
                             <div className="pt-3 border-t border-border flex flex-col gap-3">

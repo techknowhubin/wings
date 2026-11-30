@@ -70,7 +70,7 @@ export function AddExperienceForm() {
         itinerary: null,
         latitude: null, longitude: null, slug: null, tags: null,
       });
-      toast.success('Experience listing created!');
+      toast.success('Tour package listing created!');
       navigate('/host/experiences');
     } catch (error: any) {
       toast.error(error.message || 'Failed to create listing');
@@ -85,7 +85,7 @@ export function AddExperienceForm() {
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => navigate('/host/experiences')}><ArrowLeft className="h-5 w-5" /></Button>
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Add New Experience</h1>
+          <h1 className="text-2xl font-bold text-foreground">Add New Tour Package</h1>
           <p className="text-muted-foreground">Create a new tour or activity listing</p>
         </div>
       </div>
@@ -96,7 +96,7 @@ export function AddExperienceForm() {
             <CardHeader><CardTitle>Basic Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div><Label>Title *</Label><Input value={form.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Sunset Trek to Triund Peak" /></div>
-              <div><Label>Description</Label><Textarea value={form.description} onChange={e => set('description', e.target.value)} placeholder="Describe the experience..." rows={4} /></div>
+              <div><Label>Description</Label><Textarea value={form.description} onChange={e => set('description', e.target.value)} placeholder="Describe the tour package..." rows={4} /></div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div><Label>Location *</Label><Input value={form.location} onChange={e => set('location', e.target.value)} placeholder="e.g. McLeod Ganj, Himachal Pradesh" /></div>
                 <div><Label>Category</Label>
@@ -177,7 +177,7 @@ export function AddExperienceForm() {
             </CardContent>
           </Card>
           <Button type="submit" className="w-full" disabled={createExperience.isPending}>
-            <Save className="h-4 w-4 mr-2" />{createExperience.isPending ? 'Creating...' : 'Create Experience Listing'}
+            <Save className="h-4 w-4 mr-2" />{createExperience.isPending ? 'Creating...' : 'Create Tour Package'}
           </Button>
         </div>
       </form>

@@ -73,7 +73,7 @@ const ALL_LISTING_TYPES = [
   { key: 'resorts',     icon: Palmtree, label: 'Resorts',               path: '/host/resorts' },
   { key: 'cars',        icon: Car,     label: 'Car Rentals',            path: '/host/cars' },
   { key: 'bikes',       icon: Bike,    label: 'Bike Rentals',           path: '/host/bikes' },
-  { key: 'experiences', icon: Compass, label: 'Packages/Experiences',   path: '/host/experiences' },
+  { key: 'experiences', icon: Compass, label: 'Tour Packages',   path: '/host/experiences' },
 ] as const;
 
 type ListingTypeKey = typeof ALL_LISTING_TYPES[number]['key'];

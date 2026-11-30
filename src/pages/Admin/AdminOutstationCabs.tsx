@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,6 +30,7 @@ function getTripType(b: any): string {
 }
 
 export default function AdminOutstationCabs() {
+  const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
 
@@ -196,7 +198,11 @@ export default function AdminOutstationCabs() {
                   <TableRow><TableCell colSpan={8} className="text-center py-10 text-muted-foreground">No outstation bookings match the current filters.</TableCell></TableRow>
                 )}
                 {(bookings ?? []).map((b: any) => (
-                  <TableRow key={b.booking_id}>
+                  <TableRow
+                    key={b.booking_id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => navigate(`/admin/outstation-cabs/${b.booking_id}`)}
+                  >
                     <TableCell><code className="text-xs font-mono text-muted-foreground">XPO-{b.booking_id?.slice(0, 6).toUpperCase()}</code></TableCell>
                     <TableCell>
                       <div className="flex flex-col">
@@ -231,8 +237,8 @@ export default function AdminOutstationCabs() {
                       </div>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(b.created_at), { addSuffix: true })}</TableCell>
-                    <TableCell>
-                       <Button variant="outline" size="sm" className="text-xs" onClick={() => setSelectedBooking(b)}>View Details</Button>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                       <Button variant="outline" size="sm" className="text-xs" onClick={() => navigate(`/admin/outstation-cabs/${b.booking_id}`)}>View Details</Button>
                     </TableCell>
                   </TableRow>
                 ))}

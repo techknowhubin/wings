@@ -35,6 +35,7 @@ interface ServiceListing {
   rating: number;
   image: string;
   type: ServiceType;
+  detailPath?: string;
   lat?: number;
   lng?: number;
   description?: string;
@@ -222,6 +223,27 @@ const DestinationDetail = () => {
             rating: Number(e.rating),
             image: e.images?.[0]?.startsWith('http') ? e.images[0] : getFallbackImage("experience", i),
             type: "experience",
+            detailPath: `/tour-packages/${e.id}`,
+            lat: coords?.lat ? coords.lat + (Math.random() - 0.5) * 0.05 : undefined,
+            lng: coords?.lng ? coords.lng + (Math.random() - 0.5) * 0.05 : undefined,
+          });
+        });
+        // Fetch curated tour_packages matching destination or name
+        const { data: tourPackages } = await supabase
+          .from("tour_packages")
+          .select("id, name, destination, adult_price, cover_image, slug")
+          .eq("status", "published")
+          .or(`destination.ilike.%${displayName}%,name.ilike.%${displayName}%`);
+
+        tourPackages?.forEach((p: any, i: number) => {
+          allListings.push({
+            id: p.slug || p.id,
+            title: p.name,
+            location: p.destination || displayName,
+            price: `₹${Number(p.adult_price || 0).toLocaleString("en-IN")}/person`,
+            rating: 0,
+            image: p.cover_image?.startsWith("http") ? p.cover_image : getFallbackImage("experience", i),
+            type: "experience",
             lat: coords?.lat ? coords.lat + (Math.random() - 0.5) * 0.05 : undefined,
             lng: coords?.lng ? coords.lng + (Math.random() - 0.5) * 0.05 : undefined,
           });
@@ -230,28 +252,7 @@ const DestinationDetail = () => {
         console.error("Error fetching listings:", error);
       }
 
-      // If no DB results, show demo listings
-      if (allListings.length === 0) {
-        const demoListings: ServiceListing[] = [
-          { id: "demo-1", title: `${displayName} Heritage Stay`, location: displayName, price: "₹1,500/night", rating: 4.7, image: getFallbackImage("stay", 0), type: "stay" },
-          { id: "demo-2", title: `${displayName} Lake View Cottage`, location: displayName, price: "₹2,200/night", rating: 4.8, image: getFallbackImage("stay", 1), type: "stay" },
-          { id: "demo-3", title: `${displayName} Mountain Retreat`, location: displayName, price: "₹1,800/night", rating: 4.5, image: getFallbackImage("stay", 2), type: "stay" },
-          { id: "demo-4", title: `Sedan for ${displayName} Tour`, location: displayName, price: "₹1,200/day", rating: 4.6, image: getFallbackImage("car", 0), type: "car" },
-          { id: "demo-5", title: `Royal Enfield in ${displayName}`, location: displayName, price: "₹800/day", rating: 4.9, image: getFallbackImage("bike", 0), type: "bike" },
-          { id: "demo-6", title: `Sunrise Trek at ${displayName}`, location: displayName, price: "₹500/person", rating: 4.8, image: getFallbackImage("experience", 0), type: "experience" },
-        ];
-        // Add coordinates to demo listings
-        demoListings.forEach((l) => {
-          if (coords) {
-            l.lat = coords.lat + (Math.random() - 0.5) * 0.04;
-            l.lng = coords.lng + (Math.random() - 0.5) * 0.04;
-          }
-        });
-        setListings(demoListings);
-      } else {
-        setListings(allListings);
-      }
-
+      setListings(allListings);
       setLoading(false);
     };
 
@@ -451,6 +452,7 @@ const DestinationDetail = () => {
                     rating={listing.rating}
                     type={listing.type}
                     id={listing.id}
+                    detailPath={listing.detailPath}
                     delay={index * 0.04}
                   />
                 ))}

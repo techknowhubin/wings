@@ -559,8 +559,9 @@ interface CabFareSectionProps {
 
 const CabFareSection = ({ variant = "previous", withContainer = false }: CabFareSectionProps) => {
   const { selectedCity } = useCity();
-  const currentCity: OriginCity = selectedCity === 'bangalore' ? 'bangalore' : 'hyderabad';
-  const defaultState: DestinationState = currentCity === 'bangalore' ? 'karnataka' : 'telangana';
+  // Outstation cab journeys originate from Bangalore
+  const currentCity: OriginCity = 'bangalore';
+  const defaultState: DestinationState = 'karnataka';
 
   const [selectedState, setSelectedState] = useState<DestinationState>(defaultState);
   const [cabFares, setCabFares] = useState<Record<OriginCity, Record<DestinationState, FareData[]>>>(emptyCityFares);

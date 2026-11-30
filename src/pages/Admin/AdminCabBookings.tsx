@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
@@ -21,6 +22,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function AdminCabBookings() {
+  const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
@@ -159,7 +161,11 @@ export default function AdminCabBookings() {
                   <TableRow><TableCell colSpan={12} className="text-center py-10 text-muted-foreground">No cab bookings match the current filters.</TableCell></TableRow>
                 )}
                 {(bookings ?? []).map((b: any) => (
-                  <TableRow key={b.booking_id}>
+                  <TableRow
+                    key={b.booking_id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => navigate(`/admin/cab-bookings/${b.booking_id}`)}
+                  >
                     <TableCell><code className="text-xs font-mono text-muted-foreground">XPA-{b.booking_id?.slice(0, 6).toUpperCase()}</code></TableCell>
                     <TableCell className="text-xs font-medium">
                       <div className="flex flex-col">
@@ -177,8 +183,8 @@ export default function AdminCabBookings() {
                     <TableCell className="text-xs font-semibold">₹{Number(b.fare_amount ?? 0).toLocaleString('en-IN')}</TableCell>
                     <TableCell><Badge variant="outline" className={`text-[10px] capitalize ${STATUS_COLORS[b.booking_status]}`}>{b.booking_status}</Badge></TableCell>
                     <TableCell className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(b.created_at), { addSuffix: true })}</TableCell>
-                    <TableCell>
-                       <Button variant="outline" size="sm" className="text-xs" onClick={() => setSelectedBooking(b)}>View Details</Button>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                       <Button variant="outline" size="sm" className="text-xs" onClick={() => navigate(`/admin/cab-bookings/${b.booking_id}`)}>View Details</Button>
                     </TableCell>
                   </TableRow>
                 ))}

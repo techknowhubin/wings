@@ -6,12 +6,17 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { loadGoogleMaps, isWithinCityArea, HYDERABAD_BBOX, BANGALORE_BBOX } from "@/lib/googleMaps";
 
-// Fix Leaflet default icon missing in bundled apps
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+// Crisp inline SVG pin icon for Leaflet (no external CDN dependency)
+const LEAFLET_PIN_ICON = L.divIcon({
+  className: "wings-leaflet-pin",
+  html: `<div style="transform:translate(-50%,-100%);width:30px;height:38px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.35));">
+    <svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M14 0C6.268 0 0 6.268 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.268 21.732 0 14 0Z" fill="#005445"/>
+      <circle cx="14" cy="14" r="5.5" fill="white"/>
+    </svg>
+  </div>`,
+  iconSize: [0, 0],
+  iconAnchor: [0, 0],
 });
 
 export interface LocationData {
@@ -27,6 +32,7 @@ interface LocationAutocompleteProps {
   onChange: (data: LocationData) => void;
   placeholder?: string;
   restrictToCity?: string | null;
+  showMap?: boolean;
   onError?: (error: string | null) => void;
 }
 
@@ -163,6 +169,7 @@ export default function LocationAutocomplete({
   onChange,
   placeholder = "Search location...",
   restrictToCity = null,
+  showMap = true,
   onError,
 }: LocationAutocompleteProps) {
   const [query, setQuery] = useState(value);
@@ -193,17 +200,18 @@ export default function LocationAutocomplete({
   const onErrorRef = useRef(onError);
   useEffect(() => { onErrorRef.current = onError; }, [onError]);
 
-  // Imperatively pan/zoom the map (Google or Leaflet)
+  // Imperatively pan/zoom the map (Leaflet or Google)
   const panMapTo = (lat: number, lng: number, zoom = 16) => {
     const map = mapInstanceRef.current;
+    const marker = markerRef.current;
     if (!map) return;
-    if (typeof map.panTo === "function") {
-      map.panTo({ lat, lng });
-      map.setZoom(zoom);
-      markerRef.current?.setPosition({ lat, lng });
-    } else if (typeof map.setView === "function") {
+    if (typeof map.setView === "function") {
       map.setView([lat, lng], zoom);
-      markerRef.current?.setLatLng([lat, lng]);
+      marker?.setLatLng?.([lat, lng]);
+    } else if (typeof map.panTo === "function") {
+      map.panTo({ lat, lng });
+      map.setZoom?.(zoom);
+      marker?.setPosition?.({ lat, lng });
     }
   };
 
@@ -417,7 +425,7 @@ export default function LocationAutocomplete({
 
   // Map initialisation / update (depends on selectedLocation for re-centering after valid selections)
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    if (!showMap || !mapContainerRef.current) return;
 
     const defaultLat = restrictToCity === 'bangalore' ? 12.9716 : 17.3850;
     const defaultLng = restrictToCity === 'bangalore' ? 77.5946 : 78.4867;
@@ -523,7 +531,7 @@ export default function LocationAutocomplete({
           attribution: "&copy; OpenStreetMap contributors",
         }).addTo(map);
 
-        const marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+        const marker = L.marker([lat, lng], { draggable: true, icon: LEAFLET_PIN_ICON }).addTo(map);
 
         const handleMapUpdate = async (newLat: number, newLng: number) => {
           setIsSearching(true);
@@ -571,7 +579,37 @@ export default function LocationAutocomplete({
         }
       }
     }
-  }, [selectedLocation, restrictToCity]);
+  }, [selectedLocation, restrictToCity, showMap]);
+
+  // Keep Leaflet map sized properly inside animated dialogs / when dropdown toggles
+  useEffect(() => {
+    const el = mapContainerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (typeof mapInstanceRef.current?.invalidateSize === "function") {
+        mapInstanceRef.current.invalidateSize();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!showDropdown && typeof mapInstanceRef.current?.invalidateSize === "function") {
+      setTimeout(() => mapInstanceRef.current?.invalidateSize?.(), 50);
+    }
+  }, [showDropdown]);
+
+  // Clean up Leaflet instance on unmount
+  useEffect(() => {
+    return () => {
+      if (mapInstanceRef.current && typeof mapInstanceRef.current.remove === "function") {
+        try { mapInstanceRef.current.remove(); } catch {}
+      }
+      mapInstanceRef.current = null;
+      markerRef.current = null;
+    };
+  }, []);
 
   // Only service area failures drive red styling + block booking
   const hasServiceError = !!serviceAreaError;
@@ -641,41 +679,43 @@ export default function LocationAutocomplete({
         </p>
       )}
 
-      {/* Map panel — hidden while suggestions dropdown is open */}
-      <div className={`rounded-xl border p-1.5 md:p-2.5 space-y-1 md:space-y-2 mt-1 transition-colors ${showDropdown ? "hidden" : ""} ${hasServiceError ? "border-red-300 bg-red-50/30" : "border-border bg-muted/20"}`}>
-        <p className={`text-xs flex gap-1.5 items-start leading-snug ${hasServiceError ? "text-red-500" : "text-muted-foreground"}`}>
-          <span className="text-sm shrink-0 leading-none">📍</span>
-          <span>{query || "Search or drag the pin to set your exact location"}</span>
-        </p>
+      {/* Map panel — shown only when required (e.g. Airport & Local cabs) and hidden while dropdown is open */}
+      {showMap && (
+        <div className={`rounded-xl border p-1.5 md:p-2.5 space-y-1 md:space-y-2 mt-1 transition-colors ${showDropdown ? "hidden" : ""} ${hasServiceError ? "border-red-300 bg-red-50/30" : "border-border bg-muted/20"}`}>
+          <p className={`text-xs flex gap-1.5 items-start leading-snug ${hasServiceError ? "text-red-500" : "text-muted-foreground"}`}>
+            <span className="text-sm shrink-0 leading-none">📍</span>
+            <span>{query || "Search or drag the pin to set your exact location"}</span>
+          </p>
 
-        <div className="relative h-[180px] md:h-48 w-full rounded-lg overflow-hidden border border-border">
-          <div ref={mapContainerRef} className="w-full h-full" />
+          <div className="relative isolate z-0 h-[180px] md:h-48 w-full rounded-lg overflow-hidden border border-border">
+            <div ref={mapContainerRef} className="w-full h-full" />
 
-          <button
-            type="button"
-            onClick={handleLocateUser}
-            title="Use my current location"
-            className="absolute bottom-2.5 right-2.5 z-[1000] p-2 rounded-full bg-white shadow-md border border-[#e2e8f0] hover:bg-muted text-[#005445] hover:scale-105 active:scale-95 transition-all"
-          >
-            <span className="text-base leading-none block">🎯</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleLocateUser}
+              title="Use my current location"
+              className="absolute bottom-2.5 right-2.5 z-[1000] p-2 rounded-full bg-white shadow-md border border-[#e2e8f0] hover:bg-muted text-[#005445] hover:scale-105 active:scale-95 transition-all"
+            >
+              <span className="text-base leading-none block">🎯</span>
+            </button>
 
-          {!selectedLocation && !isSearching && (
-            <div className="absolute inset-x-0 bottom-0 pointer-events-none">
-              <div className="mx-auto mb-2 w-fit bg-black/60 text-white text-[10px] font-medium px-2.5 py-1 rounded-full">
-                Drag pin · Tap map · Or search above
+            {!selectedLocation && !isSearching && (
+              <div className="absolute inset-x-0 bottom-0 pointer-events-none">
+                <div className="mx-auto mb-2 w-fit bg-black/60 text-white text-[10px] font-medium px-2.5 py-1 rounded-full">
+                  Drag pin · Tap map · Or search above
+                </div>
               </div>
-            </div>
+            )}
+          </div>
+
+          {/* "Service not available" footer — only for actual out-of-Telangana locations */}
+          {hasServiceError && (
+            <p className="text-[11px] text-red-500 font-semibold text-center">
+              Service not available in this location
+            </p>
           )}
         </div>
-
-        {/* "Service not available" footer — only for actual out-of-Telangana locations */}
-        {hasServiceError && (
-          <p className="text-[11px] text-red-500 font-semibold text-center">
-            Service not available in this location
-          </p>
-        )}
-      </div>
+      )}
 
       {showDropdown && (
         <div className="fixed inset-0 z-40" onClick={() => setShowDropdown(false)} />

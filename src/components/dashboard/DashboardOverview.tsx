@@ -133,7 +133,7 @@ export function DashboardOverview() {
     { icon: Palmtree, label: 'Resorts', count: resorts.length, path: '/host/resorts', color: 'bg-primary/10 text-primary-text' },
     { icon: Car, label: 'Car Rentals', count: cars.length, path: '/host/cars', color: 'bg-accent/10 text-accent' },
     { icon: Bike, label: 'Bike Rentals', count: bikes.length, path: '/host/bikes', color: 'bg-primary/10 text-primary-text' },
-    { icon: Compass, label: 'Packages/Experiences', count: experiences.length, path: '/host/experiences', color: 'bg-accent/10 text-accent' },
+    { icon: Compass, label: 'Tour Packages', count: experiences.length, path: '/host/experiences', color: 'bg-accent/10 text-accent' },
     { icon: Car, label: 'Outstation Cabs', count: cabApplications.length, path: '/host/cabs', color: 'bg-primary/10 text-primary-text' },
   ];
 

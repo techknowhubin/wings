@@ -59,7 +59,7 @@ const themes = {
 const isNightBased = (t: string) => ["stay", "hotel", "resort"].includes(t);
 const isDayBased = (t: string) => ["car", "bike"].includes(t);
 
-const typeLabel = (t: string) => ({ stay: "Homestay", hotel: "Hotel", resort: "Resort", car: "Car Rental", bike: "Bike Rental", experience: "Experience" }[t] ?? t);
+const typeLabel = (t: string) => ({ stay: "Homestay", hotel: "Hotel", resort: "Resort", car: "Car Rental", bike: "Bike Rental", experience: "Tour Package" }[t] ?? t);
 
 const getAmenityIcon = (amenity: string): LucideIcon => {
   const a = amenity.toLowerCase();
@@ -245,7 +245,7 @@ function DetailScreen({
         <div className="px-4 pb-4 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground mb-2">
             {isNightBased(listing.type) ? `Entire ${propType} Details` :
-              isDayBased(listing.type) ? "Vehicle Details" : "Experience Details"}
+              isDayBased(listing.type) ? "Vehicle Details" : "Tour Package Details"}
           </h2>
           <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
             {listing.max_guests && (

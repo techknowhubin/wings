@@ -43,6 +43,7 @@ const DEFAULTS = {
   blog_moderation_enabled: true,
   same_day_restrictions_enabled: false,
   min_advance_hours: 4,
+  outstation_booking_fee_pct: 10,
   districts: [] as string[],
   force_2fa_roles: [] as string[],
   airport_parking_charge: 350,
@@ -156,6 +157,7 @@ export default function AdminSettings() {
         blog_moderation_enabled:       Boolean(data.blog_moderation_enabled     ?? DEFAULTS.blog_moderation_enabled),
         same_day_restrictions_enabled: Boolean(data.same_day_restrictions_enabled ?? DEFAULTS.same_day_restrictions_enabled),
         min_advance_hours:             Number(data.min_advance_hours            ?? DEFAULTS.min_advance_hours),
+        outstation_booking_fee_pct:    Number(data.outstation_booking_fee_pct   ?? DEFAULTS.outstation_booking_fee_pct),
         districts:                     Array.isArray(data.districts) ? data.districts : DEFAULTS.districts,
         force_2fa_roles:               Array.isArray(data.force_2fa_roles) ? data.force_2fa_roles : DEFAULTS.force_2fa_roles,
         airport_parking_charge:        Number(data.airport_parking_charge       ?? DEFAULTS.airport_parking_charge),
@@ -488,11 +490,11 @@ ON CONFLICT (id) DO NOTHING;`}
 
       {/* ── 4.5. Cab Booking Settings ────────────────────────────────────── */}
       <SettingSection icon={Settings2} title="Cab Bookings"
-        description="Configure rules for outstation cab bookings." loading={loading}>
+        description="Configure rules for cab bookings." loading={loading}>
         <div className="flex items-center justify-between p-3 rounded-xl border border-border">
           <div>
             <p className="text-sm font-medium">Same-Day Booking Restrictions</p>
-            <p className="text-xs text-muted-foreground">Enforce minimum advance notice for same-day bookings</p>
+            <p className="text-xs text-muted-foreground">Disable today&apos;s date and enforce minimum advance hours before pickup</p>
           </div>
           <Switch checked={settings.same_day_restrictions_enabled}
             onCheckedChange={(v) => set('same_day_restrictions_enabled', v)} />
@@ -500,15 +502,21 @@ ON CONFLICT (id) DO NOTHING;`}
         
         {settings.same_day_restrictions_enabled && (
           <Field label="Minimum Advance Hours" hint="Minimum hours required before pickup time">
-            <Input type="number" min={1} max={24} value={settings.min_advance_hours}
+            <Input type="number" min={1} max={72} value={settings.min_advance_hours}
               onChange={(e) => set('min_advance_hours', Number(e.target.value))} />
           </Field>
         )}
+
+        <Field label="Outstation Booking Fee (%)" hint="Percentage of fare collected upfront as booking fee for outstation cabs">
+          <Input type="number" min={1} max={100} step="0.5" value={settings.outstation_booking_fee_pct}
+            onChange={(e) => set('outstation_booking_fee_pct', Number(e.target.value))} />
+        </Field>
         
         <Button disabled={saving.cab_bookings} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('cab_bookings', {
             same_day_restrictions_enabled: settings.same_day_restrictions_enabled,
             min_advance_hours: settings.min_advance_hours,
+            outstation_booking_fee_pct: settings.outstation_booking_fee_pct,
           }, 'Cab booking settings saved')}>
           {saving.cab_bookings ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
           Save Cab Booking Settings

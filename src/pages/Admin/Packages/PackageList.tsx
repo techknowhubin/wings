@@ -228,7 +228,7 @@ export default function PackageList() {
         <Button asChild>
           <Link to="/admin/experiences/create">
             <Plus className="h-4 w-4 mr-2" />
-            Create Package
+            Create Experience
           </Link>
         </Button>
       </div>
@@ -236,7 +236,7 @@ export default function PackageList() {
       <Card>
         <CardHeader className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle>Manage Packages</CardTitle>
+            <CardTitle>Manage Experiences</CardTitle>
 
             {/* Status Filter Pills */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -436,10 +436,10 @@ export default function PackageList() {
           <AlertDialogHeader>
             <AlertDialogTitle>
               {isCheckingBookings
-                ? 'Checking Package Status...'
+                ? 'Checking Experience Status...'
                 : blockedIds.length > 0 && deletableCount === 0
-                  ? `Cannot Delete ${packagesToRemove.length === 1 ? 'Package' : 'Packages'}`
-                  : `Delete ${packagesToRemove.length === 1 ? 'Package' : `${packagesToRemove.length} Packages`}?`}
+                  ? `Cannot Delete ${packagesToRemove.length === 1 ? 'Experience' : 'Experiences'}`
+                  : `Delete ${packagesToRemove.length === 1 ? 'Experience' : `${packagesToRemove.length} Experiences`}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {isCheckingBookings ? (
@@ -447,11 +447,11 @@ export default function PackageList() {
                   <Loader2 className="h-4 w-4 animate-spin" /> Checking for existing bookings...
                 </div>
               ) : blockedIds.length > 0 && deletableCount === 0 ? (
-                `Cannot delete because ${totalBookingsFound} existing booking(s) are linked to ${blockedIds.length === 1 ? 'this package' : `${blockedIds.length} selected packages`}. You may archive instead to hide from users while preserving booking records.`
+                `Cannot delete because ${totalBookingsFound} existing booking(s) are linked to ${blockedIds.length === 1 ? 'this experience' : `${blockedIds.length} selected experiences`}. You may archive instead to hide from users while preserving booking records.`
               ) : blockedIds.length > 0 ? (
-                `${blockedIds.length} selected package(s) have existing bookings and cannot be deleted (${totalBookingsFound} bookings found). You can delete the remaining ${deletableCount} package(s) without bookings, or archive all selected.`
+                `${blockedIds.length} selected experience(s) have existing bookings and cannot be deleted (${totalBookingsFound} bookings found). You can delete the remaining ${deletableCount} experience(s) without bookings, or archive all selected.`
               ) : (
-                `Are you sure you want to permanently delete ${packagesToRemove.length === 1 ? 'this package' : `these ${packagesToRemove.length} packages`}? This action cannot be undone.`
+                `Are you sure you want to permanently delete ${packagesToRemove.length === 1 ? 'this experience' : `these ${packagesToRemove.length} experiences`}? This action cannot be undone.`
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -467,7 +467,7 @@ export default function PackageList() {
                 className="bg-amber-600 text-white hover:bg-amber-700 focus:ring-amber-600"
               >
                 {removing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Archive {packagesToRemove.length > 1 ? `All (${packagesToRemove.length})` : 'Package'}
+                Archive {packagesToRemove.length > 1 ? `All (${packagesToRemove.length})` : 'Experience'}
               </AlertDialogAction>
             )}
             {!isCheckingBookings && deletableCount > 0 && (

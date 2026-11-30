@@ -70,7 +70,7 @@ function Footerdemo() {
           {/* Newsletter Section */}
           <div className="relative col-span-2 lg:col-span-2">
             <Link to="/">
-              <DynamicLogo lightHeightClass="h-10" darkHeightClass="h-[53px]" className="mb-4" />
+              <DynamicLogo lightHeightClass="h-8" className="mb-4" />
             </Link>
             <h2 className="mb-4 text-lg font-semibold tracking-tight">Stay Connected</h2>
             <p className="mb-6 text-sm text-muted-foreground">

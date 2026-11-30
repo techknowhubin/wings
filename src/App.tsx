@@ -24,6 +24,7 @@ import Hotels from "./pages/Hotels";
 import Resorts from "./pages/Resorts";
 import TourPackages from "./pages/TourPackages";
 import TourPackageDetail from "./pages/TourPackageDetail";
+import ExperienceDetail from "./pages/ExperienceDetail";
 import PackageBookingFlow from "./pages/PackageBookingFlow";
 import OutstationCabs from "./pages/OutstationCabs";
 import Bikes from "./pages/Bikes";
@@ -81,8 +82,10 @@ import AdminProviders from "./pages/Admin/AdminProviders";
 import AdminUsers from "./pages/Admin/AdminUsers";
 import AdminBookings from "@/pages/Admin/AdminBookings";
 import AdminMarketplaceBookings from "@/pages/Admin/AdminMarketplaceBookings";
+import AdminManualBookings from "@/pages/Admin/AdminManualBookings";
 import AdminCabBookings from "@/pages/Admin/AdminCabBookings";
 import AdminOutstationCabs from "@/pages/Admin/AdminOutstationCabs";
+import AdminCabBookingDetails from "@/pages/Admin/AdminCabBookingDetails";
 import AdminHubs from "./pages/Admin/AdminHubs";
 import AdminReferrals from "./pages/Admin/AdminReferrals";
 import AdminPayouts from "./pages/Admin/AdminPayouts";
@@ -203,6 +206,7 @@ const App = () =>
             <Route path="/experiences" element={<TourPackages />} />
             <Route path="/experiences/:id" element={<TourPackageDetail />} />
             <Route path="/experiences/:id/book" element={<PackageBookingFlow />} />
+            <Route path="/tour-packages/:id" element={<ExperienceDetail />} />
             <Route path="/bikes" element={<Bikes />} />
             <Route path="/bikes/:id" element={<BikeDetail />} />
             <Route path="/cars" element={<Cars />} />
@@ -301,8 +305,11 @@ const App = () =>
               <Route path="users" element={<AdminUsers />} />
               <Route path="bookings" element={<AdminBookings />} />
               <Route path="marketplace-bookings" element={<AdminMarketplaceBookings />} />
+              <Route path="manual-bookings" element={<AdminManualBookings defaultTab="cab" lockedTab />} />
               <Route path="outstation-cabs" element={<AdminOutstationCabs />} />
+              <Route path="outstation-cabs/:id" element={<AdminCabBookingDetails backPath="/admin/outstation-cabs" title="Outstation Cab Details" />} />
               <Route path="cab-bookings" element={<AdminCabBookings />} />
+              <Route path="cab-bookings/:id" element={<AdminCabBookingDetails backPath="/admin/cab-bookings" title="Cab Booking Details" />} />
               <Route path="hubs" element={<AdminHubs />} />
               <Route path="referrals" element={<AdminReferrals />} />
               <Route path="payouts" element={<AdminPayouts />} />
@@ -327,6 +334,8 @@ const App = () =>
               <Route path="experiences/departures" element={<Departures />} />
               <Route path="experiences/coupons" element={<PackageCoupons />} />
               <Route path="package-bookings" element={<AdminPackageBookings />} />
+              <Route path="package-bookings/:id" element={<AdminPackageBookings />} />
+              <Route path="experiences/manual-bookings" element={<AdminManualBookings defaultTab="experience" lockedTab />} />
             </Route>
 
             {/* Hub Partner Dashboard */}
@@ -344,6 +353,7 @@ const App = () =>
               <Route path="outstation-cabs" element={<HubBookings />} />
               <Route path="local-cabs" element={<HubLocalCabs />} />
               <Route path="marketplace-bookings" element={<HubMarketplaceBookings />} />
+              <Route path="manual-bookings" element={<AdminManualBookings mode="hub" defaultTab="cab" lockedTab />} />
               <Route path="walkin-enquiries" element={<HubWalkInEnquiries />} />
               <Route path="traveller-assistance" element={<HubTravellerAssistance />} />
               {/* Network */}
@@ -369,6 +379,7 @@ const App = () =>
               
               <Route path="experiences" element={<AssignedPackages />} />
               <Route path="experiences/bookings" element={<HubBookingsPackages />} />
+              <Route path="experiences/manual-bookings" element={<AdminManualBookings mode="hub" defaultTab="experience" lockedTab />} />
             </Route>
 
             {/* Backwards compatibility for old Hub Partner URL */}

@@ -13,6 +13,14 @@ import muvImg from "@/assets/muv.png";
 import suvImg from "@/assets/suv.png";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import {
+  CabTimingSettings,
+  DEFAULT_CAB_TIMING_SETTINGS,
+  getFilteredCabTimeSlots,
+  getMinCabBookingDate,
+} from "@/lib/cabTiming";
+import { DatePickerPopover } from "@/components/ui/date-picker";
+import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import "./CabFareCard.css";
 
 // Import local destination images for the ticket design
@@ -155,17 +163,8 @@ const CabFareCard = ({
   const [adminHostId, setAdminHostId] = useState<string>("");
   const [isOpen, setIsOpen] = useState(false);
 
-  const [timeSettings, setTimeSettings] = useState<{
-    same_day_restrictions_enabled: boolean;
-    min_advance_hours: number;
-    available_time_slots: string[];
-    blocked_time_slots: string[];
-  }>({
-    same_day_restrictions_enabled: true,
-    min_advance_hours: 1,
-    available_time_slots: [],
-    blocked_time_slots: []
-  });
+  const [timeSettings, setTimeSettings] = useState<CabTimingSettings>(DEFAULT_CAB_TIMING_SETTINGS);
+  const minBookingDate = getMinCabBookingDate(timeSettings);
 
   useEffect(() => {
     // Fetch an admin user ID to act as the host for outstation cabs
@@ -239,52 +238,13 @@ const CabFareCard = ({
     }
   }, [travelDate, returnDate]);
 
-  const getFilteredTimeSlots = () => {
-    const allSlots = Array.from({ length: 48 }, (_, i) => {
-      const h = Math.floor(i / 2);
-      const m = i % 2 === 0 ? "00" : "30";
-      const hh = String(h).padStart(2, "0");
-      const timeStr = `${hh}:${m}`;
-      const ampm = h < 12 ? "AM" : "PM";
-      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-      const displayStr = `${String(h12).padStart(2, "0")}:${m} ${ampm}`;
-      return { value: timeStr, label: displayStr };
-    });
-
-    return allSlots.filter((slot) => {
-      const [sh, sm] = slot.value.split(":").map(Number);
-
-      // 1. Block 12 hours from current time and date
-      if (travelDate) {
-        const now = new Date();
-        const [ty, tm, td] = travelDate.split("-").map(Number);
-        const slotDate = new Date(ty, tm - 1, td, sh, sm, 0, 0);
-
-        const diffMs = slotDate.getTime() - now.getTime();
-        const diffHours = diffMs / (1000 * 60 * 60);
-
-        if (diffHours < 12) {
-          return false;
-        }
-      }
-
-      // 2. Filter by available time slots configured by admin
-      if (timeSettings.available_time_slots.length > 0) {
-        if (!timeSettings.available_time_slots.includes(slot.value)) {
-          return false;
-        }
-      }
-
-      // 3. Filter by manually blocked time slots configured by admin
-      if (timeSettings.blocked_time_slots.includes(slot.value)) {
-        return false;
-      }
-
-      return true;
-    });
-  };
+  const getFilteredTimeSlots = () => getFilteredCabTimeSlots(travelDate, timeSettings);
 
   useEffect(() => {
+    if (travelDate && travelDate < minBookingDate) {
+      setTravelDate(minBookingDate);
+      return;
+    }
     const slots = getFilteredTimeSlots();
     if (slots.length > 0) {
       const currentStillValid = slots.some((s) => s.value === travelTime);
@@ -292,7 +252,7 @@ const CabFareCard = ({
         setTravelTime(slots[0].value);
       }
     }
-  }, [travelDate, timeSettings]);
+  }, [travelDate, timeSettings, minBookingDate]);
 
   // ── Shared pricing variables (needed by both variants and the Dialog) ──
   const effectiveSedanRound =
@@ -428,6 +388,7 @@ const CabFareCard = ({
       serviceFee: 0,
       total: fare,
       cabDetails: {
+        booking_source: "outstation_cab",
         pickup_location: fromCity,
         drop_location: toCity,
         travel_date: travelDate,
@@ -517,34 +478,27 @@ const CabFareCard = ({
 
               <div className="grid grid-cols-2 gap-2 md:gap-4">
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label htmlFor="travelDate" className="text-xs md:text-sm font-semibold text-[#005445]">Travel Date</Label>
-                  <Input
-                    id="travelDate"
-                    type="date"
+                  <Label className="text-xs md:text-sm font-semibold text-[#005445]">Travel Date</Label>
+                  <DatePickerPopover
                     value={travelDate}
-                    onChange={(e) => {
-                      setTravelDate(e.target.value);
+                    onChange={(ymd) => {
+                      setTravelDate(ymd);
                       setTravelTime("");
                     }}
-                    min={format(new Date(Date.now() + 24 * 60 * 60 * 1000), "yyyy-MM-dd")}
-                    required
-                    className="h-10 text-xs md:text-sm rounded-xl border-[#e2e8f0] bg-white text-foreground"
+                    minDate={new Date(minBookingDate + "T00:00:00")}
+                    placeholder="Select date"
+                    portalled={false}
                   />
                 </div>
                 <div className="space-y-1 md:space-y-1.5">
-                  <Label htmlFor="travelTime" className="text-xs md:text-sm font-semibold text-[#005445]">Pickup Time</Label>
-                  <select
-                    id="travelTime"
+                  <Label className="text-xs md:text-sm font-semibold text-[#005445]">Pickup Time</Label>
+                  <CabTimeSlotPicker
                     value={travelTime}
-                    onChange={(e) => setTravelTime(e.target.value)}
-                    required
-                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-xs md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#005445]"
-                  >
-                    <option value="" disabled>Select time</option>
-                    {getFilteredTimeSlots().map((slot) => (
-                      <option key={slot.value} value={slot.value}>{slot.label}</option>
-                    ))}
-                  </select>
+                    onChange={setTravelTime}
+                    slots={getFilteredTimeSlots()}
+                    placeholder="Select time"
+                    portalled={false}
+                  />
                 </div>
               </div>
 
@@ -622,15 +576,13 @@ const CabFareCard = ({
 
         <div className="space-y-3 md:space-y-4 py-2 md:py-4">
           <div className="space-y-1 md:space-y-1.5">
-            <Label htmlFor="travelDate" className="text-xs md:text-sm font-semibold text-[#005445]">Travel Date</Label>
-            <Input
-              id="travelDate"
-              type="date"
+            <Label className="text-xs md:text-sm font-semibold text-[#005445]">Travel Date</Label>
+            <DatePickerPopover
               value={travelDate}
-              onChange={(e) => setTravelDate(e.target.value)}
-              min={format(new Date(Date.now() + 24 * 60 * 60 * 1000), "yyyy-MM-dd")}
-              required
-              className="h-10 text-xs md:text-sm rounded-xl border-[#e2e8f0]"
+              onChange={setTravelDate}
+              minDate={new Date(minBookingDate + "T00:00:00")}
+              placeholder="Select date"
+              portalled={false}
             />
           </div>
 

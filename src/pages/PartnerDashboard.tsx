@@ -177,7 +177,7 @@ export default function PartnerDashboard() {
       {/* Top bar */}
       <header className="bg-[#005445] text-white px-6 py-4 flex items-center justify-between">
         <Link to="/">
-          <DynamicLogo darkHeightClass="h-9" />
+          <DynamicLogo />
         </Link>
         <div className="text-right">
           <p className="text-xs text-white/60">Partner Portal</p>

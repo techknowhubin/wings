@@ -150,7 +150,7 @@ export function ListingsManager({
       stay: '/stays',
       car: '/cars',
       bike: '/bikes',
-      experience: '/experiences',
+      experience: '/tour-packages',
       hotel: '/hotels',
       resort: '/resorts',
     };
@@ -215,7 +215,7 @@ export function ListingsManager({
         </div>
         <Button className="w-full lg:w-auto" onClick={() => navigate(`/host/${listingType === 'experience' ? 'experiences' : listingType + 's'}?mode=add`)}>
           <Plus className="h-4 w-4 mr-2" />
-          Add New {listingType.charAt(0).toUpperCase() + listingType.slice(1)}
+          Add New {listingType === 'experience' ? 'Tour Package' : listingType.charAt(0).toUpperCase() + listingType.slice(1)}
         </Button>
       </div>
 
@@ -275,14 +275,14 @@ export function ListingsManager({
               {emptyIcon}
             </div>
             <h3 className="text-lg font-semibold mb-2">
-              No {listingType === 'experience' ? 'experiences' : `${listingType}s`} yet
+              No {listingType === 'experience' ? 'tour packages' : `${listingType}s`} yet
             </h3>
             <p className="text-muted-foreground mb-4">
-              Start by adding your first {listingType} listing
+              Start by adding your first {listingType === 'experience' ? 'tour package' : listingType} listing
             </p>
             <Button onClick={() => navigate(`/host/${listingType === 'experience' ? 'experiences' : listingType + 's'}?mode=add`)}>
               <Plus className="h-4 w-4 mr-2" />
-              Add Your First {listingType.charAt(0).toUpperCase() + listingType.slice(1)}
+              Add Your First {listingType === 'experience' ? 'Tour Package' : listingType.charAt(0).toUpperCase() + listingType.slice(1)}
             </Button>
           </div>
         </Card>

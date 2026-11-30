@@ -17,6 +17,14 @@ import { Loader2, ChevronRight } from "lucide-react";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
 import { getGoogleRouteDistance, haversineDistance, DEFAULT_AIRPORTS, AirportConfig } from "@/lib/googleMaps";
 import { useCity } from "@/contexts/CityContext";
+import {
+  CabTimingSettings,
+  DEFAULT_CAB_TIMING_SETTINGS,
+  getFilteredCabTimeSlots,
+  getMinCabBookingDate,
+} from "@/lib/cabTiming";
+import { DatePickerPopover } from "@/components/ui/date-picker";
+import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 
 
 type BookingType = "Airport Transfer" | "4 Hours Local" | "8 Hours Local";
@@ -77,6 +85,8 @@ export default function LocalAirportCabsSection() {
 
   const [travelTime, setTravelTime] = useState("08:00");
   const [travelDate, setTravelDate] = useState(format(addDays(new Date(), 1), "yyyy-MM-dd"));
+  const [timeSettings, setTimeSettings] = useState<CabTimingSettings>(DEFAULT_CAB_TIMING_SETTINGS);
+  const minBookingDate = getMinCabBookingDate(timeSettings);
 
   // Locations details
   const [pickupAddress, setPickupAddress] = useState("");
@@ -148,10 +158,23 @@ export default function LocalAirportCabsSection() {
     const fetchSettings = async () => {
       const [adminRes, settingsRes] = await Promise.all([
         supabase.from("user_roles").select("user_id").eq("role", "admin").limit(1).maybeSingle(),
-        supabase.from("platform_settings").select("airport_parking_charge").limit(1).maybeSingle()
+        supabase
+          .from("platform_settings" as any)
+          .select("airport_parking_charge, same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots")
+          .limit(1)
+          .maybeSingle()
       ]);
       if (adminRes.data) setAdminHostId(adminRes.data.user_id);
-      if (settingsRes.data) setAirportParkingCharge(Number(settingsRes.data.airport_parking_charge ?? 350));
+      if (settingsRes.data) {
+        const d: any = settingsRes.data;
+        setAirportParkingCharge(Number(d.airport_parking_charge ?? 350));
+        setTimeSettings({
+          same_day_restrictions_enabled: d.same_day_restrictions_enabled !== false,
+          min_advance_hours: Number(d.min_advance_hours ?? 15),
+          available_time_slots: Array.isArray(d.available_time_slots) ? d.available_time_slots : [],
+          blocked_time_slots: Array.isArray(d.blocked_time_slots) ? d.blocked_time_slots : [],
+        });
+      }
     };
     fetchSettings();
   }, []);
@@ -454,16 +477,18 @@ export default function LocalAirportCabsSection() {
     navigate("/confirm-and-pay", { state: { booking: bookingDetails } });
   };
 
-  const getFilteredTimeSlots = () => {
-    return Array.from({ length: 48 }, (_, i) => {
-      const h = Math.floor(i / 2);
-      const m = i % 2 === 0 ? "00" : "30";
-      const hh = String(h).padStart(2, "0");
-      const ampm = h < 12 ? "AM" : "PM";
-      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-      return { value: `${hh}:${m}`, label: `${String(h12).padStart(2, "0")}:${m} ${ampm}` };
-    });
-  };
+  const getFilteredTimeSlots = () => getFilteredCabTimeSlots(travelDate, timeSettings);
+
+  useEffect(() => {
+    if (travelDate && travelDate < minBookingDate) {
+      setTravelDate(minBookingDate);
+      return;
+    }
+    const slots = getFilteredTimeSlots();
+    if (slots.length > 0 && !slots.some((s) => s.value === travelTime)) {
+      setTravelTime(slots[0].value);
+    }
+  }, [travelDate, timeSettings, minBookingDate]);
 
   // Button disabled status checker
   const isAirport = activeBookingType === "Airport Transfer";
@@ -641,29 +666,25 @@ export default function LocalAirportCabsSection() {
                   <Label className="text-xs md:text-sm font-semibold text-[#005445]">
                     {activeBookingType === "Airport Transfer" ? "Pickup Date *" : "Date *"}
                   </Label>
-                  <Input
-                    type="date"
+                  <DatePickerPopover
                     value={travelDate}
-                    onChange={(e) => setTravelDate(e.target.value)}
-                    min={format(new Date(), "yyyy-MM-dd")}
-                    className="h-10 text-xs md:text-sm rounded-xl border-[#e2e8f0] bg-white text-foreground"
+                    onChange={setTravelDate}
+                    minDate={new Date(minBookingDate + "T00:00:00")}
+                    placeholder="Select date"
+                    portalled={false}
                   />
                 </div>
                 <div className="space-y-1 md:space-y-1.5">
                   <Label className="text-xs md:text-sm font-semibold text-[#005445]">
                     {activeBookingType === "Airport Transfer" ? "Pickup Time *" : "Start Time *"}
                   </Label>
-                  <select
+                  <CabTimeSlotPicker
                     value={travelTime}
-                    onChange={(e) => setTravelTime(e.target.value)}
-                    className="flex h-10 w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-1 text-xs md:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#005445]"
-                  >
-                    {getFilteredTimeSlots().map((slot) => (
-                      <option key={slot.value} value={slot.value}>
-                        {slot.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTravelTime}
+                    slots={getFilteredTimeSlots()}
+                    placeholder="Select time"
+                    portalled={false}
+                  />
                 </div>
               </div>
 

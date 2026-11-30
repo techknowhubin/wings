@@ -61,6 +61,7 @@ export default function AdminLayout() {
         { label: 'Hosts', to: '/admin/providers', icon: Store, badge: metrics?.pendingListingTypesCount },
         { label: 'Travelers', to: '/admin/users', icon: Users },
         { label: 'All Bookings', to: '/admin/bookings', icon: CalendarCheck },
+        { label: 'Manual Cab Bookings', to: '/admin/manual-bookings', icon: Car },
         { label: 'Marketplace Bookings', to: '/admin/marketplace-bookings', icon: ShoppingBag },
         { label: 'Outstation Cabs', to: '/admin/outstation-cabs', icon: Car },
         { label: 'Airport & Local Rentals', to: '/admin/cab-bookings', icon: CalendarCheck },
@@ -72,12 +73,13 @@ export default function AdminLayout() {
     {
       title: 'Experiences',
       items: [
-        { label: 'Create Package', to: '/admin/experiences/create', icon: Map },
-        { label: 'All Packages', to: '/admin/experiences', icon: Map },
+        { label: 'Create Experience', to: '/admin/experiences/create', icon: Map },
+        { label: 'All Experiences', to: '/admin/experiences', icon: Map },
         { label: 'Assignments', to: '/admin/experiences/assignments', icon: Map },
         { label: 'Departures', to: '/admin/experiences/departures', icon: Map },
-        { label: 'Package Coupons', to: '/admin/experiences/coupons', icon: Tag },
-        { label: 'Package Bookings', to: '/admin/package-bookings', icon: CalendarCheck },
+        { label: 'Experience Coupons', to: '/admin/experiences/coupons', icon: Tag },
+        { label: 'Experience Bookings', to: '/admin/package-bookings', icon: CalendarCheck },
+        { label: 'Manual Experience Bookings', to: '/admin/experiences/manual-bookings', icon: CalendarCheck },
       ],
     },
     {

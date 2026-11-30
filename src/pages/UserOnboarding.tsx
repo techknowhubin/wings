@@ -567,7 +567,7 @@ export default function UserOnboarding() {
           {/* Logo */}
           <div className="flex justify-center mb-6">
             <button onClick={() => navigate("/")} className="transition-transform hover:scale-105 active:scale-95">
-              <DynamicLogo lightHeightClass="h-8" darkHeightClass="h-9" />
+              <DynamicLogo lightHeightClass="h-8" />
             </button>
           </div>
 

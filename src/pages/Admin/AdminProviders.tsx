@@ -25,7 +25,7 @@ const LISTING_TYPE_META: Record<string, { label: string; icon: React.ElementType
   resorts:     { label: 'Resorts',              icon: Palmtree },
   cars:        { label: 'Car Rentals',          icon: Car },
   bikes:       { label: 'Bike Rentals',         icon: Bike },
-  experiences: { label: 'Packages/Experiences', icon: Compass },
+  experiences: { label: 'Tour Packages', icon: Compass },
 };
 
 function ProvidersTab() {

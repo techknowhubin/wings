@@ -5,7 +5,7 @@ import BackButton from "@/components/BackButton";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, ChevronRight, MapPin, Clock, Navigation, Compass, UserCheck, Car, BadgePercent, ShieldCheck, Users } from "lucide-react";
+import { Loader2, ChevronRight, MapPin, Compass, UserCheck, Car, BadgePercent, ShieldCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import SEOHead from "@/components/SEOHead";
 import HomeFAQ from "@/components/HomeFAQ";
@@ -276,28 +276,14 @@ const TourPackages = () => {
                   {/* Gradient overlay */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />
 
-                  {/* Top left & right key info pills */}
-                  <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-1.5 z-10">
-                    {pkg.category && (
-                      <span className="px-2 py-0.5 rounded-full bg-white/95 text-[#005445] text-[10px] font-bold shadow-sm truncate max-w-[48%]">
+                  {/* Top Experience Type pill */}
+                  {pkg.category && (
+                    <div className="absolute top-2.5 left-2.5 right-2.5 z-10">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/95 text-[#005445] text-[10px] font-bold shadow-sm leading-snug">
                         {pkg.category}
                       </span>
-                    )}
-                    <div className="flex flex-col items-end gap-1 ml-auto shrink-0">
-                      {(pkg.distance_km || pkg.distance) && (
-                        <span className="px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-medium inline-flex items-center gap-1">
-                          <Navigation className="h-2.5 w-2.5 shrink-0" />
-                          {pkg.distance_km || pkg.distance} km
-                        </span>
-                      )}
-                      {pkg.duration && (
-                        <span className="px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-medium inline-flex items-center gap-1">
-                          <Clock className="h-2.5 w-2.5 shrink-0" />
-                          {pkg.duration}
-                        </span>
-                      )}
                     </div>
-                  </div>
+                  )}
 
                   {/* Content at bottom */}
                   <div className="absolute bottom-0 left-0 right-0 p-3 flex flex-col items-center gap-1">

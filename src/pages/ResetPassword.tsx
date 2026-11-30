@@ -105,7 +105,7 @@ const ResetPassword = () => {
         </div>
         <div className="relative z-10 flex flex-col justify-center items-start p-16 text-primary-foreground">
           <Link to="/" className="inline-block transition-transform hover:scale-105 active:scale-95 mb-6">
-            <DynamicLogo lightHeightClass="h-14" darkHeightClass="h-[74px]" />
+            <DynamicLogo lightHeightClass="h-10" />
           </Link>
           <p className="text-2xl font-light mb-4">Create New Password</p>
           <p className="text-lg opacity-90">

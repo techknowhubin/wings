@@ -231,7 +231,7 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight">
-                {packageId ? state.name || "Edit Package" : "Create New Experience Package"}
+                {packageId ? state.name || "Edit Experience" : "Create New Experience"}
               </h1>
               <Badge
                 variant="outline"
@@ -308,7 +308,7 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
                 disabled={saving}
               >
                 {saving ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1.5" />}
-                Update Package
+                Update Experience
               </Button>
             </>
           ) : (
@@ -325,7 +325,7 @@ export default function PackageFormEditor({ packageId: initialPackageId }: Packa
                 disabled={saving}
               >
                 <Send className="h-3.5 w-3.5 mr-1.5" />
-                Publish Package
+                Publish Experience
               </Button>
             </>
           )}

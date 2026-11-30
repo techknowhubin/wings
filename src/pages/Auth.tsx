@@ -1169,7 +1169,7 @@ const Auth = () => {
           {/* Logo */}
           <div className="flex justify-center mb-7">
             <Link to="/" className="transition-transform hover:scale-105 active:scale-95">
-              <DynamicLogo lightHeightClass="h-9" darkHeightClass="h-[50px]" />
+              <DynamicLogo lightHeightClass="h-9" />
             </Link>
           </div>
 

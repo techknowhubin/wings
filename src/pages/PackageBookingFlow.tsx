@@ -68,6 +68,10 @@ export default function PackageBookingFlow() {
   const [programEnabled, setProgramEnabled] = useState(true);
   const [useWingCredits, setUseWingCredits] = useState(false);
   const [earnedCreditsOnBooking, setEarnedCreditsOnBooking] = useState(0);
+  const [gstEnabled, setGstEnabled] = useState(false);
+  const [gstPercentage, setGstPercentage] = useState(0);
+  const [gstInclusive, setGstInclusive] = useState(true);
+  const [isInterState, setIsInterState] = useState(false);
 
   const selectedPackages = effectiveState?.selectedPackages || [];
   const totalTravellers  = effectiveState?.totalTravellers || 1;
@@ -84,7 +88,17 @@ export default function PackageBookingFlow() {
     ? (maxRedemptionCap > 0 ? Math.min(pctAllowedCredits, maxRedemptionCap) : pctAllowedCredits)
     : 0;
   const wingCreditsDiscountAmount = useWingCredits && programEnabled && meetsMinBookingValue ? Math.min(walletBalance, allowedCredits) : 0;
-  const finalPayable            = Math.max(payNowBase - wingCreditsDiscountAmount, 0);
+  // Section 15 CGST Act: Wing Credits & coupon discounts reduce the taxable value before GST
+  const taxableValue            = Math.max(payNowBase - wingCreditsDiscountAmount, 0);
+  const gstAmount =
+    gstEnabled && gstPercentage > 0
+      ? gstInclusive
+        ? Math.round(((taxableValue * gstPercentage) / (100 + gstPercentage)) * 100) / 100
+        : Math.round(((taxableValue * gstPercentage) / 100) * 100) / 100
+      : 0;
+  const cgstAmount              = Math.floor((gstAmount / 2) * 100) / 100;
+  const sgstAmount              = Math.round((gstAmount - cgstAmount) * 100) / 100;
+  const finalPayable            = gstInclusive ? taxableValue : Math.round((taxableValue + gstAmount) * 100) / 100;
   const expectedCouponWingCredits = Number(effectiveState?.couponWingCredits || 0);
 
   useEffect(() => {
@@ -161,9 +175,10 @@ export default function PackageBookingFlow() {
   }, [id]);
 
   const fetchWallet = async (userId: string) => {
-    const [walletRes, settingsRes] = await Promise.all([
+    const [walletRes, settingsRes, gstRes] = await Promise.all([
       supabase.from("wallets").select("balance").eq("user_id", userId).maybeSingle(),
-      supabase.from("wallet_settings").select("*").maybeSingle()
+      supabase.from("wallet_settings").select("*").maybeSingle(),
+      supabase.from("gst_settings" as any).select("*").in("listing_type", ["GLOBAL", "experiences", "package", "experience"]),
     ]);
     if (walletRes.data) setWalletBalance(Number(walletRes.data.balance || 0));
     if (settingsRes.data) {
@@ -172,6 +187,24 @@ export default function PackageBookingFlow() {
       setMaxRedemptionCap(Number(ws.max_redemption_cap ?? 0));
       setMinBookingValue(Number(ws.min_booking_value ?? 0));
       setProgramEnabled(Boolean(ws.program_enabled ?? true));
+    }
+    if (gstRes.data && Array.isArray(gstRes.data)) {
+      const globalGst = gstRes.data.find((g: any) => g.listing_type === "GLOBAL");
+      const typeGst =
+        gstRes.data.find((g: any) => g.listing_type === "experiences") ||
+        gstRes.data.find((g: any) => g.listing_type === "package") ||
+        gstRes.data.find((g: any) => g.listing_type === "experience");
+      if (globalGst?.is_enabled && typeGst?.is_enabled) {
+        setGstEnabled(true);
+        setGstPercentage(Number(typeGst.gst_percentage || 0));
+        setGstInclusive(typeGst.gst_inclusive === undefined ? true : Boolean(typeGst.gst_inclusive));
+        const supplyMode = (globalGst as any).default_supply_type || "auto";
+        setIsInterState(supplyMode === "inter_state");
+      } else {
+        setGstEnabled(false);
+        setGstPercentage(0);
+        setIsInterState(false);
+      }
     }
   };
 
@@ -644,8 +677,33 @@ export default function PackageBookingFlow() {
                 )}
                 {useWingCredits && wingCreditsDiscountAmount > 0 && (
                   <div className="flex justify-between text-[#115f10]">
-                    <span>Wing Credits Used</span>
+                    <span>Wing Credits Used (Discount)</span>
                     <span className="font-semibold">-₹{wingCreditsDiscountAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
+                {gstEnabled && gstPercentage > 0 && (
+                  <div className="space-y-1 text-xs sm:text-sm text-muted-foreground">
+                    <div className="flex justify-between">
+                      <span>{gstInclusive ? `Includes GST (${gstPercentage}%)` : `GST (${gstPercentage}% on ₹${taxableValue.toLocaleString("en-IN", { minimumFractionDigits: 2 })})`}</span>
+                      <span className="font-medium text-foreground">₹{gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                    </div>
+                    {isInterState ? (
+                      <div className="flex justify-between text-[11px] pl-2">
+                        <span>IGST ({gstPercentage}%)</span>
+                        <span>₹{gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex justify-between text-[11px] pl-2">
+                          <span>CGST ({gstPercentage / 2}%)</span>
+                          <span>₹{cgstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                        </div>
+                        <div className="flex justify-between text-[11px] pl-2">
+                          <span>SGST ({gstPercentage / 2}%)</span>
+                          <span>₹{sgstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
                 <div className="border-t border-gray-200 my-2" />

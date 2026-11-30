@@ -4,9 +4,10 @@ import Marquee from "@/components/Marquee";
 import BackButton from "@/components/BackButton";
 import DestinationCard from "@/components/DestinationCard";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { supabase } from "@/integrations/supabase/client";
 
 // Destination images - existing
 import goaImg from "@/assets/destinations/goa.jpg";
@@ -123,8 +124,121 @@ const states = [...new Set(allDestinations.map((d) => d.state))].sort();
 const Destinations = () => {
   const [selectedState, setSelectedState] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [dbStats, setDbStats] = useState<Record<string, { count: number; minPrice: number }>>({});
+  const [extraDestinations, setExtraDestinations] = useState<
+    { image: string; title: string; subtitle: string; rating: number; priceRange: string; state: string; link: string; liveCount: number }[]
+  >([]);
 
-  const filtered = allDestinations.filter((d) => {
+  useEffect(() => {
+    const loadLiveStats = async () => {
+      setLoading(true);
+      try {
+        const [staysRes, hotelsRes, resortsRes, carsRes, bikesRes, expRes, pkgRes] = await Promise.all([
+          supabase.from("stays").select("location, price_per_night, images").eq("availability_status", true).eq("marketplace_visible", true).eq("approval_status", "approved"),
+          supabase.from("hotels").select("location, price_per_night, images").eq("availability_status", true).eq("marketplace_visible", true).eq("approval_status", "approved"),
+          supabase.from("resorts").select("location, price_per_night, images").eq("availability_status", true).eq("marketplace_visible", true).eq("approval_status", "approved"),
+          supabase.from("cars").select("location, price_per_day, images").eq("availability_status", true).eq("marketplace_visible", true).eq("approval_status", "approved"),
+          supabase.from("bikes").select("location, price_per_day, images").eq("availability_status", true).eq("marketplace_visible", true).eq("approval_status", "approved"),
+          supabase.from("experiences").select("location, price_per_person, images").eq("availability_status", true).eq("marketplace_visible", true).eq("approval_status", "approved"),
+          supabase.from("tour_packages").select("destination, name, adult_price, cover_image").eq("status", "published"),
+        ]);
+
+        const entries: { loc: string; destName?: string; price: number; image?: string }[] = [];
+        (staysRes.data || []).forEach((r: any) => entries.push({ loc: r.location || "", destName: (r.location || "").trim(), price: Number(r.price_per_night || 0), image: r.images?.[0] }));
+        (hotelsRes.data || []).forEach((r: any) => entries.push({ loc: r.location || "", destName: (r.location || "").trim(), price: Number(r.price_per_night || 0), image: r.images?.[0] }));
+        (resortsRes.data || []).forEach((r: any) => entries.push({ loc: r.location || "", destName: (r.location || "").trim(), price: Number(r.price_per_night || 0), image: r.images?.[0] }));
+        (carsRes.data || []).forEach((r: any) => entries.push({ loc: r.location || "", destName: (r.location || "").trim(), price: Number(r.price_per_day || 0), image: r.images?.[0] }));
+        (bikesRes.data || []).forEach((r: any) => entries.push({ loc: r.location || "", destName: (r.location || "").trim(), price: Number(r.price_per_day || 0), image: r.images?.[0] }));
+        (expRes.data || []).forEach((r: any) => entries.push({ loc: r.location || "", destName: (r.location || "").trim(), price: Number(r.price_per_person || 0), image: r.images?.[0] }));
+        (pkgRes.data || []).forEach((r: any) =>
+          entries.push({
+            loc: `${r.destination || ""} ${r.name || ""}`,
+            destName: (r.destination || "").trim(),
+            price: Number(r.adult_price || 0),
+            image: r.cover_image || undefined,
+          })
+        );
+
+        const nextStats: Record<string, { count: number; minPrice: number }> = {};
+        allDestinations.forEach((d) => {
+          const needle = d.title.toLowerCase();
+          const matched = entries.filter((e) => e.loc.toLowerCase().includes(needle));
+          if (matched.length > 0) {
+            const prices = matched.map((m) => m.price).filter((p) => p > 0);
+            nextStats[d.title] = {
+              count: matched.length,
+              minPrice: prices.length > 0 ? Math.min(...prices) : 0,
+            };
+          }
+        });
+        setDbStats(nextStats);
+
+        // Auto-include any active service destination (stays, hotels, resorts, cars, bikes, experiences, tour_packages) not already in allDestinations
+        const knownTitles = allDestinations.map((d) => d.title.toLowerCase());
+        const dynamicMap = new Map<string, { count: number; minPrice: number; image: string }>();
+        entries.forEach((e) => {
+          if (!e.destName) return;
+          const cleanDest = e.destName.split(",")[0].trim();
+          if (!cleanDest) return;
+          const lower = cleanDest.toLowerCase();
+          if (knownTitles.some((k) => lower.includes(k) || k.includes(lower))) return;
+          const prev = dynamicMap.get(cleanDest);
+          const minP = e.price > 0 ? (prev && prev.minPrice > 0 ? Math.min(prev.minPrice, e.price) : e.price) : prev?.minPrice || 0;
+          const validImage = e.image && e.image.startsWith("http") ? e.image : undefined;
+          dynamicMap.set(cleanDest, {
+            count: (prev?.count || 0) + 1,
+            minPrice: minP,
+            image: prev?.image || validImage || bangaloreImg,
+          });
+        });
+
+        setExtraDestinations(
+          Array.from(dynamicMap.entries()).map(([title, info]) => ({
+            image: info.image,
+            title,
+            subtitle: `${info.count} active service${info.count === 1 ? "" : "s"}`,
+            rating: 0,
+            priceRange: info.minPrice > 0 ? `From ₹${info.minPrice.toLocaleString("en-IN")} (${info.count})` : `${info.count} service${info.count === 1 ? "" : "s"}`,
+            state: "India",
+            link: "/experiences",
+            liveCount: info.count,
+          }))
+        );
+      } catch (err) {
+        console.warn("Destinations: failed to load live stats", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadLiveStats();
+  }, []);
+
+  const activeDestinations = useMemo(() => {
+    const knownActive = allDestinations
+      .filter((d) => (dbStats[d.title]?.count || 0) > 0)
+      .map((d) => {
+        const stat = dbStats[d.title];
+        const priceRange =
+          stat.minPrice > 0
+            ? `From ₹${stat.minPrice.toLocaleString("en-IN")} (${stat.count})`
+            : `${stat.count} service${stat.count === 1 ? "" : "s"}`;
+        return {
+          ...d,
+          liveCount: stat.count,
+          priceRange,
+        };
+      });
+
+    return [...knownActive, ...extraDestinations].sort((a, b) => b.liveCount - a.liveCount);
+  }, [dbStats, extraDestinations]);
+
+  const activeStates = useMemo(
+    () => [...new Set(activeDestinations.map((d) => d.state))].sort(),
+    [activeDestinations]
+  );
+
+  const filtered = activeDestinations.filter((d) => {
     const matchesState = selectedState === "All" || d.state === selectedState;
     const matchesSearch =
       d.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -180,7 +294,7 @@ const Destinations = () => {
             >
               All States
             </button>
-            {states.map((state) => (
+            {activeStates.map((state) => (
               <button
                 key={state}
                 onClick={() => setSelectedState(state)}
@@ -199,28 +313,38 @@ const Destinations = () => {
 
       {/* Results */}
       <section className="container mx-auto px-4 pb-16">
-        <p className="text-sm text-muted-foreground mb-6">
-          Showing {filtered.length} destination{filtered.length !== 1 ? "s" : ""}
-          {selectedState !== "All" ? ` in ${selectedState}` : ""}
-        </p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-          {filtered.map((dest, index) => (
-            <DestinationCard
-              key={`${dest.title}-${dest.state}`}
-              image={dest.image}
-              title={dest.title}
-              subtitle={dest.subtitle}
-              rating={dest.rating}
-              priceRange={dest.priceRange}
-              link={dest.link}
-              delay={index * 0.03}
-            />
-          ))}
-        </div>
-        {filtered.length === 0 && (
-          <div className="text-center py-20">
-            <p className="text-muted-foreground text-lg">No destinations found. Try a different filter.</p>
+        {loading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="aspect-[3/4] rounded-2xl bg-muted animate-pulse" />
+            ))}
           </div>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground mb-6">
+              Showing {filtered.length} destination{filtered.length !== 1 ? "s" : ""}
+              {selectedState !== "All" ? ` in ${selectedState}` : ""}
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              {filtered.map((dest, index) => (
+                <DestinationCard
+                  key={`${dest.title}-${dest.state}`}
+                  image={dest.image}
+                  title={dest.title}
+                  subtitle={dest.subtitle}
+                  rating={dest.rating}
+                  priceRange={dest.priceRange}
+                  link={dest.link}
+                  delay={index * 0.03}
+                />
+              ))}
+            </div>
+            {filtered.length === 0 && (
+              <div className="text-center py-20">
+                <p className="text-muted-foreground text-lg">No destinations with active services found right now.</p>
+              </div>
+            )}
+          </>
         )}
       </section>
 

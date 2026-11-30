@@ -18,7 +18,7 @@ const TYPE_CONFIG: Record<string, { label: string; icon: any; color: string; fil
   experience: { label: 'Experiences', icon: Backpack, color: 'text-amber-600', fill: '#d97706' },
   bike: { label: 'Bikes', icon: Bike, color: 'text-rose-600', fill: '#e11d48' },
   car: { label: 'Cars', icon: Car, color: 'text-purple-600', fill: '#9333ea' },
-  package: { label: 'Tour Packages', icon: Store, color: 'text-indigo-600', fill: '#4f46e5' },
+  package: { label: 'Experiences', icon: Store, color: 'text-indigo-600', fill: '#4f46e5' },
 };
 
 export default function AdminListingRevenue() {

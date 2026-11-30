@@ -175,18 +175,18 @@ export default function PackageAssignments() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Package Assignments</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Experience Assignments</h1>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Select Package</CardTitle>
-          <CardDescription>Choose a package to view its details and manage hub assignments.</CardDescription>
+          <CardTitle>Select Experience</CardTitle>
+          <CardDescription>Choose an experience to view its details and manage hub assignments.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="max-w-md">
             <Select value={selectedPackageId} onValueChange={setSelectedPackageId}>
-              <SelectTrigger><SelectValue placeholder="Select a package..." /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="Select an experience..." /></SelectTrigger>
               <SelectContent>
                 {packages.map(pkg => (
                   <SelectItem key={pkg.id} value={pkg.id}>{pkg.name}</SelectItem>

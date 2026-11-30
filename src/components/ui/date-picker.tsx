@@ -11,6 +11,7 @@ interface DatePickerPopoverProps {
   minDate?: Date;
   placeholder?: string;
   className?: string;
+  portalled?: boolean;
 }
 
 export function formatLocalYMD(d: Date): string {
@@ -26,6 +27,7 @@ export function DatePickerPopover({
   minDate,
   placeholder = "Select date",
   className,
+  portalled = true,
 }: DatePickerPopoverProps) {
   const [open, setOpen] = useState(false);
 
@@ -38,18 +40,18 @@ export function DatePickerPopover({
         <button
           type="button"
           className={cn(
-            "flex items-center gap-2.5 h-10 w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-left hover:border-primary/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex items-center gap-2.5 h-10 w-full rounded-xl border border-[#e2e8f0] dark:border-border bg-white dark:bg-card px-3.5 py-2 text-sm text-foreground text-left hover:border-[#005445]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005445]/30",
             !isValidDate && "text-muted-foreground",
             className
           )}
         >
-          <CalendarIcon className="h-4 w-4 text-muted-foreground shrink-0" />
+          <CalendarIcon className="h-4 w-4 text-[#005445] dark:text-primary shrink-0" />
           <span className="truncate font-medium">
             {isValidDate ? format(selectedDate, "dd MMM yyyy") : placeholder}
           </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0 rounded-2xl shadow-lg" align="start">
+      <PopoverContent portalled={portalled} className="w-auto p-0 rounded-2xl border border-[#e2e8f0] dark:border-border bg-white dark:bg-card text-foreground shadow-xl" align="start">
         <Calendar
           mode="single"
           selected={isValidDate ? selectedDate : undefined}

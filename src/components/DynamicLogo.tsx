@@ -17,16 +17,17 @@ interface LogoProps {
  */
 export const DynamicLogo = ({ 
   className, 
-  lightHeightClass = "h-8", 
-  darkHeightClass = "h-[42px]",
+  lightHeightClass = "h-6 sm:h-7", 
+  darkHeightClass,
   forceTheme
 }: LogoProps) => {
   const { theme: globalTheme } = useTheme();
   const theme = forceTheme || globalTheme;
   const isDark = theme === "dark" || theme === "dark-green";
+  const resolvedDarkClass = darkHeightClass || lightHeightClass;
 
   return (
-    <div className={cn("relative flex items-center", className)}>
+    <div className={cn("relative inline-flex items-center", className)}>
       {/* Light Theme Logo */}
       <motion.img
         src={logo}
@@ -45,8 +46,8 @@ export const DynamicLogo = ({
         animate={{ opacity: isDark ? 1 : 0 }}
         transition={{ duration: 0.4, ease: "easeInOut" }}
         className={cn(
-          "absolute inset-0 w-auto max-h-[50px] object-contain", 
-          darkHeightClass, 
+          "absolute inset-0 m-auto w-auto max-h-[50px] object-contain", 
+          resolvedDarkClass, 
           !isDark && "pointer-events-none"
         )}
       />

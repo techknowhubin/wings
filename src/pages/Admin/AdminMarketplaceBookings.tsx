@@ -8,8 +8,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
-import { ShoppingBag, Star, MapPin, Trophy, Crown, TrendingUp } from 'lucide-react';
+import { ShoppingBag, Star, MapPin, Trophy, Crown, TrendingUp, FileText } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
+import { generateInvoicePDF } from '@/lib/invoice';
+import { formatOrderNumber, getChannelBadgeLabel } from '@/lib/orderNumber';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -195,7 +197,16 @@ export default function AdminMarketplaceBookings() {
                 )}
                 {bookings.map((b: any) => (
                   <TableRow key={b.id}>
-                    <TableCell><code className="text-xs font-mono text-muted-foreground">{b.id?.slice(0, 8)}</code></TableCell>
+                    <TableCell>
+                      <div className="flex flex-col">
+                        <code className="text-xs font-mono font-semibold text-foreground">
+                          {formatOrderNumber(b)}
+                        </code>
+                        <Badge variant="secondary" className="w-max text-[9px] mt-0.5">
+                          {getChannelBadgeLabel(b.booking_channel)}
+                        </Badge>
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-semibold text-sm max-w-[150px] truncate" title={b.listing_name}>{b.listing_name || 'Listing'}</span>
@@ -240,9 +251,11 @@ export default function AdminMarketplaceBookings() {
           {selected && (
             <div className="mt-6 space-y-4 text-sm">
               <div className="p-4 rounded-xl border bg-muted/20 space-y-2">
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Booking Info</p>
-                <code className="text-xs font-mono">{selected.id}</code>
-                <div className="flex gap-2 mt-1">
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Order &amp; Channel</p>
+                <p className="font-mono text-sm font-bold text-foreground">{formatOrderNumber(selected)}</p>
+                <p className="text-[11px] font-mono text-muted-foreground">ID: {selected.id}</p>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  <Badge variant="secondary" className="text-[10px]">{getChannelBadgeLabel(selected.booking_channel)}</Badge>
                   <Badge variant="outline" className={`text-[10px] capitalize ${STATUS_COLORS[selected.status]}`}>{selected.status}</Badge>
                   <Badge variant="outline" className={`text-[10px] capitalize ${PAYMENT_COLORS[selected.payment_status]}`}>{selected.payment_status}</Badge>
                 </div>
@@ -267,7 +280,21 @@ export default function AdminMarketplaceBookings() {
               </div>
 
               <div className="pt-4 border-t border-border mt-4">
-                 <Button className="w-full" variant="outline">Download Invoice</Button>
+                 <Button
+                   type="button"
+                   className="w-full gap-2"
+                   variant="outline"
+                   onClick={() => generateInvoicePDF({
+                     ...selected,
+                     service_title: selected.listing_name,
+                     customer_name: selected.traveler?.full_name,
+                     customer_phone: selected.traveler?.phone,
+                     customer_email: selected.traveler?.email,
+                   })}
+                 >
+                   <FileText className="h-4 w-4" />
+                   Download GST Invoice
+                 </Button>
               </div>
             </div>
           )}

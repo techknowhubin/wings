@@ -145,16 +145,44 @@ const ConfirmAndPay = () => {
   // GST Settings
   const [gstPercentage, setGstPercentage] = useState(0);
   const [gstEnabled, setGstEnabled] = useState(false);
+  const [gstInclusive, setGstInclusive] = useState(false);
+  const [isInterState, setIsInterState] = useState(false);
 
   useEffect(() => {
     async function fetchPlatformCommissionAndWallet() {
       if (!booking) return;
-      const { data, error } = await supabase.from('platform_settings').select('marketplace_commission_pct, linkinbio_commission_pct').maybeSingle();
+      let { data, error } = await supabase
+        .from('platform_settings' as any)
+        .select('marketplace_commission_pct, linkinbio_commission_pct, outstation_booking_fee_pct')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) {
+        const fallback = await supabase
+          .from('platform_settings')
+          .select('marketplace_commission_pct, linkinbio_commission_pct')
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        data = fallback.data as any;
+        error = fallback.error;
+      }
       if (!error && data) {
-        if (booking.bookingChannel === 'link-in-bio' && data.linkinbio_commission_pct) {
-          setBookingFeeRate(Number(data.linkinbio_commission_pct));
-        } else if (data.marketplace_commission_pct) {
-          setBookingFeeRate(Number(data.marketplace_commission_pct));
+        const d: any = data;
+        const isOutstationBooking =
+          booking.listingType === "outstation_cab" ||
+          booking.listingType === "outstation" ||
+          booking.cabDetails?.booking_source === "outstation_cab" ||
+          (Boolean(booking.cabDetails) &&
+            booking.cabDetails?.booking_source !== "local_cab" &&
+            booking.cabDetails?.booking_source !== "airport_cab" &&
+            booking.listingTitle?.toLowerCase().includes("outstation"));
+        if (isOutstationBooking && d.outstation_booking_fee_pct != null) {
+          setBookingFeeRate(Number(d.outstation_booking_fee_pct));
+        } else if (booking.bookingChannel === 'link-in-bio' && d.linkinbio_commission_pct) {
+          setBookingFeeRate(Number(d.linkinbio_commission_pct));
+        } else if (d.marketplace_commission_pct) {
+          setBookingFeeRate(Number(d.marketplace_commission_pct));
         }
       }
 
@@ -196,7 +224,7 @@ const ConfirmAndPay = () => {
       try {
         const { data: gstData, error: gstError } = await supabase
           .from('gst_settings' as any)
-          .select('listing_type, gst_percentage, is_enabled')
+          .select('*')
           .in('listing_type', ['GLOBAL', rawType]);
 
         console.log("[GST] Query result:", { gstData, gstError });
@@ -215,15 +243,21 @@ const ConfirmAndPay = () => {
             const pct = Number(typeSetting.gst_percentage);
             setGstEnabled(true);
             setGstPercentage(pct);
+            setGstInclusive(Boolean((typeSetting as any).gst_inclusive));
+            const supplyMode = (globalSetting as any).default_supply_type || "auto";
+            setIsInterState(supplyMode === "inter_state");
             console.log("[GST] ✅ Enabled with", pct, "% for", rawType);
           } else {
             setGstEnabled(false);
             setGstPercentage(0);
+            setGstInclusive(false);
+            setIsInterState(false);
             console.log("[GST] ❌ Disabled. Global enabled:", globalSetting?.is_enabled, "| Type enabled:", typeSetting?.is_enabled);
           }
         } else {
           setGstEnabled(false);
           setGstPercentage(0);
+          setGstInclusive(false);
           console.log("[GST] ⚠️ No data returned for rawType:", rawType);
         }
       } catch (gstFetchError) {
@@ -380,6 +414,19 @@ const ConfirmAndPay = () => {
         "No-show bookings are treated as completed and are not eligible for refunds.",
       ];
     }
+    if (booking.cabDetails) {
+      const isLocalOrAirportCab =
+        booking.cabDetails.booking_source === "local_cab" ||
+        booking.cabDetails.booking_source === "airport_cab";
+      return [
+        "Free cancellation up to 24 hours before the scheduled pickup time.",
+        isLocalOrAirportCab
+          ? "For cancellations within 24 hours of pickup, a 25% cancellation charge applies (75% refunded to original payment method)."
+          : "For cancellations within 24 hours of pickup, the advance booking fee is non-refundable.",
+        "Driver details and cab information will be shared prior to pickup.",
+        "No-shows or cancellations after driver dispatch are not eligible for refunds.",
+      ];
+    }
     if (booking.listingType === "vehicle") {
       return [
         "Free cancellation up to 48 hours before pickup.",
@@ -404,6 +451,23 @@ const ConfirmAndPay = () => {
       "All refunds, if applicable, are processed to the original payment method.",
       "By proceeding, you agree to Xplorwing's booking terms, cancellation rules, and privacy policy.",
     ];
+    if (booking.cabDetails) {
+      const isAirportCab = booking.cabDetails.booking_source === "airport_cab";
+      const isLocalCab = booking.cabDetails.booking_source === "local_cab";
+      const isLocalOrAirportCab = isAirportCab || isLocalCab;
+      return [
+        "This is a chauffeur-driven cab service; driver and vehicle details will be shared before pickup.",
+        isAirportCab
+          ? "Tolls, parking (if not already included in the fare), and extra waiting or detour charges (if applicable) are payable directly as an extra amount as per actuals."
+          : isLocalCab
+            ? "Extra hours, extra km beyond the selected package limit, tolls, and parking (if applicable) are payable directly as an extra amount as per actuals."
+            : "Tolls, state permits, parking, and extra km/waiting charges (if applicable) are payable directly as an extra amount as per actuals.",
+        ...(!isLocalOrAirportCab
+          ? ["Remaining balance fare (after the advance booking fee) is payable directly to the driver."]
+          : ["Full package fare is collected upfront at checkout; only applicable extras are payable at actuals."]),
+        ...common,
+      ];
+    }
     if (booking.listingType === "vehicle") {
       return ["Valid driving license and age proof are mandatory for vehicle handover.", ...common];
     }
@@ -450,22 +514,30 @@ const ConfirmAndPay = () => {
   const wingCreditsDiscountAmount = useWingCredits && programEnabled && meetsMinBookingValue ? maxRedeemableCredits : 0;
 
   const fullBaseAmount = baseTotal;
-  const gstAmount = gstEnabled ? (fullBaseAmount * gstPercentage) / 100 : 0;
-  const fullTotalWithTax = fullBaseAmount + gstAmount;
+  // Section 15 CGST Act: Coupon & Wing Credits discounts reduce the taxable value before GST
+  const taxableValue = Math.max(fullBaseAmount - couponDiscountAmount - wingCreditsDiscountAmount, 0);
+  const gstAmount =
+    gstEnabled && gstPercentage > 0
+      ? gstInclusive
+        ? Math.round(((taxableValue * gstPercentage) / (100 + gstPercentage)) * 100) / 100
+        : Math.round(((taxableValue * gstPercentage) / 100) * 100) / 100
+      : 0;
+  const cgstAmount = Math.floor((gstAmount / 2) * 100) / 100;
+  const sgstAmount = Math.round((gstAmount - cgstAmount) * 100) / 100;
+  const fullTotalWithTax = gstInclusive ? taxableValue : taxableValue + gstAmount;
 
   const totalPayable = useMemo(() => {
     let raw: number;
     if (isLocalOrAirport) {
       // Airport/Local transfers: customer pays the full fare upfront
-      raw = fullTotalWithTax - couponDiscountAmount - wingCreditsDiscountAmount;
+      raw = fullTotalWithTax;
     } else {
       // All other bookings: customer pays only the booking-fee % now (rest at time of service)
-      const bookingFeeAmount = (fullTotalWithTax * bookingFeeRate) / 100;
-      raw = bookingFeeAmount - couponDiscountAmount - wingCreditsDiscountAmount;
+      raw = (fullTotalWithTax * bookingFeeRate) / 100;
     }
     if (raw <= 0) return 0;
     return Math.max(raw, 1.00);
-  }, [fullTotalWithTax, couponDiscountAmount, wingCreditsDiscountAmount, isLocalOrAirport, bookingFeeRate]);
+  }, [fullTotalWithTax, isLocalOrAirport, bookingFeeRate]);
 
   const formatAmount = (val: number) => val.toFixed(2);
 
@@ -538,8 +610,22 @@ const ConfirmAndPay = () => {
       navigate("/auth");
       return;
     }
-    if (booking.cabDetails && !pickupCoords) {
-      toast.error("Please click '🗺️ Show on Map' to verify your exact pickup location.");
+    const isOutstationCab =
+      booking.listingType === "outstation_cab" ||
+      booking.listingType === "outstation" ||
+      booking.cabDetails?.booking_source === "outstation_cab" ||
+      (Boolean(booking.cabDetails) &&
+        booking.cabDetails?.booking_source !== "local_cab" &&
+        booking.cabDetails?.booking_source !== "airport_cab" &&
+        booking.listingTitle?.toLowerCase().includes("outstation"));
+
+    if (booking.cabDetails && !isOutstationCab && !pickupCoords) {
+      toast.error("Please select or pin your exact pickup location on the map.");
+      setIsProcessing(false);
+      return;
+    }
+    if (booking.cabDetails && isOutstationCab && !pickupAddress.trim()) {
+      toast.error("Please enter your pickup address in Bangalore.");
       setIsProcessing(false);
       return;
     }
@@ -1110,21 +1196,32 @@ const ConfirmAndPay = () => {
                     required
                   />
                 </div>
-                {booking.cabDetails && (
+                {booking.cabDetails && (() => {
+                  const isOutstationCab =
+                    booking.listingType === "outstation_cab" ||
+                    booking.listingType === "outstation" ||
+                    booking.cabDetails?.booking_source === "outstation_cab" ||
+                    (Boolean(booking.cabDetails) &&
+                      booking.cabDetails?.booking_source !== "local_cab" &&
+                      booking.cabDetails?.booking_source !== "airport_cab" &&
+                      booking.listingTitle?.toLowerCase().includes("outstation"));
+                  const cabCity = isOutstationCab
+                    ? "bangalore"
+                    : booking.cabDetails?.pickup_location?.toLowerCase().includes("bangalore")
+                      ? "bangalore"
+                      : "hyderabad";
+                  return (
                   <div className="space-y-3">
                     <LocationAutocomplete
-                      label="Pickup Address *"
+                      label={isOutstationCab ? "Pickup Address (Bangalore) *" : "Pickup Address *"}
                       value={pickupAddress}
-                      placeholder="Search for your exact pickup location..."
+                      restrictToCity={cabCity}
+                      showMap={!isOutstationCab}
+                      placeholder={isOutstationCab ? "Search your pickup address in Bangalore..." : "Search for your exact pickup location..."}
                       onChange={(data: LocationData) => {
                         setPickupAddress(data.address);
                         setPickupCoords({ lat: data.lat, lng: data.lng });
                         if (data.placeId) setPickupPlaceId(data.placeId);
-                        
-                        console.log("Selected Address:", data.address);
-                        console.log("Selected Latitude:", data.lat);
-                        console.log("Selected Longitude:", data.lng);
-                        console.log("Place ID:", data.placeId);
                       }}
                     />
 
@@ -1158,7 +1255,8 @@ const ConfirmAndPay = () => {
                       </div>
                     )}
                   </div>
-                )}
+                  );
+                })()}
               </form>
             </div>
 
@@ -1394,9 +1492,30 @@ const ConfirmAndPay = () => {
               )}
 
               {gstEnabled && gstPercentage > 0 && (
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">GST ({gstPercentage}%)</span>
-                  <span className="font-medium text-foreground">{booking.currencySymbol}{formatAmount(gstAmount)}</span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">
+                      {gstInclusive ? `Includes GST (${gstPercentage}%)` : `GST (${gstPercentage}% on ${booking.currencySymbol}${formatAmount(taxableValue)})`}
+                    </span>
+                    <span className="font-medium text-foreground">{booking.currencySymbol}{formatAmount(gstAmount)}</span>
+                  </div>
+                  {isInterState ? (
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pl-2">
+                      <span>IGST ({gstPercentage}%)</span>
+                      <span>{booking.currencySymbol}{formatAmount(gstAmount)}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pl-2">
+                        <span>CGST ({gstPercentage / 2}%)</span>
+                        <span>{booking.currencySymbol}{formatAmount(cgstAmount)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pl-2">
+                        <span>SGST ({gstPercentage / 2}%)</span>
+                        <span>{booking.currencySymbol}{formatAmount(sgstAmount)}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -1422,10 +1541,20 @@ const ConfirmAndPay = () => {
                   <span>{extraGuests.filter(g => g.name.trim()).length} added</span>
                 </div>
               )}
+              {!isLocalOrAirport && (
+                <div className="flex items-center justify-between pt-2.5 mt-1.5 border-t border-border">
+                  <span className="font-semibold text-foreground">
+                    {booking.cabDetails ? "Total (Cab Fare + GST)" : "Total (incl. GST)"}
+                  </span>
+                  <span className="font-semibold text-foreground">
+                    {booking.currencySymbol}{formatAmount(fullTotalWithTax)}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between pt-3 mt-2 border-t border-border">
                 <span className="font-semibold text-foreground flex items-center gap-1.5">
                   <Receipt className="h-4 w-4 text-accent" />
-                  {isLocalOrAirport ? "Total Fare" : `Total payable (${bookingFeeRate}% Booking Fee)`}
+                  {isLocalOrAirport ? "Total Fare" : `Booking fee payable (${bookingFeeRate}% Advance)`}
                 </span>
                 <span className="font-bold text-xl text-accent">{booking.currencySymbol}{formatAmount(totalPayable)}</span>
               </div>

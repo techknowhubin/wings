@@ -50,6 +50,7 @@ export default function AdminPackageBookings() {
   const [editTravelDate, setEditTravelDate] = useState('');
   const [editPaxCount, setEditPaxCount] = useState('1');
   const [editTotalAmount, setEditTotalAmount] = useState('');
+  const [editPaymentId, setEditPaymentId] = useState('');
   const [editNote, setEditNote] = useState('');
   const [savingBooking, setSavingBooking] = useState(false);
 
@@ -67,6 +68,7 @@ export default function AdminPackageBookings() {
     setEditTravelDate(selected.travel_date ? String(selected.travel_date).slice(0, 10) : '');
     setEditPaxCount(String(selected.pax_count || 1));
     setEditTotalAmount(String(Number(selected.total_amount || 0)));
+    setEditPaymentId(String(selected.payment_id || ''));
     setEditNote(String(selected.override_note || ''));
     setEditingBooking(true);
   };
@@ -84,6 +86,7 @@ export default function AdminPackageBookings() {
         travel_date: editTravelDate || null,
         pax_count: pax,
         total_amount: amt,
+        payment_id: editPaymentId.trim() || null,
         override_note: editNote.trim() || null,
       };
       const { error } = await supabase
@@ -448,7 +451,11 @@ export default function AdminPackageBookings() {
                       <label className="text-xs font-semibold text-muted-foreground">Total Amount (₹)</label>
                       <Input type="number" min={0} value={editTotalAmount} onChange={(e) => setEditTotalAmount(e.target.value)} />
                     </div>
-                    <div className="space-y-1 sm:col-span-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Transaction ID / UTR (UPI / Bank)</label>
+                      <Input value={editPaymentId} onChange={(e) => setEditPaymentId(e.target.value)} placeholder="e.g. UTR / UPI Ref ID" />
+                    </div>
+                    <div className="space-y-1">
                       <label className="text-xs font-semibold text-muted-foreground">Note</label>
                       <Input value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Admin / override note" />
                     </div>
@@ -470,7 +477,7 @@ export default function AdminPackageBookings() {
                       )}
                       {selected.payment_id && (
                         <div>
-                          <span className="text-muted-foreground">Payment ID</span>
+                          <span className="text-muted-foreground">Transaction / Payment ID</span>
                           <p className="font-mono font-medium mt-0.5 break-all">{selected.payment_id}</p>
                         </div>
                       )}

@@ -122,7 +122,7 @@ export function getSecurityHeaders(): Record<string, string> {
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
             "font-src 'self' https://fonts.gstatic.com",
             "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com",
-            "connect-src 'self' https://*.supabase.co https://api.razorpay.com wss://*.supabase.co",
+            "connect-src 'self' https://*.supabase.co https://api.razorpay.com wss://*.supabase.co https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com",
             "frame-src https://api.razorpay.com",
             "object-src 'none'",
             "base-uri 'self'",

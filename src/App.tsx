@@ -109,6 +109,8 @@ import Departures from "./pages/Admin/Packages/Departures";
 import PackageCoupons from "./pages/Admin/Packages/PackageCoupons";
 import AdminCities from "./pages/Admin/AdminCities";
 import AdminPackageBookings from "./pages/Admin/AdminPackageBookings";
+import AdminLiveTraffic from "./pages/Admin/AdminLiveTraffic";
+import { TrafficTracker } from "./components/TrafficTracker";
 
 // Hub Partner Dashboard
 import { ProtectedHubRoute } from "./components/ProtectedHubRoute";
@@ -177,6 +179,7 @@ const App = () =>
         <Sonner />
         <BrowserRouter>
           <ScrollToTop />
+          <TrafficTracker />
           <ReferralCapture />
           <AuthRedirectHandler />
           <CitySelectionModal />
@@ -318,6 +321,7 @@ const App = () =>
               <Route path="wing-credits" element={<AdminWalletManagement />} />
               <Route path="blog-posts" element={<AdminBlogPosts />} />
               <Route path="security" element={<AdminSecurityDashboard />} />
+              <Route path="live-traffic" element={<AdminLiveTraffic />} />
               <Route path="seo" element={<SEODashboard />} />
               <Route path="gst" element={<AdminGSTSettings />} />
               <Route path="coupons" element={<AdminCoupons />} />

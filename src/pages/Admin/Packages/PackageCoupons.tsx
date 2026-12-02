@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DatePickerPopover } from "@/components/ui/date-picker";
 import {
   Plus,
   Pencil,
@@ -34,9 +35,10 @@ interface CouponForm {
   code: string;
   title: string;
   short_description: string;
-  reward_type: "discount" | "wing_credits";
+  reward_type: "discount" | "wing_credits" | "both";
   type: "percent" | "flat";
   value: string;
+  bonus_wing_credits: string;
   max_discount_cap: string;
   min_booking_amount: string;
   min_pax: string;
@@ -49,6 +51,8 @@ interface CouponForm {
   variant_filter: string;
   valid_from: string;
   valid_to: string;
+  departure_date_from: string;
+  departure_date_to: string;
   total_usage_limit: string;
   per_user_limit: string;
   first_booking_only: boolean;
@@ -76,6 +80,7 @@ const emptyCouponForm = (): CouponForm => {
     reward_type: "discount",
     type: "percent",
     value: "10",
+    bonus_wing_credits: "0",
     max_discount_cap: "",
     min_booking_amount: "0",
     min_pax: "",
@@ -88,6 +93,8 @@ const emptyCouponForm = (): CouponForm => {
     variant_filter: "any",
     valid_from: toLocalDatetimeInput(now.toISOString()),
     valid_to: toLocalDatetimeInput(nextMonth.toISOString()),
+    departure_date_from: "",
+    departure_date_to: "",
     total_usage_limit: "",
     per_user_limit: "1",
     first_booking_only: false,
@@ -235,6 +242,7 @@ export default function PackageCoupons() {
         reward_type: form.reward_type,
         type: form.type,
         value: Number(form.value) || 0,
+        bonus_wing_credits: form.reward_type === "both" ? Number(form.bonus_wing_credits || 0) : 0,
         max_discount_cap: form.max_discount_cap ? Number(form.max_discount_cap) : null,
         min_booking_amount: form.min_booking_amount ? Number(form.min_booking_amount) : 0,
         min_pax: form.min_pax ? Number(form.min_pax) : null,
@@ -246,6 +254,8 @@ export default function PackageCoupons() {
         variant_filter: form.variant_filter || "any",
         valid_from: new Date(form.valid_from).toISOString(),
         valid_to: new Date(form.valid_to).toISOString(),
+        departure_date_from: form.departure_date_from || null,
+        departure_date_to: form.departure_date_to || null,
         total_usage_limit: form.total_usage_limit ? Number(form.total_usage_limit) : null,
         per_user_limit: form.per_user_limit ? Number(form.per_user_limit) : null,
         first_booking_only: form.first_booking_only,
@@ -507,7 +517,11 @@ export default function PackageCoupons() {
                                 {c.max_discount_cap ? ` (cap ₹${c.max_discount_cap})` : ""}
                               </div>
                               <div className="text-[11px] text-muted-foreground">
-                                {c.reward_type === "wing_credits" ? "Wing Credits" : "Instant Discount"}
+                                {c.reward_type === "wing_credits"
+                                  ? "Wing Credits"
+                                  : c.reward_type === "both"
+                                    ? `Discount + ${Number(c.bonus_wing_credits || 0)} Wing Credits`
+                                    : "Instant Discount"}
                               </div>
                             </TableCell>
                             <TableCell className="text-xs">
@@ -548,6 +562,7 @@ export default function PackageCoupons() {
                                       reward_type: c.reward_type || "discount",
                                       type: c.type,
                                       value: String(c.value),
+                                      bonus_wing_credits: String(c.bonus_wing_credits ?? 0),
                                       max_discount_cap: c.max_discount_cap ? String(c.max_discount_cap) : "",
                                       min_booking_amount: String(c.min_booking_amount ?? 0),
                                       min_pax: c.min_pax ? String(c.min_pax) : "",
@@ -560,6 +575,8 @@ export default function PackageCoupons() {
                                       variant_filter: c.variant_filter || "any",
                                       valid_from: toLocalDatetimeInput(c.valid_from),
                                       valid_to: toLocalDatetimeInput(c.valid_to),
+                                      departure_date_from: c.departure_date_from ? String(c.departure_date_from).slice(0, 10) : "",
+                                      departure_date_to: c.departure_date_to ? String(c.departure_date_to).slice(0, 10) : "",
                                       total_usage_limit: c.total_usage_limit ? String(c.total_usage_limit) : "",
                                       per_user_limit: c.per_user_limit ? String(c.per_user_limit) : "1",
                                       first_booking_only: Boolean(c.first_booking_only),
@@ -711,7 +728,7 @@ export default function PackageCoupons() {
                   </SelectContent>
                 </Select>
                 <div className="grid grid-cols-3 gap-2">
-                  <Input type="date" value={overrideDate} onChange={(e) => setOverrideDate(e.target.value)} required />
+                  <DatePickerPopover value={overrideDate} onChange={setOverrideDate} placeholder="Select date" />
                   <Input type="number" min={1} placeholder="Pax" value={overridePax} onChange={(e) => setOverridePax(e.target.value)} required />
                   <Input type="number" min={0} placeholder="Amount ₹" value={overrideAmount} onChange={(e) => setOverrideAmount(e.target.value)} required />
                 </div>
@@ -788,14 +805,28 @@ export default function PackageCoupons() {
                 <Label className="text-xs">Reward Type</Label>
                 <select
                   value={form.reward_type}
-                  onChange={(e) => setForm({ ...form, reward_type: e.target.value as "discount" | "wing_credits" })}
+                  onChange={(e) => setForm({ ...form, reward_type: e.target.value as "discount" | "wing_credits" | "both" })}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   <option value="discount">Instant Discount (₹ / % off)</option>
                   <option value="wing_credits">Wing Credits Cashback (Earn on booking)</option>
+                  <option value="both">Both (Instant Discount + Bonus Wing Credits)</option>
                 </select>
               </div>
             </div>
+
+            {form.reward_type === "both" && (
+              <div className="space-y-1">
+                <Label className="text-xs">Bonus Wing Credits Earned (₹ / Credits) *</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={form.bonus_wing_credits}
+                  placeholder="e.g. 250"
+                  onChange={(e) => setForm({ ...form, bonus_wing_credits: e.target.value })}
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="space-y-1">
@@ -930,6 +961,27 @@ export default function PackageCoupons() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Eligible Departures From (Optional)</Label>
+                <DatePickerPopover
+                  value={form.departure_date_from}
+                  onChange={(ymd) => setForm({ ...form, departure_date_from: ymd })}
+                  placeholder="Any departure start date"
+                  portalled={false}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Eligible Departures To (Optional)</Label>
+                <DatePickerPopover
+                  value={form.departure_date_to}
+                  onChange={(ymd) => setForm({ ...form, departure_date_to: ymd })}
+                  placeholder="Any departure end date"
+                  portalled={false}
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Total Limit</Label>
@@ -965,8 +1017,16 @@ export default function PackageCoupons() {
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs">Terms</Label>
-              <Textarea rows={2} value={form.terms_text} placeholder="Not combinable with other offers..." onChange={(e) => setForm({ ...form, terms_text: e.target.value })} />
+              <Label className="text-xs">Terms (press Enter for a new line)</Label>
+              <Textarea
+                rows={4}
+                value={form.terms_text}
+                placeholder={"One term per line...\nNot combinable with other offers\nValid on selected departures"}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.stopPropagation();
+                }}
+                onChange={(e) => setForm({ ...form, terms_text: e.target.value })}
+              />
             </div>
 
             <DialogFooter>

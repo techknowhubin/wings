@@ -17,6 +17,8 @@ import { format } from 'date-fns';
 import { safeDecrypt } from '@/lib/crypto';
 import { generateInvoicePDF } from '@/lib/invoice';
 import { formatOrderNumber } from '@/lib/orderNumber';
+import { DatePickerPopover } from '@/components/ui/date-picker';
+import { TimePickerPopover } from '@/components/ui/time-picker';
 
 const PAYMENT_COLOR: Record<string, string> = {
   completed: 'bg-green-100 text-green-800',
@@ -624,15 +626,15 @@ export default function AdminCabBookingDetails({
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-muted-foreground">Travel Date</label>
-                    <Input type="date" value={editTravelDate} onChange={(e) => setEditTravelDate(e.target.value)} />
+                    <DatePickerPopover value={editTravelDate} onChange={setEditTravelDate} placeholder="Select date" />
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-muted-foreground">Return Date (Optional)</label>
-                    <Input type="date" value={editReturnDate} onChange={(e) => setEditReturnDate(e.target.value)} />
+                    <DatePickerPopover value={editReturnDate} onChange={setEditReturnDate} placeholder="Optional" />
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-muted-foreground">Pickup Time</label>
-                    <Input value={editPickupTime} onChange={(e) => setEditPickupTime(e.target.value)} placeholder="e.g. 09:30 AM" />
+                    <TimePickerPopover value={editPickupTime} onChange={setEditPickupTime} placeholder="Pick time" />
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-muted-foreground">Distance (km)</label>

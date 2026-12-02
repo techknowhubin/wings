@@ -18,7 +18,11 @@ import {
   Sparkles,
   Loader2,
   UserCheck,
+  Car,
+  Users,
+  Info,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +35,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getFactIcon, getInclusionIcon } from "@/lib/package-helpers";
 import {
   PackageCarryItem,
+  PackageCustomVehicleItem,
   PackageDeparture,
   PackageFactItem,
   PackageFaqItem,
@@ -54,6 +59,12 @@ export function parseTripDaysCount(duration?: string, days?: PackageItineraryDay
   return 1;
 }
 
+export function parseTripNightsCount(duration?: string): number {
+  if (!duration) return 0;
+  const match = duration.match(/(\d+)\s*n(?:ights?)?/i);
+  return match ? Math.max(0, parseInt(match[1], 10)) : 0;
+}
+
 // ─── 1. UPCOMING DEPARTURES STRIP ─────────────────────────────────────────────
 export function UpcomingDeparturesStrip({
   departures,
@@ -61,6 +72,7 @@ export function UpcomingDeparturesStrip({
   onSelect,
   onEnquire,
   tripDays = 1,
+  tripNights = 0,
   cutoffDays = 2,
   cutoffTime = "23:59",
   urgencyThreshold = 5,
@@ -71,6 +83,7 @@ export function UpcomingDeparturesStrip({
   onSelect: (id: string) => void;
   onEnquire: () => void;
   tripDays?: number;
+  tripNights?: number;
   cutoffDays?: number;
   cutoffTime?: string;
   urgencyThreshold?: number;
@@ -114,12 +127,26 @@ export function UpcomingDeparturesStrip({
     );
   }, [upcoming, monthFilter]);
 
+  const hasPriorNightJourney = tripNights > 0 && tripNights >= tripDays;
+  const selectedDep = visible.find((d) => d.id === selectedDepartureId) || visible[0];
+  const priorNightDate =
+    hasPriorNightJourney && selectedDep
+      ? addDays(new Date(selectedDep.departure_date + "T00:00:00"), -1)
+      : null;
+
   return (
     <div className="bg-card border border-[#005445]/10 rounded-2xl p-3 md:p-3.5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h2 className="font-bold text-sm md:text-base text-[#005445]">
-          Upcoming Departures
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-bold text-sm md:text-base text-[#005445]">
+            Upcoming Departures
+          </h2>
+          {hasPriorNightJourney && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
+              🌙 Night journey starts evening before Day 1
+            </span>
+          )}
+        </div>
         {months.length > 1 && (
           <div className="flex items-center gap-1 overflow-x-auto">
             <button
@@ -294,6 +321,17 @@ export function UpcomingDeparturesStrip({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {hasPriorNightJourney && priorNightDate && selectedDep && (
+        <div className="mt-2.5 rounded-xl bg-indigo-50/80 border border-indigo-200/80 px-3 py-2 text-xs text-indigo-900 flex items-center gap-2">
+          <span>🌙</span>
+          <span>
+            <strong>Overnight Journey ({tripDays}D / {tripNights}N):</strong> Boarding begins on{" "}
+            <strong>{format(priorNightDate, "EEE, dd MMM yyyy")}</strong> night (the evening prior to Day 1 on{" "}
+            {format(new Date(selectedDep.departure_date + "T00:00:00"), "EEE, dd MMM")}).
+          </span>
         </div>
       )}
     </div>
@@ -1115,7 +1153,80 @@ export function RelatedPackagesSection({ packages }: { packages: any[] }) {
 }
 
 
-// ─── 15. OFFERS / COUPONS SECTION ─────────────────────────────────────────────
+// ─── 8B. TRANSPORT FLEET BY GROUP SIZE ────────────────────────────────────────
+const DEFAULT_GROUP_FLEET = [
+  { name: "Sedan", pax: "1–4 Pax", tier: "Standard", desc: "Comfortable AC sedan for small groups & couples" },
+  { name: "Ertiga", pax: "5–6 Pax", tier: "Comfort", desc: "Spacious MUV for family & friends" },
+  { name: "Innova", pax: "6–7 Pax", tier: "Executive", desc: "Innova / Crysta for smooth highway & hill drives" },
+  { name: "Tempo Traveller", pax: "8–12 Pax", tier: "Group", desc: "Push-back seats with generous luggage space" },
+  { name: "Urbania", pax: "10–17 Pax", tier: "Premium", desc: "Force Urbania luxury van with plush captain seating" },
+];
+
+export function TransportFleetSection({
+  customVehicles = [],
+}: {
+  customVehicles?: PackageCustomVehicleItem[];
+}) {
+  const enabledCustom = customVehicles.filter((v) => v.is_enabled !== false);
+  const fleet =
+    enabledCustom.length > 0
+      ? enabledCustom.map((v) => {
+          const isUrbania = v.vehicle_type.toLowerCase().includes("urbania");
+          return {
+            name: v.vehicle_type,
+            pax: `Up to ${v.capacity} Pax`,
+            tier: isUrbania ? "Premium" : Number(v.capacity) >= 10 ? "Group" : "Standard",
+            desc: v.notes || (v.price ? `₹${Number(v.price).toLocaleString("en-IN")} vehicle rate` : "Chauffeur-driven AC vehicle"),
+          };
+        })
+      : DEFAULT_GROUP_FLEET;
+
+  return (
+    <section id="transport" className="scroll-mt-44 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Car className="h-5 w-5 text-[#005445]" />
+          <h2 className="font-bold text-xl md:text-2xl text-[#005445]">Transport by Group Size</h2>
+        </div>
+        <span className="text-xs text-muted-foreground hidden sm:inline">Chauffeur-driven AC fleet</span>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        {fleet.map((v) => {
+          const isPremium = v.tier.toLowerCase() === "premium" || v.name.toLowerCase().includes("urbania");
+          return (
+            <div
+              key={v.name}
+              className={`rounded-xl border p-3 flex flex-col justify-between gap-2 transition-colors ${
+                isPremium
+                  ? "border-[#005445]/35 bg-gradient-to-br from-[#005445]/5 to-[#E5F76D]/20"
+                  : "border-border bg-card"
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-sm text-[#005445] leading-tight">{v.name}</span>
+                  {isPremium && (
+                    <Badge className="bg-[#005445] text-[#E5F76D] text-[9px] px-1.5 py-0 font-bold">
+                      Premium
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                  <Users className="h-3 w-3 shrink-0" />
+                  {v.pax}
+                </p>
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-snug">{v.desc}</p>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// ─── 15. OFFERS / COUPONS SECTION (MINIMAL + POPUP) ───────────────────────────
 export function OffersSection({
   eligibleCoupons,
   appliedCode,
@@ -1127,6 +1238,8 @@ export function OffersSection({
   onApplyCoupon: (code: string) => void;
   packageName: string;
 }) {
+  const [selectedOffer, setSelectedOffer] = useState<{ coupon: PublicCoupon; saving: number } | null>(null);
+
   if (eligibleCoupons.length === 0) return null;
 
   const formatExpiry = (validTo: string) => {
@@ -1139,83 +1252,166 @@ export function OffersSection({
     return `Ends in ${d}d ${h}h`;
   };
 
+  const getBenefitLine = (coupon: PublicCoupon, saving: number) => {
+    const isCredits = coupon.reward_type === "wing_credits";
+    const isBoth = coupon.reward_type === "both";
+    const bonus = Number(coupon.bonus_wing_credits || 0);
+    if (isCredits) return `Earn ₹${saving.toLocaleString("en-IN")} Wing Credits`;
+    if (isBoth && bonus > 0) return `Save ₹${saving.toLocaleString("en-IN")} + ${bonus.toLocaleString("en-IN")} Credits`;
+    return `Save ₹${saving.toLocaleString("en-IN")} OFF`;
+  };
+
+  const getKeyPoints = (coupon: PublicCoupon, saving: number) => {
+    const pts: string[] = [getBenefitLine(coupon, saving)];
+    if (coupon.min_pax && Number(coupon.min_pax) > 1) {
+      pts.push(`Applicable for ${coupon.min_pax}+ travelers`);
+    }
+    if (coupon.min_booking_amount && Number(coupon.min_booking_amount) > 0) {
+      pts.push(`Minimum booking value: ₹${Number(coupon.min_booking_amount).toLocaleString("en-IN")}`);
+    }
+    if (coupon.departure_date_from || coupon.departure_date_to) {
+      pts.push(
+        `Valid for departures ${coupon.departure_date_from ? `from ${coupon.departure_date_from}` : ""}${
+          coupon.departure_date_to ? ` up to ${coupon.departure_date_to}` : ""
+        }`.trim()
+      );
+    }
+    if (coupon.first_booking_only) pts.push("Valid on first package booking only");
+    if (coupon.terms_text) {
+      String(coupon.terms_text)
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .forEach((line) => pts.push(line));
+    }
+    return pts;
+  };
+
   return (
-    <section id="offers" className="scroll-mt-44 space-y-4">
-      <div className="flex items-center gap-2">
-        <Tag className="h-5 w-5 text-[#005445]" />
-        <h2 className="font-bold text-2xl text-[#005445]">Available Offers & Coupons</h2>
+    <section id="offers" className="scroll-mt-44 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Tag className="h-4 w-4 text-[#005445]" />
+          <h2 className="font-bold text-lg text-[#005445]">Available Offers</h2>
+        </div>
+        <span className="text-[11px] text-muted-foreground">Tap any offer for key terms</span>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+      <div className="flex flex-wrap gap-2">
         {eligibleCoupons.map(({ coupon, saving }) => {
           const isApplied = appliedCode?.toUpperCase() === coupon.code.toUpperCase();
-          const shareText = `Use code ${coupon.code} on Xplorwing for "${packageName}" and save ₹${saving.toLocaleString("en-IN")}! ${window.location.href}`;
-
           return (
             <div
               key={coupon.id}
-              className="relative rounded-2xl border-2 border-dashed border-[#005445]/20 bg-white text-[#005445] p-4 shadow-sm flex flex-col justify-between gap-3"
+              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-all ${
+                isApplied
+                  ? "border-[#005445] bg-[#E5F76D]/30 text-[#005445]"
+                  : "border-[#005445]/15 bg-white text-[#005445] hover:border-[#005445]/40"
+              }`}
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/50 border border-[#005445]/15 text-[#005445] font-extrabold text-xs tracking-wider">
-                    {coupon.code}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground font-semibold">
-                    {formatExpiry(coupon.valid_to)}
-                  </span>
-                </div>
-                <h3 className="font-bold text-base text-[#005445]">{coupon.title}</h3>
-                <p className="text-xs text-emerald-700 font-semibold">
-                  {coupon.min_pax && Number(coupon.min_pax) > 1
-                    ? `Book ${coupon.min_pax}+ and ${coupon.reward_type === "wing_credits" ? "earn" : "save"} ₹${saving.toLocaleString("en-IN")}${coupon.reward_type === "wing_credits" ? " Wing Credits" : ""} with code ${coupon.code}`
-                    : coupon.reward_type === "wing_credits"
-                      ? `Earn ₹${saving.toLocaleString("en-IN")} Wing Credits on successful booking`
-                      : `Save ₹${saving.toLocaleString("en-IN")} on your current selection`}
-                </p>
-                {coupon.short_description && (
-                  <p className="text-xs text-muted-foreground">{coupon.short_description}</p>
-                )}
-                {coupon.terms_text && (
-                  <p className="text-[11px] text-muted-foreground pt-1.5 border-t border-[#005445]/10">
-                    {coupon.terms_text}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    navigator.clipboard.writeText(coupon.code);
-                    toast.success(`Copied ${coupon.code}`);
-                  }}
-                  className="h-8 text-xs border-[#005445]/20 text-[#005445] hover:bg-[#005445]/5"
-                >
-                  <Copy className="h-3 w-3 mr-1" /> Copy
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => onApplyCoupon(coupon.code)}
-                  className="h-8 text-xs bg-[#E5F76D] text-[#005445] hover:bg-[#d8ec58] font-bold"
-                >
-                  {isApplied ? "Applied ✓" : "Apply"}
-                </Button>
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#005445]/75 hover:text-[#005445] hover:underline font-medium"
-                >
-                  <MessageCircle className="h-3 w-3" /> Share
-                </a>
-              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOffer({ coupon, saving })}
+                className="flex items-center gap-2 text-left"
+              >
+                <span className="px-2 py-0.5 rounded-md bg-[#E5F76D]/60 font-extrabold tracking-wider text-[11px]">
+                  {coupon.code}
+                </span>
+                <span className="font-semibold">{getBenefitLine(coupon, saving)}</span>
+                <Info className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              </button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onApplyCoupon(coupon.code)}
+                className="h-6 px-2.5 text-[11px] bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-bold rounded-lg"
+              >
+                {isApplied ? "Applied ✓" : "Apply"}
+              </Button>
             </div>
           );
         })}
       </div>
+
+      <Dialog open={!!selectedOffer} onOpenChange={(open) => !open && setSelectedOffer(null)}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          {selectedOffer && (() => {
+            const { coupon, saving } = selectedOffer;
+            const isApplied = appliedCode?.toUpperCase() === coupon.code.toUpperCase();
+            const shareText = `Use code ${coupon.code} on Xplorwing for "${packageName}"! ${window.location.href}`;
+            return (
+              <>
+                <DialogHeader>
+                  <div className="flex items-center justify-between gap-2 pr-6">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#E5F76D]/60 border border-[#005445]/15 text-[#005445] font-extrabold text-xs tracking-wider">
+                      {coupon.code}
+                    </span>
+                    <span className="text-xs text-muted-foreground font-medium">
+                      {formatExpiry(coupon.valid_to)}
+                    </span>
+                  </div>
+                  <DialogTitle className="text-lg font-bold text-[#005445] pt-2">
+                    {coupon.title || getBenefitLine(coupon, saving)}
+                  </DialogTitle>
+                  {coupon.short_description && (
+                    <DialogDescription className="text-xs">
+                      {coupon.short_description}
+                    </DialogDescription>
+                  )}
+                </DialogHeader>
+
+                <div className="space-y-2 py-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Key Points &amp; Terms
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-foreground">
+                    {getKeyPoints(coupon, saving).map((pt, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(coupon.code);
+                      toast.success(`Copied ${coupon.code}`);
+                    }}
+                    className="h-8 text-xs"
+                  >
+                    <Copy className="h-3 w-3 mr-1" /> Copy
+                  </Button>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-[#005445] hover:underline font-medium px-2"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" /> Share
+                  </a>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      onApplyCoupon(coupon.code);
+                      setSelectedOffer(null);
+                    }}
+                    className="ml-auto h-8 text-xs bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-bold"
+                  >
+                    {isApplied ? "Applied ✓" : "Apply Offer"}
+                  </Button>
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

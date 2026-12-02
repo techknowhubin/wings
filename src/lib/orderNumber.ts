@@ -53,7 +53,7 @@ export const DEFAULT_ORDER_NUMBER_CONFIG: OrderNumberConfig = {
     cab: "CAB",
     outstation: "OUT",
     package: "EXP",
-    experience: "PKG",
+    experience: "EXP",
   },
 };
 

@@ -6,6 +6,10 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { loadGoogleMaps, isWithinCityArea, HYDERABAD_BBOX, BANGALORE_BBOX } from "@/lib/googleMaps";
 
+const MINIMAL_TILE_URL =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+const MINIMAL_TILE_ATTRIBUTION = "&copy; Esri, HERE, Garmin";
+
 // Crisp inline SVG pin icon for Leaflet (no external CDN dependency)
 const LEAFLET_PIN_ICON = L.divIcon({
   className: "wings-leaflet-pin",
@@ -70,9 +74,16 @@ async function photonSearch(
   biasCity: string | null | undefined
 ): Promise<PlacePrediction[]> {
   const params = new URLSearchParams({ q: input, lang: "en", limit: "8" });
-  if (biasCity === "bangalore") { params.set("lat", "12.9716"); params.set("lon", "77.5946"); } else if (biasCity) {
+  if (biasCity === "bangalore") {
+    params.set("lat", "12.9716");
+    params.set("lon", "77.5946");
+  } else if (biasCity === "hyderabad") {
     params.set("lat", "17.3850");
     params.set("lon", "78.4867");
+  } else {
+    // Default bias to Bangalore
+    params.set("lat", "12.9716");
+    params.set("lon", "77.5946");
   }
   const res = await fetch(`https://photon.komoot.io/api/?${params.toString()}`);
   if (!res.ok) throw new Error(`Photon ${res.status}`);
@@ -104,7 +115,10 @@ async function nominatimSearch(
     limit: "6",
     addressdetails: "1",
   });
-  if (biasToHyderabad) {
+  if (biasCity === "bangalore") {
+    params.set("viewbox", `${BANGALORE_BBOX.lngMin},${BANGALORE_BBOX.latMax},${BANGALORE_BBOX.lngMax},${BANGALORE_BBOX.latMin}`);
+    params.set("bounded", "1");
+  } else if (biasCity === "hyderabad") {
     params.set("viewbox", `${HYDERABAD_BBOX.lngMin},${HYDERABAD_BBOX.latMax},${HYDERABAD_BBOX.lngMax},${HYDERABAD_BBOX.latMin}`);
     params.set("bounded", "1");
   }
@@ -128,12 +142,12 @@ async function openStreetMapSearch(
   biasCity: string | null | undefined
 ): Promise<PlacePrediction[]> {
   try {
-    const results = await photonSearch(input, biasToHyderabad);
+    const results = await photonSearch(input, biasCity);
     if (results.length > 0) return results;
     // Photon returned nothing — try Nominatim for pure address queries
-    return nominatimSearch(input, biasToHyderabad);
+    return nominatimSearch(input, biasCity);
   } catch {
-    return nominatimSearch(input, biasToHyderabad);
+    return nominatimSearch(input, biasCity);
   }
 }
 
@@ -427,8 +441,8 @@ export default function LocationAutocomplete({
   useEffect(() => {
     if (!showMap || !mapContainerRef.current) return;
 
-    const defaultLat = restrictToCity === 'bangalore' ? 12.9716 : 17.3850;
-    const defaultLng = restrictToCity === 'bangalore' ? 77.5946 : 78.4867;
+    const defaultLat = restrictToCity === 'hyderabad' ? 17.3850 : 12.9716;
+    const defaultLng = restrictToCity === 'hyderabad' ? 78.4867 : 77.5946;
     const lat = selectedLocation?.lat ?? defaultLat;
     const lng = selectedLocation?.lng ?? defaultLng;
     const googleLoaded = typeof window !== "undefined" && (window as any).google?.maps?.Map;
@@ -527,8 +541,9 @@ export default function LocationAutocomplete({
         const map = L.map(mapContainerRef.current, mapOptions).setView([lat, lng], 12);
         setTimeout(() => map.invalidateSize(), 100);
 
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap contributors",
+        L.tileLayer(MINIMAL_TILE_URL, {
+          attribution: MINIMAL_TILE_ATTRIBUTION,
+          maxZoom: 19,
         }).addTo(map);
 
         const marker = L.marker([lat, lng], { draggable: true, icon: LEAFLET_PIN_ICON }).addTo(map);

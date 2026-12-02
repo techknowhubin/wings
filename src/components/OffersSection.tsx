@@ -77,7 +77,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
           supabase
             .from("host_coupons" as any)
             .select(
-              "id,code,discount_percent,discount_type,discount_value,listing_types,is_active,ends_at,usage_limit,used_count,is_platform_offer,title,emoji,terms"
+              "id,code,discount_percent,discount_type,discount_value,listing_types,is_active,ends_at,usage_limit,used_count,is_platform_offer,is_featured,title,emoji,terms"
             )
             .eq("is_active", true)
             .eq("is_platform_offer", true),
@@ -103,7 +103,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
           const { data: assignmentsData } = await supabase
             .from("host_coupons" as any)
             .select(
-              "id,code,discount_percent,discount_type,discount_value,listing_types,is_active,ends_at,usage_limit,used_count,is_platform_offer,title,emoji,terms, assignments!inner(user_id)"
+              "id,code,discount_percent,discount_type,discount_value,listing_types,is_active,ends_at,usage_limit,used_count,is_platform_offer,is_featured,title,emoji,terms, assignments!inner(user_id)"
             )
             .eq("is_active", true)
             .eq("assignments.user_id", user.id);
@@ -116,22 +116,31 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
             const isFlat = c.type === "flat";
             const val = Number(c.value || 0);
             const isCredits = c.reward_type === "wing_credits";
+            const isBoth = c.reward_type === "both";
+            const bonusCredits = Number(c.bonus_wing_credits || 0);
             const cap = !isFlat && c.max_discount_cap && Number(c.max_discount_cap) > 0
               ? Number(c.max_discount_cap)
               : 0;
-            const benefitLabel = isFlat
+            const baseBenefit = isFlat
               ? `${isCredits ? "Earn" : "Save"} ₹${val.toLocaleString("en-IN")}${isCredits ? " Wing Credits" : " OFF"}`
               : `${isCredits ? "Earn" : "Save"} ${val}%${cap ? ` (up to ₹${cap.toLocaleString("en-IN")})` : ""}${isCredits ? " Wing Credits" : " OFF"}`;
+            const benefitLabel =
+              isBoth && bonusCredits > 0
+                ? `${baseBenefit} + ${bonusCredits.toLocaleString("en-IN")} Credits`
+                : baseBenefit;
             const maxSaveHeadline = cap
               ? `Up to ₹${cap.toLocaleString("en-IN")}`
               : isFlat
                 ? `${isCredits ? "Earn" : "Save"} ₹${val.toLocaleString("en-IN")}`
                 : `${isCredits ? "Earn" : "Save"} ${val}%`;
-            const subBenefit = cap
-              ? `${val}% ${isCredits ? "Credits" : "OFF"}`
-              : isFlat
-                ? isCredits ? "Wing Credits" : "Flat OFF"
-                : isCredits ? "Wing Credits" : "OFF";
+            const subBenefit =
+              isBoth && bonusCredits > 0
+                ? `+ ${bonusCredits} Credits`
+                : cap
+                  ? `${val}% ${isCredits ? "Credits" : "OFF"}`
+                  : isFlat
+                    ? isCredits ? "Wing Credits" : "Flat OFF"
+                    : isCredits ? "Wing Credits" : "OFF";
 
             return {
               id: `pkg-${c.id}`,
@@ -198,7 +207,10 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
             };
           });
 
-        setOffers([...pkgOffers, ...hostOffers]);
+        const combined = [...pkgOffers, ...hostOffers].sort(
+          (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
+        );
+        setOffers(combined);
       } catch (err) {
         console.error("[OffersSection] Error loading offers:", err);
       } finally {

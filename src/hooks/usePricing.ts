@@ -8,9 +8,10 @@ export interface PublicCoupon {
   code: string;
   title: string;
   short_description?: string | null;
-  reward_type?: "discount" | "wing_credits";
+  reward_type?: "discount" | "wing_credits" | "both";
   type: "percent" | "flat";
   value: number;
+  bonus_wing_credits?: number | null;
   max_discount_cap?: number | null;
   min_booking_amount?: number | null;
   min_pax?: number | null;
@@ -22,6 +23,8 @@ export interface PublicCoupon {
   variant_filter: string;
   valid_from: string;
   valid_to: string;
+  departure_date_from?: string | null;
+  departure_date_to?: string | null;
   first_booking_only?: boolean;
   auto_display?: boolean;
   auto_apply?: boolean;
@@ -84,7 +87,8 @@ export function isCouponEligible(
   variantName: string,
   amountBeforeCoupon: number,
   nowMs: number,
-  pax = 1
+  pax = 1,
+  departureDate?: string | null
 ): { eligible: boolean; reason?: string } {
   if (!pkg) return { eligible: false, reason: "Package not loaded" };
 
@@ -92,6 +96,22 @@ export function isCouponEligible(
   const toMs = new Date(coupon.valid_to).getTime();
   if (nowMs < fromMs) return { eligible: false, reason: "Coupon is not active yet" };
   if (nowMs > toMs) return { eligible: false, reason: "This coupon has expired" };
+
+  if (departureDate) {
+    const depYmd = String(departureDate).slice(0, 10);
+    if (coupon.departure_date_from && depYmd < String(coupon.departure_date_from).slice(0, 10)) {
+      return {
+        eligible: false,
+        reason: `Valid for departures from ${coupon.departure_date_from}`,
+      };
+    }
+    if (coupon.departure_date_to && depYmd > String(coupon.departure_date_to).slice(0, 10)) {
+      return {
+        eligible: false,
+        reason: `Valid for departures up to ${coupon.departure_date_to}`,
+      };
+    }
+  }
 
   if (coupon.booking_type !== "both" && coupon.booking_type !== bookingMode) {
     return {
@@ -259,15 +279,17 @@ export function usePricing({
       return { groupDiscount: rawGroupDiscount, couponDiscount: 0, couponWingCredits: 0 };
     }
 
-    const isWingCredits = appliedCouponObj.reward_type === "wing_credits";
+    const isWingCreditsOnly = appliedCouponObj.reward_type === "wing_credits";
+    const isBoth = appliedCouponObj.reward_type === "both";
+    const bonusCredits = isBoth ? Math.max(0, Math.round(Number(appliedCouponObj.bonus_wing_credits || 0))) : 0;
     const canCombine = !bestAutoGroupTier || Boolean(bestAutoGroupTier.tier.combinable);
 
     if (canCombine) {
       const benefit = computeCouponSaving(appliedCouponObj, afterAutoGroup, pax);
       return {
         groupDiscount: rawGroupDiscount,
-        couponDiscount: isWingCredits ? 0 : benefit,
-        couponWingCredits: isWingCredits ? benefit : 0,
+        couponDiscount: isWingCreditsOnly ? 0 : benefit,
+        couponWingCredits: isWingCreditsOnly ? benefit : bonusCredits,
       };
     }
 
@@ -276,8 +298,8 @@ export function usePricing({
     if (couponOnPkgPrice >= rawGroupDiscount) {
       return {
         groupDiscount: 0,
-        couponDiscount: isWingCredits ? 0 : couponOnPkgPrice,
-        couponWingCredits: isWingCredits ? couponOnPkgPrice : 0,
+        couponDiscount: isWingCreditsOnly ? 0 : couponOnPkgPrice,
+        couponWingCredits: isWingCreditsOnly ? couponOnPkgPrice : bonusCredits,
       };
     }
     return { groupDiscount: rawGroupDiscount, couponDiscount: 0, couponWingCredits: 0 };

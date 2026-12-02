@@ -18,6 +18,7 @@ import {
   TrendingUp, CheckCircle, XCircle, Clock, Send
 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DatePickerPopover } from "@/components/ui/date-picker";
 import { format } from "date-fns";
 
 type Enquiry = any;
@@ -274,7 +275,7 @@ export default function HubWalkInEnquiries() {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Travel Date</Label>
-                <Input value={form.travel_date} onChange={e => f('travel_date')(e.target.value)} type="date" className="rounded-xl" />
+                <DatePickerPopover value={form.travel_date} onChange={f('travel_date')} placeholder="Select date" portalled={false} />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Budget (₹)</Label>

@@ -120,13 +120,19 @@ export default function Offers() {
             const isFlat = c.type === "flat";
             const val = Number(c.value || 0);
             const isCredits = c.reward_type === "wing_credits";
+            const isBoth = c.reward_type === "both";
+            const bonusCredits = Number(c.bonus_wing_credits || 0);
             const capText =
               !isFlat && c.max_discount_cap && Number(c.max_discount_cap) > 0
                 ? ` (up to ₹${Number(c.max_discount_cap).toLocaleString("en-IN")})`
                 : "";
-            const benefitLabel = isFlat
+            const baseLabel = isFlat
               ? `${isCredits ? "Earn" : "Save"} ₹${val.toLocaleString("en-IN")}${isCredits ? " Wing Credits" : " OFF"}`
               : `${isCredits ? "Earn" : "Save"} ${val}%${capText}${isCredits ? " Wing Credits" : " OFF"}`;
+            const benefitLabel =
+              isBoth && bonusCredits > 0
+                ? `${baseLabel} + ${bonusCredits.toLocaleString("en-IN")} Credits`
+                : baseLabel;
 
             return {
               id: `pkg-${c.id}`,
@@ -136,9 +142,11 @@ export default function Offers() {
               category: isCredits ? "Wing Credits" : "Packages",
               badgeLabel: isCredits
                 ? "Wing Credits"
-                : c.min_pax && Number(c.min_pax) > 1
-                  ? `Group ${c.min_pax}+`
-                  : "Packages",
+                : isBoth && bonusCredits > 0
+                  ? "Discount + Credits"
+                  : c.min_pax && Number(c.min_pax) > 1
+                    ? `Group ${c.min_pax}+`
+                    : "Packages",
               benefitLabel,
               validityLabel: formatValidity(c.valid_to),
               isFeatured: Boolean(c.is_featured),
@@ -154,7 +162,7 @@ export default function Offers() {
               ].filter(Boolean) as string[],
               ctaLink: "/experiences",
               ctaLabel: "Browse Packages",
-              isWingCredits: isCredits,
+              isWingCredits: isCredits || isBoth,
               minPax: c.min_pax ? Number(c.min_pax) : null,
             };
           });
@@ -188,7 +196,10 @@ export default function Offers() {
             };
           });
 
-        setOffers([...mappedPkg, ...mappedHost]);
+        const combined = [...mappedPkg, ...mappedHost].sort(
+          (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
+        );
+        setOffers(combined);
       } catch (err) {
         console.error("[Offers] Failed to load offers:", err);
       } finally {

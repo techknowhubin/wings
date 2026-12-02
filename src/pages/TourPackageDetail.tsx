@@ -61,11 +61,13 @@ import {
   ReviewsSection,
   StickySectionNav,
   ThingsToCarrySection,
+  TransportFleetSection,
   TripCaptainSection,
   UpcomingDeparturesStrip,
   WhyXplorwingSection,
   OffersSection,
   parseTripDaysCount,
+  parseTripNightsCount,
 } from "@/components/package-detail/PackageSections";
 import { CountdownTimer } from "@/components/package-detail/CountdownTimer";
 import { computeCouponSaving, isCouponEligible, PublicCoupon } from "@/hooks/usePricing";
@@ -606,6 +608,22 @@ export default function TourPackageDetail() {
                 />
               </button>
             ))}
+            {featurePills.length > 0 && (
+              <div className="absolute bottom-3 left-3 right-36 flex flex-wrap gap-1.5 pointer-events-none z-10">
+                {featurePills.slice(0, 4).map((pill) => {
+                  const Icon = getInclusionIcon(pill.iconKey);
+                  return (
+                    <div
+                      key={pill.iconKey + pill.label}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-black/50 backdrop-blur-md border border-white/20 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm"
+                    >
+                      <Icon className="h-3.5 w-3.5 text-[#E5F76D] shrink-0" />
+                      <span className="capitalize">{pill.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setLightboxIndex(0)}
@@ -616,27 +634,9 @@ export default function TourPackageDetail() {
           </div>
         )}
 
-        {/* Quick Feature Icon Row */}
-        {featurePills.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {featurePills.map((pill) => {
-              const Icon = getInclusionIcon(pill.iconKey);
-              return (
-                <div
-                  key={pill.iconKey + pill.label}
-                  className="inline-flex items-center gap-1.5 bg-white border border-[#005445]/10 px-3 py-1.5 rounded-full text-xs font-semibold text-[#005445]"
-                >
-                  <Icon className="h-3.5 w-3.5 text-[#005445]" />
-                  <span className="capitalize">{pill.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Hero Countdown + Offer & Urgency Chips */}
-        {(selectedDepObj || topHeroOffer) && (
-          <div className="flex flex-wrap items-center gap-3">
+        {/* Hero Countdown + Visual Colorful Offers & Urgency Chips */}
+        {(selectedDepObj || eligibleOffersForSection.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2.5">
             {selectedDepObj && (
               <CountdownTimer
                 departureDate={selectedDepObj.departure_date}
@@ -645,15 +645,71 @@ export default function TourPackageDetail() {
                 bookingClosesAt={(selectedDepObj as any).booking_closes_at}
               />
             )}
-            {topHeroOffer && (
-              <button
-                type="button"
-                onClick={() => document.getElementById("offers")?.scrollIntoView({ behavior: "smooth" })}
-                className="inline-flex items-center rounded-full bg-[#E5F76D]/30 hover:bg-[#E5F76D]/50 text-[#005445] border border-[#005445]/15 px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer"
-              >
-                Offer: {topHeroOffer.coupon.reward_type === "wing_credits" ? "earn" : "save up to"} ₹{topHeroOffer.saving.toLocaleString("en-IN")}{topHeroOffer.coupon.reward_type === "wing_credits" ? " Wing Credits" : ""} with code {topHeroOffer.coupon.code}
-              </button>
-            )}
+            {eligibleOffersForSection.length > 0 && (() => {
+              const mid = Math.ceil(eligibleOffersForSection.length / 2);
+              const leftOffers = eligibleOffersForSection.slice(0, mid);
+              const rightOffers = eligibleOffersForSection.slice(mid);
+              const shareAllText = `Check out "${pkg.name}" on Xplorwing! Use ${eligibleOffersForSection
+                .map((o) => `${o.coupon.code} (Save ₹${o.saving.toLocaleString("en-IN")})`)
+                .slice(0, 3)
+                .join(", ")} — ${window.location.href}`;
+
+              const renderOfferRow = ({ coupon, saving }: { coupon: any; saving: number }) => {
+                const isCredits = coupon.reward_type === "wing_credits";
+                const isBoth = coupon.reward_type === "both";
+                const bonus = Number(coupon.bonus_wing_credits || 0);
+                const label = isCredits
+                  ? `Earn ₹${saving.toLocaleString("en-IN")} Credits`
+                  : isBoth && bonus > 0
+                    ? `Save ₹${saving.toLocaleString("en-IN")} + ${bonus} Cr`
+                    : `Save ₹${saving.toLocaleString("en-IN")}`;
+                return (
+                  <button
+                    key={coupon.id}
+                    type="button"
+                    onClick={() => document.getElementById("offers")?.scrollIntoView({ behavior: "smooth" })}
+                    className="w-full flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#005445]/[0.05] transition-colors cursor-pointer text-left"
+                  >
+                    <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-br from-[#e5fe96]/80 to-[#aef45f]/75 border border-[#005445]/10 text-[#005445] font-mono text-[10px] font-extrabold tracking-wide shrink-0">
+                      {coupon.code}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#005445] truncate">{label}</span>
+                  </button>
+                );
+              };
+
+              return (
+                <div className="rounded-2xl border border-[#005445]/10 bg-white/70 backdrop-blur-md px-3.5 py-3 shadow-sm flex flex-col gap-2 w-full sm:w-auto sm:min-w-[380px]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-5 w-5 rounded-full flex items-center justify-center bg-gradient-to-br from-[#e5fe96]/80 to-[#aef45f]/80 text-[#005445] text-[10px] font-black">
+                        %
+                      </span>
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#005445]">
+                        Offers at a Glance
+                      </span>
+                    </div>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(shareAllText)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Share offers on WhatsApp"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#005445]/[0.06] hover:bg-[#005445]/[0.12] px-2 py-0.5 text-[10px] font-semibold text-[#005445] transition-colors"
+                    >
+                      <Share2 className="h-3 w-3" /> Share
+                    </a>
+                  </div>
+                  <div className="grid grid-cols-2 divide-x divide-[#005445]/12">
+                    <div className="pr-2.5 space-y-1">
+                      {leftOffers.map(renderOfferRow)}
+                    </div>
+                    <div className="pl-2.5 space-y-1">
+                      {rightOffers.map(renderOfferRow)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             {heroSeatsLeft !== null && heroSeatsLeft > 0 && heroSeatsLeft <= globalSettings.urgencyThreshold && (
               <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 text-xs font-bold">
                 Only {heroSeatsLeft} seats left
@@ -674,6 +730,7 @@ export default function TourPackageDetail() {
           onSelect={setSelectedDepartureId}
           onEnquire={scrollToEnquiry}
           tripDays={parseTripDaysCount(pkg.duration, days)}
+          tripNights={parseTripNightsCount(pkg.duration)}
           cutoffDays={globalSettings.cutoffDays}
           cutoffTime={globalSettings.cutoffTime}
           urgencyThreshold={globalSettings.urgencyThreshold}
@@ -702,6 +759,7 @@ export default function TourPackageDetail() {
             <ItinerarySection days={days} />
             <InclusionsExclusionsSection items={inclusions} />
             <PickupsSection pickups={pickups} />
+            <TransportFleetSection customVehicles={customVehicles} />
             <ThingsToCarrySection items={carryItems} />
             <TripCaptainSection name={pkg.captain_name} photo={pkg.captain_photo} bio={pkg.captain_bio} />
             <ReviewsSection

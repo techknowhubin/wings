@@ -13,6 +13,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'sonner';
 import { generateInvoicePDF } from '@/lib/invoice';
 import { formatOrderNumber } from '@/lib/orderNumber';
+import { DatePickerPopover } from '@/components/ui/date-picker';
 
 const PAYMENT_COLOR: Record<string, string> = {
   completed: 'bg-green-100 text-green-800',
@@ -51,6 +52,8 @@ export default function AdminPackageBookings() {
   const [editPaxCount, setEditPaxCount] = useState('1');
   const [editTotalAmount, setEditTotalAmount] = useState('');
   const [editPaymentId, setEditPaymentId] = useState('');
+  const [editPaymentType, setEditPaymentType] = useState('advance');
+  const [editPaymentDate, setEditPaymentDate] = useState('');
   const [editNote, setEditNote] = useState('');
   const [savingBooking, setSavingBooking] = useState(false);
 
@@ -69,6 +72,8 @@ export default function AdminPackageBookings() {
     setEditPaxCount(String(selected.pax_count || 1));
     setEditTotalAmount(String(Number(selected.total_amount || 0)));
     setEditPaymentId(String(selected.payment_id || ''));
+    setEditPaymentType(String(selected.payment_type || 'advance'));
+    setEditPaymentDate(selected.payment_date ? String(selected.payment_date).slice(0, 10) : new Date().toISOString().split('T')[0]);
     setEditNote(String(selected.override_note || ''));
     setEditingBooking(true);
   };
@@ -80,7 +85,7 @@ export default function AdminPackageBookings() {
       const amt = Number(editTotalAmount || 0);
       const pax = Math.max(1, Number(editPaxCount || 1));
       const newHubId = editHubId === 'head_office' ? null : editHubId;
-      const patch: Record<string, any> = {
+      const basePatch: Record<string, any> = {
         package_id: editPackageId || selected.package_id,
         hub_id: newHubId,
         travel_date: editTravelDate || null,
@@ -89,10 +94,22 @@ export default function AdminPackageBookings() {
         payment_id: editPaymentId.trim() || null,
         override_note: editNote.trim() || null,
       };
-      const { error } = await supabase
+      const patch: Record<string, any> = {
+        ...basePatch,
+        payment_type: editPaymentType || null,
+        payment_date: editPaymentDate || null,
+      };
+      let { error } = await supabase
         .from('package_bookings')
         .update(patch as any)
         .eq('id', selected.id);
+      if (error) {
+        const retry = await supabase
+          .from('package_bookings')
+          .update(basePatch as any)
+          .eq('id', selected.id);
+        error = retry.error;
+      }
       if (error) throw error;
 
       const matchedPkg = packagesList.find((p) => p.id === patch.package_id);
@@ -241,18 +258,35 @@ export default function AdminPackageBookings() {
   }, [id, bookings]);
 
   const fetchBookings = async () => {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('package_bookings')
       .select(`
         id, booking_ref, package_id, hub_id, total_amount, payment_status, booking_status,
         travel_date, pax_count, admin_override, override_note,
         coupon_code, coupon_discount, wing_credits_used,
-        created_at, payment_id,
+        created_at, payment_id, payment_type, payment_date,
         tour_packages(name, destination, max_capacity, booked_seats),
         package_travellers(id, name, email, mobile, age, gender),
         hubs(hub_name)
       `)
       .order('created_at', { ascending: false });
+
+    if (error) {
+      const retry = await supabase
+        .from('package_bookings')
+        .select(`
+          id, booking_ref, package_id, hub_id, total_amount, payment_status, booking_status,
+          travel_date, pax_count, admin_override, override_note,
+          coupon_code, coupon_discount, wing_credits_used,
+          created_at, payment_id,
+          tour_packages(name, destination, max_capacity, booked_seats),
+          package_travellers(id, name, email, mobile, age, gender),
+          hubs(hub_name)
+        `)
+        .order('created_at', { ascending: false });
+      data = retry.data as any;
+      error = retry.error;
+    }
 
     if (!error && data) setBookings(data);
     else if (error) console.error('[AdminPackageBookings]', error);
@@ -429,7 +463,7 @@ export default function AdminPackageBookings() {
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-muted-foreground">Travel Date</label>
-                      <Input type="date" value={editTravelDate} onChange={(e) => setEditTravelDate(e.target.value)} />
+                      <DatePickerPopover value={editTravelDate} onChange={setEditTravelDate} placeholder="Select date" />
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-muted-foreground">Pax Count</label>
@@ -452,10 +486,28 @@ export default function AdminPackageBookings() {
                       <Input type="number" min={0} value={editTotalAmount} onChange={(e) => setEditTotalAmount(e.target.value)} />
                     </div>
                     <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Payment Type</label>
+                      <Select value={editPaymentType} onValueChange={setEditPaymentType}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="advance">Advance</SelectItem>
+                          <SelectItem value="token">Token Amount</SelectItem>
+                          <SelectItem value="partial">Partial Payment</SelectItem>
+                          <SelectItem value="balance">Balance / Remaining</SelectItem>
+                          <SelectItem value="full">Full Payment</SelectItem>
+                          <SelectItem value="refund">Refund / Adjustment</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-muted-foreground">Transaction Date</label>
+                      <DatePickerPopover value={editPaymentDate} onChange={setEditPaymentDate} placeholder="Select date" />
+                    </div>
+                    <div className="space-y-1">
                       <label className="text-xs font-semibold text-muted-foreground">Transaction ID / UTR (UPI / Bank)</label>
                       <Input value={editPaymentId} onChange={(e) => setEditPaymentId(e.target.value)} placeholder="e.g. UTR / UPI Ref ID" />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-1 sm:col-span-2">
                       <label className="text-xs font-semibold text-muted-foreground">Note</label>
                       <Input value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Admin / override note" />
                     </div>
@@ -475,10 +527,24 @@ export default function AdminPackageBookings() {
                           </p>
                         </div>
                       )}
-                      {selected.payment_id && (
+                      {(selected.payment_id || selected.payment_type || selected.payment_date) && (
                         <div>
-                          <span className="text-muted-foreground">Transaction / Payment ID</span>
-                          <p className="font-mono font-medium mt-0.5 break-all">{selected.payment_id}</p>
+                          <span className="text-muted-foreground">Transaction Details</span>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {selected.payment_type && (
+                              <Badge variant="secondary" className="text-[10px] capitalize">
+                                {selected.payment_type}
+                              </Badge>
+                            )}
+                            {selected.payment_date && (
+                              <span className="text-[11px] text-muted-foreground">
+                                {new Date(String(selected.payment_date).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </span>
+                            )}
+                          </div>
+                          {selected.payment_id && (
+                            <p className="font-mono font-medium mt-0.5 break-all">{selected.payment_id}</p>
+                          )}
                         </div>
                       )}
                     </div>

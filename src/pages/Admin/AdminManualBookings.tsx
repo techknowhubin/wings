@@ -16,6 +16,10 @@ import { QRCodeCanvas } from "qrcode.react";
 import { formatOrderNumber } from "@/lib/orderNumber";
 import { generateInvoicePDF } from "@/lib/invoice";
 import { computeCouponSaving, isCouponEligible, type PublicCoupon } from "@/hooks/usePricing";
+import { DatePickerPopover } from "@/components/ui/date-picker";
+import { TimePickerPopover } from "@/components/ui/time-picker";
+import LocationAutocomplete, { type LocationData } from "@/components/LocationAutocomplete";
+import { getGoogleRouteDistance, haversineDistance } from "@/lib/googleMaps";
 
 interface AdminManualBookingsProps {
   mode?: "admin" | "hub";
@@ -52,15 +56,28 @@ export default function AdminManualBookings({
 
   // ── Manual Cab Booking State ────────────────────────────────────────────────
   const [cabServiceType, setCabServiceType] = useState<"airport_cab" | "cab" | "outstation_cab">("airport_cab");
-  const [cabVehicle, setCabVehicle] = useState<"Sedan" | "MUV" | "SUV">("Sedan");
+  const [cabVehicle, setCabVehicle] = useState<string>("Sedan");
   const [pickupLocation, setPickupLocation] = useState("");
+  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [dropLocation, setDropLocation] = useState("");
+  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [cabDate, setCabDate] = useState(new Date().toISOString().split("T")[0]);
   const [cabTime, setCabTime] = useState("09:00");
   const [cabDistance, setCabDistance] = useState("35");
   const [cabFare, setCabFare] = useState("");
-  const [cabPaymentStatus, setCabPaymentStatus] = useState<"completed" | "pending">("pending");
+  const [cabPaymentStatus, setCabPaymentStatus] = useState<"completed" | "partial" | "pending">("pending");
   const [cabBookingStatus, setCabBookingStatus] = useState<"confirmed" | "pending">("pending");
+  const [cabPaymentType, setCabPaymentType] = useState<string>("advance");
+  const [cabTransactionDate, setCabTransactionDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [cabTransactionId, setCabTransactionId] = useState("");
+  const [cabCouponInput, setCabCouponInput] = useState("");
+  const [appliedCabCoupon, setAppliedCabCoupon] = useState<{ code: string; discount: number } | null>(null);
+  const [cabSpecialDiscountType, setCabSpecialDiscountType] = useState<"none" | "flat" | "percent">("none");
+  const [cabSpecialDiscountValue, setCabSpecialDiscountValue] = useState("");
+  const [cabSpecialDiscountReason, setCabSpecialDiscountReason] = useState("");
+  const [cabGstEnabled, setCabGstEnabled] = useState(false);
+  const [cabGstPercentage, setCabGstPercentage] = useState(0);
+  const [cabGstInclusive, setCabGstInclusive] = useState(true);
   const [cabCustomerName, setCabCustomerName] = useState("");
   const [cabCustomerPhone, setCabCustomerPhone] = useState("");
   const [cabCustomerEmail, setCabCustomerEmail] = useState("");
@@ -78,6 +95,8 @@ export default function AdminManualBookings({
   const [expPaymentStatus, setExpPaymentStatus] = useState<"completed" | "partial" | "pending">("pending");
   const [expBookingStatus, setExpBookingStatus] = useState<"confirmed" | "pending">("pending");
   const [expTransactionId, setExpTransactionId] = useState("");
+  const [expPaymentType, setExpPaymentType] = useState<string>("advance");
+  const [expTransactionDate, setExpTransactionDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [expName, setExpName] = useState("");
   const [expPhone, setExpPhone] = useState("");
   const [expEmail, setExpEmail] = useState("");
@@ -127,7 +146,7 @@ export default function AdminManualBookings({
     supabase
       .from("gst_settings" as any)
       .select("*")
-      .in("listing_type", ["GLOBAL", "experiences", "package", "experience"])
+      .in("listing_type", ["GLOBAL", "experiences", "package", "experience", "cab", "cabs", "outstation"])
       .then(({ data }) => {
         if (data && Array.isArray(data)) {
           const globalGst = data.find((g: any) => g.listing_type === "GLOBAL");
@@ -139,6 +158,15 @@ export default function AdminManualBookings({
             setGstEnabled(true);
             setGstPercentage(Number(typeGst.gst_percentage || 0));
             setGstInclusive(typeGst.gst_inclusive === undefined ? true : Boolean(typeGst.gst_inclusive));
+          }
+          const cabGst =
+            data.find((g: any) => g.listing_type === "cabs") ||
+            data.find((g: any) => g.listing_type === "cab") ||
+            data.find((g: any) => g.listing_type === "outstation");
+          if (globalGst?.is_enabled && cabGst?.is_enabled) {
+            setCabGstEnabled(true);
+            setCabGstPercentage(Number(cabGst.gst_percentage || 0));
+            setCabGstInclusive(cabGst.gst_inclusive === undefined ? true : Boolean(cabGst.gst_inclusive));
           }
         }
       });
@@ -227,7 +255,6 @@ export default function AdminManualBookings({
         .from("package_departures")
         .select("id, departure_date, capacity, booked_seats, status")
         .eq("package_id", pkgId)
-        .gte("departure_date", todayStr)
         .order("departure_date", { ascending: true }),
     ]);
 
@@ -255,10 +282,32 @@ export default function AdminManualBookings({
       setExpVariants([]);
     }
 
-    const deps = (depRes.data as any[]) || [];
+    const rawDeps = (depRes.data as any[]) || [];
+    const depByDate = new Map<string, any>();
+    for (const d of rawDeps) {
+      if (d.status === "cancelled") continue;
+      const dateKey = String(d.departure_date || "").slice(0, 10);
+      if (!dateKey) continue;
+      const prev = depByDate.get(dateKey);
+      if (!prev || Number(d.booked_seats || 0) > Number(prev.booked_seats || 0)) {
+        depByDate.set(dateKey, { ...d, departure_date: dateKey });
+      }
+    }
+    const allDeps = Array.from(depByDate.values()).sort((a, b) =>
+      a.departure_date.localeCompare(b.departure_date)
+    );
+    const upcomingDeps = allDeps.filter((d) => d.departure_date >= todayStr);
+    const deps = upcomingDeps.length > 0 ? upcomingDeps : allDeps;
+
     setExpDepartures(deps);
     if (deps.length > 0) {
-      const openDep = deps.find((d) => d.status !== "closed" && d.status !== "cancelled") || deps[0];
+      const openDep =
+        deps.find(
+          (d) =>
+            d.status !== "sold_out" &&
+            d.status !== "closed" &&
+            (d.capacity == null || Number(d.capacity) - Number(d.booked_seats || 0) > 0)
+        ) || deps[0];
       setSelectedDepartureId(openDep.id);
       setExpDate(openDep.departure_date);
     } else {
@@ -302,7 +351,25 @@ export default function AdminManualBookings({
     setSubmittingCab(true);
     setCreatedResult(null);
     try {
-      const fare = Number(cabFare) || 0;
+      const baseCabFare = Math.max(0, Number(cabFare) || 0);
+      const cabCouponDisc = appliedCabCoupon ? Math.min(baseCabFare, appliedCabCoupon.discount) : 0;
+      const rawCabSpec = Math.max(0, Number(cabSpecialDiscountValue) || 0);
+      const cabSpecDisc =
+        cabSpecialDiscountType === "flat"
+          ? Math.round(rawCabSpec)
+          : cabSpecialDiscountType === "percent"
+            ? Math.round((Math.max(0, baseCabFare - cabCouponDisc) * Math.min(100, rawCabSpec)) / 100)
+            : 0;
+      const cabTotalDisc = Math.min(baseCabFare, cabCouponDisc + cabSpecDisc);
+      const cabTaxable = Math.max(0, baseCabFare - cabTotalDisc);
+      const cabGstAmt =
+        cabGstEnabled && cabGstPercentage > 0
+          ? cabGstInclusive
+            ? Math.round(((cabTaxable * cabGstPercentage) / (100 + cabGstPercentage)) * 100) / 100
+            : Math.round(((cabTaxable * cabGstPercentage) / 100) * 100) / 100
+          : 0;
+      const fare = Math.round((cabGstInclusive ? cabTaxable : cabTaxable + cabGstAmt) * 100) / 100;
+
       const dbListingType =
         cabServiceType === "outstation_cab"
           ? "outstation"
@@ -320,6 +387,13 @@ export default function AdminManualBookings({
         manualBooking: true,
         branch: resolvedBranchLabel,
         hubId: resolvedHub?.id || null,
+        couponCode: appliedCabCoupon?.code || (cabSpecDisc > 0 ? "SPECIAL" : undefined),
+        totalDiscount: cabTotalDisc || undefined,
+        specialDiscountReason: cabSpecialDiscountReason.trim() || undefined,
+        paymentType: cabPaymentType || undefined,
+        transactionDate: cabTransactionDate || undefined,
+        transactionId: cabTransactionId.trim() || undefined,
+        gstAmount: cabGstAmt || undefined,
         adminNote: cabNotes.trim() || undefined,
         primaryGuest: {
           name: cabCustomerName.trim(),
@@ -341,10 +415,11 @@ export default function AdminManualBookings({
           end_date: cabDate,
           guests_count: 1,
           total_price: fare,
-          base_amount: fare,
+          base_amount: baseCabFare,
           currency: "INR",
           status: cabBookingStatus,
           payment_status: cabPaymentStatus,
+          payment_id: cabTransactionId.trim() || null,
           booking_channel: resolvedChannel,
           notes: notesPayload,
         } as any)
@@ -364,6 +439,8 @@ export default function AdminManualBookings({
         fare_amount: fare,
         booking_source: bookingSource,
         distance_km: Number(cabDistance) || 0,
+        ...(pickupCoords ? { pickup_latitude: pickupCoords.lat, pickup_longitude: pickupCoords.lng } : {}),
+        ...(dropCoords ? { drop_latitude: dropCoords.lat, drop_longitude: dropCoords.lng } : {}),
         special_instructions: cabNotes.trim() || `Manual booking (${resolvedBranchLabel})`,
         state: cabServiceType === "outstation_cab" ? "Outstation" : "Local",
         ...(resolvedHub?.uuid ? { assigned_hub_uuid: resolvedHub.uuid } : {}),
@@ -503,32 +580,53 @@ export default function AdminManualBookings({
       if (gstEnabled && gstPercentage > 0) {
         discountTags.push(`GST ${gstPercentage}% (${gstInclusive ? "incl." : "excl."}): ₹${expGstAmount}`);
       }
+      if (expTransactionId.trim() || expPaymentType) {
+        discountTags.push(
+          `Payment: ${expPaymentType}${expTransactionId.trim() ? ` | Txn: ${expTransactionId.trim()}` : ""}${expTransactionDate ? ` | Date: ${expTransactionDate}` : ""}`
+        );
+      }
       const autoSummary = discountTags.join(" | ");
       const finalNote = [expNote.trim() || `Manual booking (${resolvedBranchLabel})`, autoSummary]
         .filter(Boolean)
         .join(" — ");
 
-      const { data: pkgBooking, error: pkgErr } = await supabase
+      const baseInsertPayload = {
+        booking_ref: refId,
+        package_id: selectedExpId,
+        user_id: user.id,
+        hub_id: resolvedHub?.id || null,
+        total_amount: amount,
+        coupon_code: appliedExpCoupon?.code || (expSpecialDiscountAmt > 0 ? "SPECIAL" : null),
+        coupon_discount: expTotalDiscount,
+        payment_status: expPaymentStatus,
+        booking_status: expBookingStatus,
+        payment_id: expTransactionId.trim() || null,
+        departure_id: selectedDepartureId && selectedDepartureId !== "custom" ? selectedDepartureId : null,
+        travel_date: expDate,
+        pax_count: pax,
+        admin_override: true,
+        override_note: finalNote,
+      };
+
+      let { data: pkgBooking, error: pkgErr } = await supabase
         .from("package_bookings" as any)
         .insert({
-          booking_ref: refId,
-          package_id: selectedExpId,
-          user_id: user.id,
-          hub_id: resolvedHub?.id || null,
-          total_amount: amount,
-          coupon_code: appliedExpCoupon?.code || (expSpecialDiscountAmt > 0 ? "SPECIAL" : null),
-          coupon_discount: expTotalDiscount,
-          payment_status: expPaymentStatus,
-          booking_status: expBookingStatus,
-          payment_id: expTransactionId.trim() || null,
-          departure_id: selectedDepartureId && selectedDepartureId !== "custom" ? selectedDepartureId : null,
-          travel_date: expDate,
-          pax_count: pax,
-          admin_override: true,
-          override_note: finalNote,
+          ...baseInsertPayload,
+          payment_type: expPaymentType || null,
+          payment_date: expTransactionDate || null,
         })
         .select("*")
         .single();
+
+      if (pkgErr) {
+        const retry = await supabase
+          .from("package_bookings" as any)
+          .insert(baseInsertPayload)
+          .select("*")
+          .single();
+        pkgBooking = retry.data;
+        pkgErr = retry.error;
+      }
 
       if (pkgErr) throw pkgErr;
 
@@ -828,7 +926,7 @@ export default function AdminManualBookings({
             </CardHeader>
             <CardContent>
               <form onSubmit={handleCreateCabBooking} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label>Cab Service Type</Label>
                     <Select value={cabServiceType} onValueChange={(v: any) => setCabServiceType(v)}>
@@ -837,17 +935,6 @@ export default function AdminManualBookings({
                         <SelectItem value="airport_cab">Airport Transfer</SelectItem>
                         <SelectItem value="cab">Local Rental (4hr / 8hr)</SelectItem>
                         <SelectItem value="outstation_cab">Outstation Cab</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Vehicle Category</Label>
-                    <Select value={cabVehicle} onValueChange={(v: any) => setCabVehicle(v)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Sedan">Sedan</SelectItem>
-                        <SelectItem value="MUV">MUV</SelectItem>
-                        <SelectItem value="SUV">SUV</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -862,22 +949,96 @@ export default function AdminManualBookings({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label>Pickup Location *</Label>
-                    <Input
-                      placeholder="e.g. Indiranagar, Bengaluru"
-                      value={pickupLocation}
-                      onChange={(e) => setPickupLocation(e.target.value)}
-                      required
-                    />
+                {/* Vehicle Category Cards */}
+                <div className="space-y-2">
+                  <Label>Select Vehicle *</Label>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    {[
+                      { name: "Sedan", pax: "1–4 Pax", tier: "Standard" },
+                      { name: "MUV", pax: "5–6 Pax", tier: "Ertiga" },
+                      { name: "SUV", pax: "6–7 Pax", tier: "Innova" },
+                      { name: "Tempo Traveller", pax: "8–12 Pax", tier: "Group" },
+                      { name: "Urbania", pax: "10–17 Pax", tier: "Premium" },
+                    ].map((v) => {
+                      const active = cabVehicle === v.name;
+                      const isPremium = v.tier === "Premium";
+                      return (
+                        <button
+                          key={v.name}
+                          type="button"
+                          onClick={() => setCabVehicle(v.name)}
+                          className={`text-left p-2.5 rounded-xl border transition-all ${
+                            active
+                              ? "border-[#005445] bg-[#005445]/5 ring-1 ring-[#005445]"
+                              : "border-border hover:border-[#005445]/40 bg-background"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold text-foreground">{v.name}</span>
+                            {isPremium && (
+                              <Badge className="bg-[#005445] text-[#E5F76D] text-[9px] px-1.5 py-0">
+                                Premium
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-muted-foreground mt-0.5">
+                            {v.pax} · {v.tier}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="space-y-1.5">
-                    <Label>Drop Location</Label>
-                    <Input
-                      placeholder="e.g. Kempegowda International Airport"
+                </div>
+
+                <div className="pt-2 border-t border-border/50 space-y-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#005445]">
+                    2. Route &amp; Schedule
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <LocationAutocomplete
+                      label="Pickup Location *"
+                      value={pickupLocation}
+                      restrictToCity={cabServiceType === "outstation_cab" ? "bangalore" : null}
+                      showMap={cabServiceType !== "outstation_cab"}
+                      placeholder={
+                        cabServiceType === "outstation_cab"
+                          ? "Search pickup address in Bangalore..."
+                          : "Search or pin pickup location..."
+                      }
+                      onChange={async (loc: LocationData) => {
+                        setPickupLocation(loc.address);
+                        const nextPickup = { lat: loc.lat, lng: loc.lng };
+                        setPickupCoords(nextPickup);
+                        if (dropCoords) {
+                          try {
+                            const res = await getGoogleRouteDistance(nextPickup, dropCoords);
+                            if (res?.distanceKm) setCabDistance(String(Math.round(res.distanceKm)));
+                          } catch {
+                            const meters = haversineDistance(nextPickup, dropCoords);
+                            setCabDistance(String(Math.max(1, Math.round(meters / 1000))));
+                          }
+                        }
+                      }}
+                    />
+                    <LocationAutocomplete
+                      label="Drop Location"
                       value={dropLocation}
-                      onChange={(e) => setDropLocation(e.target.value)}
+                      showMap={false}
+                      placeholder="Search drop location..."
+                      onChange={async (loc: LocationData) => {
+                        setDropLocation(loc.address);
+                        const nextDrop = { lat: loc.lat, lng: loc.lng };
+                        setDropCoords(nextDrop);
+                        if (pickupCoords) {
+                          try {
+                            const res = await getGoogleRouteDistance(pickupCoords, nextDrop);
+                            if (res?.distanceKm) setCabDistance(String(Math.round(res.distanceKm)));
+                          } catch {
+                            const meters = haversineDistance(pickupCoords, nextDrop);
+                            setCabDistance(String(Math.max(1, Math.round(meters / 1000))));
+                          }
+                        }
+                      }}
                     />
                   </div>
                 </div>
@@ -885,14 +1046,14 @@ export default function AdminManualBookings({
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                   <div className="space-y-1.5">
                     <Label>Travel Date *</Label>
-                    <Input type="date" value={cabDate} onChange={(e) => setCabDate(e.target.value)} required />
+                    <DatePickerPopover value={cabDate} onChange={setCabDate} placeholder="Select date" />
                   </div>
                   <div className="space-y-1.5">
                     <Label>Pickup Time</Label>
-                    <Input type="time" value={cabTime} onChange={(e) => setCabTime(e.target.value)} />
+                    <TimePickerPopover value={cabTime} onChange={setCabTime} placeholder="Pick time" />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Total Fare (₹) *</Label>
+                    <Label>Base Cab Fare (₹) *</Label>
                     <Input
                       type="number"
                       min={0}
@@ -908,9 +1069,134 @@ export default function AdminManualBookings({
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="completed">Completed (Paid)</SelectItem>
+                        <SelectItem value="partial">Partial (Advance)</SelectItem>
                         <SelectItem value="pending">Pending</SelectItem>
                       </SelectContent>
                     </Select>
+                  </div>
+                </div>
+
+                {/* Cab Discounts & Offers */}
+                <div className="rounded-xl border border-border/70 bg-muted/15 p-4 space-y-3">
+                  <Label className="text-sm font-semibold flex items-center gap-2">
+                    <Tag className="h-4 w-4 text-[#005445]" />
+                    Discounts &amp; Offers
+                  </Label>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">Coupon Code</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="Enter cab coupon code"
+                          value={cabCouponInput}
+                          onChange={(e) => setCabCouponInput(e.target.value.toUpperCase())}
+                          disabled={!!appliedCabCoupon}
+                          className="font-mono"
+                        />
+                        {appliedCabCoupon ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={() => {
+                              setAppliedCabCoupon(null);
+                              setCabCouponInput("");
+                            }}
+                            title="Remove coupon"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={async () => {
+                              const code = cabCouponInput.trim().toUpperCase();
+                              if (!code) return toast.error("Enter a coupon code.");
+                              const base = Number(cabFare) || 0;
+                              const { data } = await supabase
+                                .from("host_coupons" as any)
+                                .select("code, discount_type, discount_value, discount_percent")
+                                .eq("code", code)
+                                .eq("is_active", true)
+                                .maybeSingle();
+                              if (!data) return toast.error("Cab coupon code not found or inactive.");
+                              const c: any = data;
+                              const disc =
+                                c.discount_type === "flat"
+                                  ? Math.round(Number(c.discount_value || 0))
+                                  : Math.round((base * Number(c.discount_percent ?? c.discount_value ?? 0)) / 100);
+                              setAppliedCabCoupon({ code: c.code, discount: disc });
+                              toast.success(`Coupon ${c.code} applied!`);
+                            }}
+                          >
+                            Apply
+                          </Button>
+                        )}
+                      </div>
+                      {appliedCabCoupon && (
+                        <p className="text-xs text-emerald-700 font-medium">
+                          Applied {appliedCabCoupon.code}: -₹{appliedCabCoupon.discount.toLocaleString("en-IN")}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">Special / Manual Discount</Label>
+                      <div className="grid grid-cols-3 gap-2">
+                        <Select value={cabSpecialDiscountType} onValueChange={(v: any) => setCabSpecialDiscountType(v)}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">None</SelectItem>
+                            <SelectItem value="flat">Flat (₹)</SelectItem>
+                            <SelectItem value="percent">Percent (%)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          type="number"
+                          min={0}
+                          disabled={cabSpecialDiscountType === "none"}
+                          placeholder={cabSpecialDiscountType === "percent" ? "%" : "₹"}
+                          value={cabSpecialDiscountValue}
+                          onChange={(e) => setCabSpecialDiscountValue(e.target.value)}
+                        />
+                        <Input
+                          disabled={cabSpecialDiscountType === "none"}
+                          placeholder="Reason (e.g. VIP)"
+                          value={cabSpecialDiscountReason}
+                          onChange={(e) => setCabSpecialDiscountReason(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Transaction Details */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Payment Type</Label>
+                    <Select value={cabPaymentType} onValueChange={setCabPaymentType}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="advance">Advance</SelectItem>
+                        <SelectItem value="token">Token Amount</SelectItem>
+                        <SelectItem value="partial">Partial Payment</SelectItem>
+                        <SelectItem value="balance">Balance / Remaining</SelectItem>
+                        <SelectItem value="full">Full Payment</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Transaction Date</Label>
+                    <DatePickerPopover value={cabTransactionDate} onChange={setCabTransactionDate} placeholder="Select date" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Transaction ID / UTR (UPI / Bank)</Label>
+                    <Input
+                      placeholder="e.g. UTR412345678901"
+                      value={cabTransactionId}
+                      onChange={(e) => setCabTransactionId(e.target.value)}
+                    />
                   </div>
                 </div>
 
@@ -981,6 +1267,70 @@ export default function AdminManualBookings({
                     onChange={(e) => setCabNotes(e.target.value)}
                   />
                 </div>
+
+                {/* Cab Price Breakdown, GST & Terms */}
+                {(() => {
+                  const base = Math.max(0, Number(cabFare) || 0);
+                  const cDisc = appliedCabCoupon ? Math.min(base, appliedCabCoupon.discount) : 0;
+                  const rawSpec = Math.max(0, Number(cabSpecialDiscountValue) || 0);
+                  const sDisc =
+                    cabSpecialDiscountType === "flat"
+                      ? Math.round(rawSpec)
+                      : cabSpecialDiscountType === "percent"
+                        ? Math.round((Math.max(0, base - cDisc) * Math.min(100, rawSpec)) / 100)
+                        : 0;
+                  const totDisc = Math.min(base, cDisc + sDisc);
+                  const taxable = Math.max(0, base - totDisc);
+                  const gstAmt =
+                    cabGstEnabled && cabGstPercentage > 0
+                      ? cabGstInclusive
+                        ? Math.round(((taxable * cabGstPercentage) / (100 + cabGstPercentage)) * 100) / 100
+                        : Math.round(((taxable * cabGstPercentage) / 100) * 100) / 100
+                      : 0;
+                  const finalAmt = Math.round((cabGstInclusive ? taxable : taxable + gstAmt) * 100) / 100;
+                  return (
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3 text-sm">
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">Base Cab Fare ({cabVehicle})</span>
+                          <span className="font-medium">₹{base.toLocaleString("en-IN")}</span>
+                        </div>
+                        {cDisc > 0 && (
+                          <div className="flex justify-between text-xs text-emerald-700">
+                            <span>Coupon ({appliedCabCoupon?.code})</span>
+                            <span>-₹{cDisc.toLocaleString("en-IN")}</span>
+                          </div>
+                        )}
+                        {sDisc > 0 && (
+                          <div className="flex justify-between text-xs text-emerald-700">
+                            <span>
+                              Special Discount{cabSpecialDiscountReason.trim() ? ` (${cabSpecialDiscountReason.trim()})` : ""}
+                            </span>
+                            <span>-₹{sDisc.toLocaleString("en-IN")}</span>
+                          </div>
+                        )}
+                        {cabGstEnabled && cabGstPercentage > 0 && (
+                          <div className="flex justify-between text-xs text-muted-foreground">
+                            <span>{cabGstInclusive ? `Includes GST (${cabGstPercentage}%)` : `GST (${cabGstPercentage}%)`}</span>
+                            <span>₹{gstAmt.toLocaleString("en-IN")}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between pt-2 border-t font-bold text-base">
+                          <span>Final Fare</span>
+                          <span className="text-[#005445]">₹{finalAmt.toLocaleString("en-IN")}</span>
+                        </div>
+                      </div>
+                      <div className="pt-2 border-t text-[11px] text-muted-foreground space-y-1">
+                        <p className="font-semibold text-foreground flex items-center gap-1.5">
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#005445]" />
+                          Applicable Cab Terms
+                        </p>
+                        <p>• Chauffeur-driven AC cab; driver &amp; vehicle details shared before pickup.</p>
+                        <p>• Tolls, state permits, parking, and extra km/waiting charges (if applicable) payable directly as an extra amount as per actuals.</p>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex justify-end pt-2">
                   <Button type="submit" disabled={submittingCab} className="gap-2 rounded-xl px-6">
@@ -1085,11 +1435,14 @@ export default function AdminManualBookings({
                                 d.capacity != null
                                   ? Math.max(0, Number(d.capacity) - Number(d.booked_seats || 0))
                                   : null;
-                              const labelDate = new Date(d.departure_date + "T00:00:00").toLocaleDateString("en-IN", {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                              });
+                              const cleanDate = String(d.departure_date || "").slice(0, 10);
+                              const labelDate = cleanDate
+                                ? new Date(cleanDate + "T00:00:00").toLocaleDateString("en-IN", {
+                                    day: "numeric",
+                                    month: "short",
+                                    year: "numeric",
+                                  })
+                                : "Unknown Date";
                               return (
                                 <SelectItem key={d.id} value={d.id}>
                                   {labelDate}
@@ -1101,11 +1454,11 @@ export default function AdminManualBookings({
                           </SelectContent>
                         </Select>
                         {selectedDepartureId === "custom" && (
-                          <Input type="date" value={expDate} onChange={(e) => setExpDate(e.target.value)} required />
+                          <DatePickerPopover value={expDate} onChange={setExpDate} placeholder="Select date" />
                         )}
                       </div>
                     ) : (
-                      <Input type="date" value={expDate} onChange={(e) => setExpDate(e.target.value)} required />
+                      <DatePickerPopover value={expDate} onChange={setExpDate} placeholder="Select date" />
                     )}
                   </div>
                   <div className="space-y-1.5">
@@ -1261,13 +1614,36 @@ export default function AdminManualBookings({
                     </div>
                   </div>
 
-                <div className="space-y-1.5">
-                  <Label>Transaction ID / UTR (UPI or Bank Transfer — Optional)</Label>
-                  <Input
-                    placeholder="e.g. UTR412345678901 or UPI Ref ID"
-                    value={expTransactionId}
-                    onChange={(e) => setExpTransactionId(e.target.value)}
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Payment Type</Label>
+                    <Select value={expPaymentType} onValueChange={setExpPaymentType}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="advance">Advance</SelectItem>
+                        <SelectItem value="token">Token Amount</SelectItem>
+                        <SelectItem value="partial">Partial Payment</SelectItem>
+                        <SelectItem value="balance">Balance / Remaining</SelectItem>
+                        <SelectItem value="full">Full Payment</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Transaction Date</Label>
+                    <DatePickerPopover
+                      value={expTransactionDate}
+                      onChange={setExpTransactionDate}
+                      placeholder="Select date"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Transaction ID / UTR (UPI / Bank)</Label>
+                    <Input
+                      placeholder="e.g. UTR412345678901"
+                      value={expTransactionId}
+                      onChange={(e) => setExpTransactionId(e.target.value)}
+                    />
+                  </div>
                 </div>
 
                 {/* Multiple Travellers Section */}

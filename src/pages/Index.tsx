@@ -10,6 +10,7 @@ import HomeFAQ from "@/components/HomeFAQ";
 import CabFareSection from "@/components/CabFareSection";
 import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import OffersSection from "@/components/OffersSection";
+import MobileExclusiveCarousel from "@/components/MobileExclusiveCarousel";
 import WhatsNewSection from "@/components/WhatsNewSection";
 import JourneyCTA from "@/components/JourneyCTA";
 import { motion, AnimatePresence } from "framer-motion";
@@ -295,6 +296,9 @@ const LandingPage = () => {
     <div className="min-h-screen">
       <Marquee />
       <Header />
+
+      {/* Mobile-Only Exclusive Instagram-Style Carousel */}
+      <MobileExclusiveCarousel />
 
       {/* Hero Section with Slider */}
       <section className="container mx-auto px-4 pt-4">

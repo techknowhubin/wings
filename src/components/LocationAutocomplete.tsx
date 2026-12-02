@@ -7,8 +7,9 @@ import "leaflet/dist/leaflet.css";
 import { loadGoogleMaps, isWithinCityArea, HYDERABAD_BBOX, BANGALORE_BBOX } from "@/lib/googleMaps";
 
 const MINIMAL_TILE_URL =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-const MINIMAL_TILE_ATTRIBUTION = "&copy; Esri, HERE, Garmin";
+  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const MINIMAL_TILE_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
 // Crisp inline SVG pin icon for Leaflet (no external CDN dependency)
 const LEAFLET_PIN_ICON = L.divIcon({
@@ -310,7 +311,7 @@ export default function LocationAutocomplete({
       setShowDropdown(false);
       return;
     }
-    const cacheKey = input.trim().toLowerCase();
+    const cacheKey = `${restrictToCityRef.current || "default"}::${input.trim().toLowerCase()}`;
     if (cacheRef.current[cacheKey]) {
       setPredictions(cacheRef.current[cacheKey]);
       setShowDropdown(true);
@@ -513,14 +514,24 @@ export default function LocationAutocomplete({
         mapInstanceRef.current = map;
         markerRef.current = marker;
       } else {
-        // Map already initialised — pan to updated location if significantly different
+        // Map already initialised — keep city restriction & center in sync
+        mapInstanceRef.current.setOptions({
+          restriction: restrictToCityRef.current
+            ? {
+                latLngBounds:
+                  restrictToCityRef.current === "bangalore"
+                    ? { north: BANGALORE_BBOX.latMax, south: BANGALORE_BBOX.latMin, east: BANGALORE_BBOX.lngMax, west: BANGALORE_BBOX.lngMin }
+                    : { north: HYDERABAD_BBOX.latMax, south: HYDERABAD_BBOX.latMin, east: HYDERABAD_BBOX.lngMax, west: HYDERABAD_BBOX.lngMin },
+              }
+            : undefined,
+        });
         const currentCenter = mapInstanceRef.current.getCenter();
         if (
           Math.abs(currentCenter.lat() - lat) > 0.0001 ||
           Math.abs(currentCenter.lng() - lng) > 0.0001
         ) {
           mapInstanceRef.current.panTo(mapCenter);
-          mapInstanceRef.current.setZoom(16);
+          mapInstanceRef.current.setZoom(selectedLocation ? 16 : 12);
           markerRef.current.setPosition(mapCenter);
         }
       }
@@ -584,12 +595,21 @@ export default function LocationAutocomplete({
         mapInstanceRef.current = map;
         markerRef.current = marker;
       } else {
+        if (restrictToCityRef.current) {
+          const bbox = restrictToCityRef.current === "bangalore" ? BANGALORE_BBOX : HYDERABAD_BBOX;
+          mapInstanceRef.current.setMaxBounds([
+            [bbox.latMin, bbox.lngMin],
+            [bbox.latMax, bbox.lngMax],
+          ]);
+        } else {
+          mapInstanceRef.current.setMaxBounds(null);
+        }
         const currentCenter = mapInstanceRef.current.getCenter();
         if (
           Math.abs(currentCenter.lat - lat) > 0.0001 ||
           Math.abs(currentCenter.lng - lng) > 0.0001
         ) {
-          mapInstanceRef.current.setView([lat, lng], 16);
+          mapInstanceRef.current.setView([lat, lng], selectedLocation ? 16 : 12);
           markerRef.current?.setLatLng([lat, lng]);
         }
       }
@@ -703,7 +723,10 @@ export default function LocationAutocomplete({
           </p>
 
           <div className="relative isolate z-0 h-[180px] md:h-48 w-full rounded-lg overflow-hidden border border-border">
-            <div ref={mapContainerRef} className="w-full h-full" />
+            <div
+              ref={mapContainerRef}
+              className="w-full h-full [&_.leaflet-tile-pane]:saturate-[0.55] [&_.leaflet-tile-pane]:contrast-[0.96] [&_.leaflet-tile-pane]:brightness-[1.03]"
+            />
 
             <button
               type="button"

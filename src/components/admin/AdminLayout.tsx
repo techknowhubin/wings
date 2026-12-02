@@ -11,7 +11,7 @@ import NotificationBell from '@/components/NotificationBell';
 import {
   LayoutDashboard, ShieldCheck, CheckSquare, Store, Users,
   CalendarCheck, Building2, Wallet, BarChart3, Settings,
-  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity
+  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity, Smartphone, PlusCircle, Compass, Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,6 +44,7 @@ export default function AdminLayout() {
       title: 'Overview',
       items: [
         { label: 'Platform Overview', to: '/admin', icon: LayoutDashboard },
+        { label: 'Daily Ops (Mobile)', to: '/admin/ops', icon: Smartphone },
       ],
     },
     {
@@ -105,6 +106,7 @@ export default function AdminLayout() {
         { label: 'Live Traffic', to: '/admin/live-traffic', icon: Activity },
         { label: 'SEO Dashboard', to: '/admin/seo', icon: Globe },
         { label: 'Service Cities', to: '/admin/cities', icon: Map },
+        { label: 'Exclusive Features', to: '/admin/exclusive-features', icon: Sparkles },
         { label: 'Settings', to: '/admin/settings', icon: Settings },
       ],
     },
@@ -295,11 +297,40 @@ export default function AdminLayout() {
         </div>
 
         {/* Page Content */}
-        <div className="p-4 lg:p-8">
+        <div className="p-4 pb-24 lg:p-8 lg:pb-8">
           <DashboardPageTransition routeKey={location.pathname}>
             <Outlet />
           </DashboardPageTransition>
         </div>
+
+        {/* Mobile Bottom Operations Bar */}
+        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-border px-2 py-1.5 flex items-center justify-around">
+          {[
+            { label: 'Ops', to: '/admin/ops', icon: Smartphone, exact: true },
+            { label: 'Cabs', to: '/admin/cab-bookings', icon: Car },
+            { label: 'Experiences', to: '/admin/package-bookings', icon: Compass },
+            { label: 'New Book', to: '/admin/experiences/manual-bookings', icon: PlusCircle },
+            { label: 'Traffic', to: '/admin/live-traffic', icon: Activity },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <NavLink
+                key={tab.to}
+                to={tab.to}
+                end={tab.exact}
+                className={({ isActive }) =>
+                  cn(
+                    'flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold transition-colors',
+                    isActive ? 'text-[#005445] bg-[#E5F76D]/50' : 'text-muted-foreground'
+                  )
+                }
+              >
+                <Icon className="h-4 w-4" />
+                <span>{tab.label}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
       </main>
     </div>
   );

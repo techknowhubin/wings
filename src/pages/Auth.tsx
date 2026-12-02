@@ -219,9 +219,11 @@ const Auth = () => {
   const isLoginMode = emailPhase === 'login';
   const setIsLoginMode = (v: boolean) => setEmailPhase(v ? 'login' : 'signup');
 
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(() => localStorage.getItem("remember_me") !== "false");
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() =>
+    localStorage.getItem("remember_me") !== "false" ? (localStorage.getItem("remembered_email") || "") : ""
+  );
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
@@ -819,6 +821,11 @@ const Auth = () => {
       localStorage.setItem("pending_role", selectedRole);
     }
     localStorage.setItem("remember_me", rememberMe ? "true" : "false");
+    if (rememberMe && email.trim()) {
+      localStorage.setItem("remembered_email", email.trim());
+    } else {
+      localStorage.removeItem("remembered_email");
+    }
     setLoading(true);
 
     if (isLoginMode) {
@@ -1432,7 +1439,10 @@ const Auth = () => {
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
                     <input
+                      id="auth-email"
+                      name="email"
                       type="email"
+                      autoComplete="username"
                       value={email}
                       onChange={(e) => { setEmail(e.target.value); setFormErrors({}); }}
                       className="auth-input"
@@ -1453,6 +1463,17 @@ const Auth = () => {
               ) : emailPhase === 'login' ? (
                 /* ── PHASE 2: login — account exists ── */
                 <form onSubmit={handleEmailAuth} className="flex flex-col justify-center space-y-3" style={{ minHeight: "250px" }}>
+                  {/* Hidden username input so browsers/password managers associate & autofill the saved password */}
+                  <input
+                    type="email"
+                    name="email"
+                    autoComplete="username"
+                    value={email}
+                    readOnly
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="sr-only"
+                  />
                   {/* Locked email with change link */}
                   <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[9999px] border border-gray-200/60 bg-white/40 text-sm">
                     <Mail className="h-[16px] w-[16px] text-green-700 shrink-0" />
@@ -1470,7 +1491,10 @@ const Auth = () => {
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
                     <input
+                      id="auth-password"
+                      name="password"
                       type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="auth-input"

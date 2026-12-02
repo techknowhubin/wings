@@ -110,6 +110,8 @@ import PackageCoupons from "./pages/Admin/Packages/PackageCoupons";
 import AdminCities from "./pages/Admin/AdminCities";
 import AdminPackageBookings from "./pages/Admin/AdminPackageBookings";
 import AdminLiveTraffic from "./pages/Admin/AdminLiveTraffic";
+import AdminMobileOps from "./pages/Admin/AdminMobileOps";
+import AdminExclusiveFeatures from "./pages/Admin/AdminExclusiveFeatures";
 import { TrafficTracker } from "./components/TrafficTracker";
 
 // Hub Partner Dashboard
@@ -302,6 +304,7 @@ const App = () =>
               }
             >
               <Route index element={<AdminOverview />} />
+              <Route path="ops" element={<AdminMobileOps />} />
               <Route path="kyc" element={<KYCReview />} />
               <Route path="listings" element={<ListingApprovals />} />
               <Route path="providers" element={<AdminProviders />} />
@@ -326,6 +329,7 @@ const App = () =>
               <Route path="gst" element={<AdminGSTSettings />} />
               <Route path="coupons" element={<AdminCoupons />} />
               <Route path="settings" element={<AdminSettings />} />
+              <Route path="exclusive-features" element={<AdminExclusiveFeatures />} />
               <Route path="cities" element={<AdminCities />} />
               <Route path="feature-requests" element={<AdminFeatureRequests />} />
               <Route path="qr-requests" element={<AdminQRRequests />} />

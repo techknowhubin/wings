@@ -902,7 +902,52 @@ export default function AdminPackageBookings() {
               {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
           ) : (
-            <Table>
+            <>
+              {/* Mobile Cards */}
+              <div className="md:hidden divide-y">
+                {bookings.length === 0 ? (
+                  <p className="text-center py-10 text-sm text-muted-foreground">No package bookings yet.</p>
+                ) : bookings.map((b) => {
+                  const travellers: any[] = b.package_travellers || [];
+                  const primary = travellers[0];
+                  return (
+                    <div
+                      key={b.id}
+                      onClick={() => openBookingDetails(b)}
+                      className="p-4 space-y-2 active:bg-muted/50 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-xs font-semibold">{formatOrderNumber({ ...b, is_package_booking: true })}</span>
+                          <p className="font-semibold text-sm truncate mt-0.5">{b.tour_packages?.name}</p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {primary?.name || '—'} · {travellers.length} Pax · {b.hubs?.hub_name ?? 'Head Office'}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-bold text-sm text-[#005445]">₹{Number(b.total_amount).toLocaleString('en-IN')}</p>
+                          <p className="text-[10px] text-muted-foreground">{new Date(b.created_at).toLocaleDateString()}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant="outline" className={`text-[10px] capitalize ${PAYMENT_COLOR[b.payment_status?.toLowerCase()] ?? ''}`}>
+                            Pay: {b.payment_status}
+                          </Badge>
+                          <Badge variant="outline" className={`text-[10px] capitalize ${STATUS_COLOR[b.booking_status?.toLowerCase()] ?? ''}`}>
+                            {b.booking_status}
+                          </Badge>
+                        </div>
+                        <Button size="sm" variant="outline" className="h-7 text-xs">Details</Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block">
+                <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Booking Ref</TableHead>
@@ -983,6 +1028,8 @@ export default function AdminPackageBookings() {
                 })}
               </TableBody>
             </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

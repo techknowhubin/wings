@@ -12,6 +12,7 @@ import CabDriverCTA from "@/components/CabDriverCTA";
 import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import ExperiencesSection from "@/components/ExperiencesSection";
 import OffersSection from "@/components/OffersSection";
+import MobileExclusiveCarousel from "@/components/MobileExclusiveCarousel";
 import WhatsNewSection from "@/components/WhatsNewSection";
 import JourneyCTA from "@/components/JourneyCTA";
 import { motion, AnimatePresence } from "framer-motion";
@@ -295,6 +296,9 @@ const OutstationCabs = () => {
       <Marquee />
       <Header />
       <BackButton />
+
+      {/* Mobile-Only Exclusive Instagram-Style Carousel */}
+      <MobileExclusiveCarousel />
 
       {/* Hero Section with Slider — desktop only */}
       <section className="hidden md:block w-full max-w-[1440px] mx-auto pt-4 px-4">

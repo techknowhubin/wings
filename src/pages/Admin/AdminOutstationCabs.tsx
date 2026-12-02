@@ -180,7 +180,47 @@ export default function AdminOutstationCabs() {
           {isLoading ? (
             <div className="p-6 space-y-3">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
           ) : (
-            <Table>
+            <>
+              {/* Mobile Cards */}
+              <div className="md:hidden divide-y">
+                {(bookings ?? []).length === 0 ? (
+                  <p className="text-center py-10 text-sm text-muted-foreground">No outstation bookings match the current filters.</p>
+                ) : (
+                  (bookings ?? []).map((b: any) => (
+                    <div
+                      key={b.booking_id}
+                      onClick={() => navigate(`/admin/outstation-cabs/${b.booking_id}`)}
+                      className="p-4 space-y-2 active:bg-muted/50 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <code className="text-[11px] font-mono text-muted-foreground">XPO-{b.booking_id?.slice(0, 6).toUpperCase()}</code>
+                            <Badge variant="outline" className="text-[10px]">{getTripType(b)}</Badge>
+                          </div>
+                          <p className="font-semibold text-sm truncate mt-0.5">{b.customer_name || b.traveller?.full_name || '—'}</p>
+                          <p className="text-xs text-muted-foreground">{b.customer_phone || b.traveller?.phone || ''}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-bold text-sm text-[#005445]">₹{Number(b.fare_amount ?? 0).toLocaleString('en-IN')}</p>
+                          <Badge variant="outline" className={`text-[10px] capitalize mt-0.5 ${STATUS_COLORS[b.booking_status]}`}>{b.booking_status}</Badge>
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {b.pickup_location ?? '—'} → {b.drop_location ?? '—'}
+                      </p>
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
+                        <span>{b.cab_type ?? 'Cab'} · {formatDistanceToNow(new Date(b.created_at), { addSuffix: true })}</span>
+                        <Button variant="outline" size="sm" className="h-7 text-xs">View Details</Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block">
+                <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Booking ID</TableHead>
@@ -244,6 +284,8 @@ export default function AdminOutstationCabs() {
                 ))}
               </TableBody>
             </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

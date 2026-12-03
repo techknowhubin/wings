@@ -373,9 +373,9 @@ export default function TourPackageDetail() {
   // Sticky section nav tabs (only sections that have content)
   const navTabs = useMemo<NavTabItem[]>(() => {
     const tabs: NavTabItem[] = [];
+    if (highlights.length > 0) tabs.push({ id: "highlights", label: "Highlights" });
     if (pkg?.tagline || pkg?.description || facts.length > 0) tabs.push({ id: "overview", label: "Overview" });
     if (eligibleOffersForSection.length > 0) tabs.push({ id: "offers", label: "Offers" });
-    if (highlights.length > 0) tabs.push({ id: "highlights", label: "Highlights" });
     if (days.length > 0) tabs.push({ id: "itinerary", label: "Itinerary" });
     if (inclusions.length > 0) tabs.push({ id: "inclusions", label: "Inclusions" });
     if (pickups.length > 0) tabs.push({ id: "pickups", label: "Pickup Points" });
@@ -649,31 +649,53 @@ export default function TourPackageDetail() {
               const mid = Math.ceil(eligibleOffersForSection.length / 2);
               const leftOffers = eligibleOffersForSection.slice(0, mid);
               const rightOffers = eligibleOffersForSection.slice(mid);
-              const shareAllText = `Check out "${pkg.name}" on Xplorwing! Use ${eligibleOffersForSection
-                .map((o) => `${o.coupon.code} (Save ₹${o.saving.toLocaleString("en-IN")})`)
-                .slice(0, 3)
-                .join(", ")} — ${window.location.href}`;
 
-              const renderOfferRow = ({ coupon, saving }: { coupon: any; saving: number }) => {
+              const getOfferParts = ({ coupon, saving }: { coupon: any; saving: number }) => {
                 const isCredits = coupon.reward_type === "wing_credits";
                 const isBoth = coupon.reward_type === "both";
                 const bonus = Number(coupon.bonus_wing_credits || 0);
-                const label = isCredits
-                  ? `Earn ₹${saving.toLocaleString("en-IN")} Credits`
+                const amountInt = Math.round(saving);
+                const headline = isCredits
+                  ? `EARN ₹${amountInt} Credits`
                   : isBoth && bonus > 0
-                    ? `Save ₹${saving.toLocaleString("en-IN")} + ${bonus} Cr`
-                    : `Save ₹${saving.toLocaleString("en-IN")}`;
+                    ? `SAVE ₹${amountInt} + ${bonus} Cr`
+                    : `SAVE ₹${amountInt}`;
+
+                const isGroup =
+                  Number(coupon.min_pax || 0) > 1 ||
+                  String(coupon.code || "").toUpperCase().includes("GROUP");
+                const contextLabel = isGroup
+                  ? "on Group Bookings"
+                  : coupon.first_booking_only
+                    ? "on First Booking"
+                    : "on This Experience";
+
+                return { headline, contextLabel, code: coupon.code };
+              };
+
+              const shareAllText = [
+                `*Offers at a Glance* — ${pkg.name}`,
+                ...eligibleOffersForSection.map((o) => {
+                  const { headline, contextLabel, code } = getOfferParts(o);
+                  return `• *${headline}* ${contextLabel}. Apply *${code}*\*`;
+                }),
+                window.location.href,
+              ].join("\n");
+
+              const renderOfferRow = (offer: { coupon: any; saving: number }) => {
+                const { headline, contextLabel, code } = getOfferParts(offer);
                 return (
                   <button
-                    key={coupon.id}
+                    key={offer.coupon.id}
                     type="button"
                     onClick={() => document.getElementById("offers")?.scrollIntoView({ behavior: "smooth" })}
-                    className="w-full flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#005445]/[0.05] transition-colors cursor-pointer text-left"
+                    className="w-full flex items-start gap-1 rounded-lg px-0 sm:px-1.5 py-1 hover:bg-[#005445]/[0.05] transition-colors cursor-pointer text-left text-xs sm:text-[11px] font-medium text-[#005445] leading-snug"
                   >
-                    <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-br from-[#e5fe96]/80 to-[#aef45f]/75 border border-[#005445]/10 text-[#005445] font-mono text-[10px] font-extrabold tracking-wide shrink-0">
-                      {coupon.code}
+                    <span>
+                      <strong className="font-extrabold">{headline}</strong> {contextLabel}. Apply{" "}
+                      <strong className="font-extrabold">{code}</strong>
+                      <span className="text-red-500 font-extrabold ml-0.5">*</span>
                     </span>
-                    <span className="text-[11px] font-bold text-[#005445] truncate">{label}</span>
                   </button>
                 );
               };
@@ -699,11 +721,11 @@ export default function TourPackageDetail() {
                       <Share2 className="h-3 w-3" /> Share
                     </a>
                   </div>
-                  <div className="grid grid-cols-2 divide-x divide-[#005445]/12">
-                    <div className="pr-2.5 space-y-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x sm:divide-[#005445]/12">
+                    <div className="sm:pr-2.5 space-y-1">
                       {leftOffers.map(renderOfferRow)}
                     </div>
-                    <div className="pl-2.5 space-y-1">
+                    <div className="sm:pl-2.5 space-y-1 mt-1 sm:mt-0">
                       {rightOffers.map(renderOfferRow)}
                     </div>
                   </div>
@@ -746,6 +768,7 @@ export default function TourPackageDetail() {
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_442px] gap-8">
           {/* Left Content */}
           <div className="min-w-0 space-y-12">
+            <HighlightsSection highlights={highlights} />
             <OverviewSection tagline={pkg.tagline} description={pkg.description} facts={facts} />
             <OffersSection
               eligibleCoupons={eligibleOffersForSection}
@@ -755,7 +778,6 @@ export default function TourPackageDetail() {
               }}
               packageName={pkg.name}
             />
-            <HighlightsSection highlights={highlights} />
             <ItinerarySection days={days} />
             <InclusionsExclusionsSection items={inclusions} />
             <PickupsSection pickups={pickups} />

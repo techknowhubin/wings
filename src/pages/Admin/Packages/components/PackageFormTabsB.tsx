@@ -562,8 +562,26 @@ export function DeparturesTab({ state, setState }: TabProps) {
           ) : (
             <div className="space-y-2">
               {state.departures.map((dep, idx) => (
-                <div key={dep.departure_date + idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center border rounded-lg p-2.5 text-sm">
-                  <div className="sm:col-span-3 font-medium">{dep.departure_date}</div>
+                <div key={dep.id || dep.departure_date + idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center border rounded-lg p-2.5 text-sm">
+                  <div className="sm:col-span-3">
+                    <DatePickerPopover
+                      value={dep.departure_date}
+                      onChange={(newDate) => {
+                        if (!newDate || newDate === dep.departure_date) return;
+                        if (state.departures.some((d, i) => i !== idx && d.departure_date === newDate)) {
+                          toast.error(`Departure date ${newDate} already exists`);
+                          return;
+                        }
+                        setState((p) => ({
+                          ...p,
+                          departures: p.departures
+                            .map((d, i) => (i === idx ? { ...d, departure_date: newDate } : d))
+                            .sort((a, b) => a.departure_date.localeCompare(b.departure_date)),
+                        }));
+                      }}
+                      placeholder="Select date"
+                    />
+                  </div>
                   <div className="sm:col-span-2 flex items-center gap-1">
                     <span className="text-xs text-muted-foreground">Seats:</span>
                     <Input

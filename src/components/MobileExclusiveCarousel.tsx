@@ -12,6 +12,7 @@ import {
   getAspectClass,
   getContrastTextColor,
   getResolvedFeedPosts,
+  parseFormattedText,
 } from "@/lib/exclusiveFeatures";
 
 function SlideCard({
@@ -253,8 +254,10 @@ export default function MobileExclusiveCarousel() {
 
           {/* Clean Instagram-style caption below dots (if set) */}
           {activeSlide?.caption && (
-            <p className="px-3.5 pb-2.5 text-xs text-foreground/90 leading-snug">
-              {activeSlide.caption}
+            <p className="px-3.5 pb-2.5 text-xs text-foreground/90 leading-snug whitespace-pre-line">
+              {parseFormattedText(activeSlide.caption).map((seg, i) =>
+                seg.bold ? <strong key={i} className="font-bold">{seg.text}</strong> : <span key={i}>{seg.text}</span>
+              )}
             </p>
           )}
         </>

@@ -11,7 +11,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Facebook, Instagram, Linkedin, Moon, Send, Sun } from "lucide-react";
+import { Moon, Send, Sun } from "lucide-react";
+import fbIcon from "@/assets/social/facebook.png";
+import igIcon from "@/assets/social/instagram.png";
+import liIcon from "@/assets/social/linkedin.png";
+import waIcon from "@/assets/social/whatsapp.png";
 import { useTheme } from "@/components/ThemeProvider";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -139,39 +143,62 @@ function Footerdemo() {
             {/* Social Links & Theme Toggle */}
             <div className="mt-6">
               <TooltipProvider>
-                <div className="mb-4 flex space-x-3">
+                <div className="mb-4 flex items-center space-x-3">
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <a href="http://facebook.com/joinXplorwing" target="_blank" rel="noopener noreferrer">
-                        <Button variant="outline" size="icon" className="rounded-full">
-                          <Facebook className="h-4 w-4" />
-                          <span className="sr-only">Facebook</span>
-                        </Button>
+                      <a
+                        href="https://www.facebook.com/joinXplorwing"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Facebook"
+                        className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                      >
+                        <img src={fbIcon} alt="Facebook" className="w-full h-full object-contain" />
                       </a>
                     </TooltipTrigger>
                     <TooltipContent><p>Follow us on Facebook</p></TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <a href="https://www.instagram.com/xplorwing" target="_blank" rel="noopener noreferrer">
-                        <Button variant="outline" size="icon" className="rounded-full">
-                          <Instagram className="h-4 w-4" />
-                          <span className="sr-only">Instagram</span>
-                        </Button>
+                      <a
+                        href="https://www.instagram.com/xplorwing"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Instagram"
+                        className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                      >
+                        <img src={igIcon} alt="Instagram" className="w-full h-full object-contain" />
                       </a>
                     </TooltipTrigger>
                     <TooltipContent><p>Follow us on Instagram</p></TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <a href="https://www.linkedin.com/company/xplor-wing/" target="_blank" rel="noopener noreferrer">
-                        <Button variant="outline" size="icon" className="rounded-full">
-                          <Linkedin className="h-4 w-4" />
-                          <span className="sr-only">LinkedIn</span>
-                        </Button>
+                      <a
+                        href="https://www.linkedin.com/company/xplor-wing/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="LinkedIn"
+                        className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                      >
+                        <img src={liIcon} alt="LinkedIn" className="w-full h-full object-contain" />
                       </a>
                     </TooltipTrigger>
                     <TooltipContent><p>Connect with us on LinkedIn</p></TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <a
+                        href="https://wa.me/919492986413"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="WhatsApp"
+                        className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                      >
+                        <img src={waIcon} alt="WhatsApp" className="w-full h-full object-contain" />
+                      </a>
+                    </TooltipTrigger>
+                    <TooltipContent><p>Chat with us on WhatsApp</p></TooltipContent>
                   </Tooltip>
                 </div>
               </TooltipProvider>

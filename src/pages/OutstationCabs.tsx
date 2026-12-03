@@ -289,8 +289,8 @@ const OutstationCabs = () => {
   return (
     <div className="min-h-screen bg-background">
       <SEOHead 
-        title="Outstation Cabs & Intercity Travel" 
-        description="Book outstation cabs, one-way drops, and round trips across India. Clean cars, verified drivers, transparent billing, and zero hidden charges."
+        title="Xplorwing – India's Experience-Focused Integrated Travel Platform" 
+        description="Book curated experiences, airport, local hourly and outstation cabs on Xplorwing. Handpicked group trips and reliable rides, all in one place."
         canonicalPath="/outstation-cabs"
       />
       <Marquee />

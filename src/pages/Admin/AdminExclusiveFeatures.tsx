@@ -20,6 +20,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +39,9 @@ import {
   fetchExclusiveFeatures,
   getAspectClass,
   getContrastTextColor,
+  parseFormattedText,
   saveMobileCarousel,
+  wrapSelectionBold,
 } from "@/lib/exclusiveFeatures";
 
 function readImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
@@ -533,12 +536,35 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                           </div>
                         </div>
 
-                        <Input
-                          value={slide.caption ?? ""}
-                          onChange={(e) => updateSlide(slide.id, { caption: e.target.value })}
-                          placeholder="Optional caption (e.g. Weekend Escape in Coorg)"
-                          className="h-9 sm:h-8 text-sm sm:text-xs bg-white"
-                        />
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-medium text-slate-500">
+                              Caption
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                const ta = e.currentTarget
+                                  .closest(".space-y-1")
+                                  ?.querySelector("textarea") as HTMLTextAreaElement | null;
+                                updateSlide(slide.id, {
+                                  caption: wrapSelectionBold(ta, slide.caption ?? ""),
+                                });
+                              }}
+                              className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-extrabold text-slate-700"
+                              title="Bold selected text"
+                            >
+                              B
+                            </button>
+                          </div>
+                          <Textarea
+                            rows={2}
+                            value={slide.caption ?? ""}
+                            onChange={(e) => updateSlide(slide.id, { caption: e.target.value })}
+                            placeholder="Optional caption (e.g. Weekend Escape in Coorg)"
+                            className="text-sm sm:text-xs bg-white resize-y min-h-[56px]"
+                          />
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div className="relative">
                             <LinkIcon className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -734,8 +760,10 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                   )}
 
                   {mc.slides[previewIdx]?.caption && (
-                    <p className="px-3.5 pb-2 text-xs text-slate-800 leading-snug">
-                      {mc.slides[previewIdx].caption}
+                    <p className="px-3.5 pb-2 text-xs text-slate-800 leading-snug whitespace-pre-line">
+                      {parseFormattedText(mc.slides[previewIdx].caption!).map((seg, i) =>
+                        seg.bold ? <strong key={i} className="font-bold">{seg.text}</strong> : <span key={i}>{seg.text}</span>
+                      )}
                     </p>
                   )}
 

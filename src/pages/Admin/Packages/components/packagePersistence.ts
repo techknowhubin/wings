@@ -596,13 +596,16 @@ export async function savePackageFormState(
     .select("id, departure_date, booked_seats")
     .eq("package_id", packageId);
 
+  const existingById = new Map<string, { id: string; booked_seats: number }>();
   const existingByDate = new Map<string, { id: string; booked_seats: number }>();
   for (const row of existingDeps || []) {
+    const entry = {
+      id: row.id,
+      booked_seats: Number(row.booked_seats || 0),
+    };
+    existingById.set(row.id, entry);
     if (!existingByDate.has(row.departure_date)) {
-      existingByDate.set(row.departure_date, {
-        id: row.id,
-        booked_seats: Number(row.booked_seats || 0),
-      });
+      existingByDate.set(row.departure_date, entry);
     }
   }
 
@@ -610,17 +613,17 @@ export async function savePackageFormState(
   const uniqueDepartures = Array.from(
     new Map(state.departures.map((d) => [d.departure_date, d])).values()
   );
-  const incomingDates = new Set(uniqueDepartures.map((d) => d.departure_date));
 
   const toInsert: any[] = [];
   const keptIds = new Set<string>();
   for (const d of uniqueDepartures) {
-    const match = existingByDate.get(d.departure_date);
+    const match = (d.id ? existingById.get(d.id) : undefined) || existingByDate.get(d.departure_date);
     if (match) {
       keptIds.add(match.id);
       await supabase
         .from("package_departures")
         .update({
+          departure_date: d.departure_date,
           capacity: Number(d.capacity) || 20,
           status: d.status || "open",
           variant_availability: d.variant_availability || {},

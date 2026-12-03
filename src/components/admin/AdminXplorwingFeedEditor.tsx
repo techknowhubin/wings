@@ -4,9 +4,12 @@ import {
   ArrowUp,
   BadgeCheck,
   Bookmark,
+  Facebook,
   Heart,
   Image as ImageIcon,
+  Instagram,
   Link as LinkIcon,
+  Linkedin,
   Loader2,
   MessageCircle,
   MoreHorizontal,
@@ -15,6 +18,7 @@ import {
   Plus,
   Save,
   Send,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -27,6 +31,10 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { uploadImage } from "@/lib/r2-upload";
 import { DynamicLogo } from "@/components/DynamicLogo";
+import igIcon from "@/assets/social/instagram.png";
+import fbIcon from "@/assets/social/facebook.png";
+import liIcon from "@/assets/social/linkedin.png";
+import waIcon from "@/assets/social/whatsapp.png";
 import {
   CAROUSEL_RATIO_OPTIONS,
   CarouselAspectRatio,
@@ -39,6 +47,8 @@ import {
   getAspectClass,
   getContrastTextColor,
   getResolvedFeedPosts,
+  parseFormattedText,
+  wrapSelectionBold,
 } from "@/lib/exclusiveFeatures";
 
 function readImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
@@ -56,6 +66,7 @@ interface AdminXplorwingFeedEditorProps {
   featuredCarousel: MobileCarouselConfig;
   onChange: (next: XplorwingFeedConfig) => void;
   onSaveFeed?: (next: XplorwingFeedConfig) => Promise<void>;
+  onPromoteToFeatured?: (post: XplorwingFeedPost) => Promise<void>;
   saving?: boolean;
 }
 
@@ -64,6 +75,7 @@ export default function AdminXplorwingFeedEditor({
   featuredCarousel,
   onChange,
   onSaveFeed,
+  onPromoteToFeatured,
   saving = false,
 }: AdminXplorwingFeedEditorProps) {
   const { toast } = useToast();
@@ -271,6 +283,57 @@ export default function AdminXplorwingFeedEditor({
                     placeholder="Curated travel stories, hidden stays..."
                     className="text-xs bg-white resize-y min-h-[68px]"
                   />
+                </div>
+
+                {/* Social Media Links (Link-in-Bio style below subheading) */}
+                <div className="space-y-2 pt-2 border-t border-slate-200/80">
+                  <Label className="text-[11px] font-semibold">Social Media Links (shown below subheading)</Label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="relative">
+                      <Instagram className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <Input
+                        value={feed.socialLinks?.instagram ?? ""}
+                        onChange={(e) =>
+                          updateFeed({ socialLinks: { ...feed.socialLinks, instagram: e.target.value } })
+                        }
+                        placeholder="Instagram URL"
+                        className="h-8 pl-8 text-xs bg-white"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Facebook className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <Input
+                        value={feed.socialLinks?.facebook ?? ""}
+                        onChange={(e) =>
+                          updateFeed({ socialLinks: { ...feed.socialLinks, facebook: e.target.value } })
+                        }
+                        placeholder="Facebook URL"
+                        className="h-8 pl-8 text-xs bg-white"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Linkedin className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <Input
+                        value={feed.socialLinks?.linkedin ?? ""}
+                        onChange={(e) =>
+                          updateFeed({ socialLinks: { ...feed.socialLinks, linkedin: e.target.value } })
+                        }
+                        placeholder="LinkedIn URL"
+                        className="h-8 pl-8 text-xs bg-white"
+                      />
+                    </div>
+                    <div className="relative">
+                      <MessageCircle className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <Input
+                        value={feed.socialLinks?.whatsapp ?? ""}
+                        onChange={(e) =>
+                          updateFeed({ socialLinks: { ...feed.socialLinks, whatsapp: e.target.value } })
+                        }
+                        placeholder="WhatsApp URL (https://wa.me/...)"
+                        className="h-8 pl-8 text-xs bg-white"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -487,13 +550,36 @@ export default function AdminXplorwingFeedEditor({
                     </div>
                   )}
 
-                  {/* Caption & CTA Link */}
-                  <Input
-                    value={post.caption ?? ""}
-                    onChange={(e) => updatePost(post.id, { caption: e.target.value })}
-                    placeholder="Post caption (e.g. Discover misty hills & coffee trails in Coorg)"
-                    className="h-9 text-sm sm:text-xs"
-                  />
+                  {/* Caption (bold + multi-line) & CTA Link */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Post Caption
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          const ta = e.currentTarget
+                            .closest(".space-y-1")
+                            ?.querySelector("textarea") as HTMLTextAreaElement | null;
+                          updatePost(post.id, {
+                            caption: wrapSelectionBold(ta, post.caption ?? ""),
+                          });
+                        }}
+                        className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-extrabold text-slate-700"
+                        title="Bold selected text"
+                      >
+                        B
+                      </button>
+                    </div>
+                    <Textarea
+                      rows={2}
+                      value={post.caption ?? ""}
+                      onChange={(e) => updatePost(post.id, { caption: e.target.value })}
+                      placeholder="Post caption (e.g. Discover misty hills & coffee trails in Coorg)"
+                      className="text-sm sm:text-xs bg-white resize-y min-h-[56px]"
+                    />
+                  </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="relative">
@@ -559,8 +645,22 @@ export default function AdminXplorwingFeedEditor({
                     )}
                   </div>
 
-                  {/* Save Post action bar */}
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  {/* Save Post & Post as Featured Carousel action bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    {onPromoteToFeatured ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={saving || post.slides.length === 0}
+                        onClick={() => void onPromoteToFeatured(post)}
+                        className="h-8 text-xs gap-1.5 border-[#005445]/30 text-[#005445] hover:bg-emerald-50"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Post as Featured Carousel
+                      </Button>
+                    ) : <span />}
+
                     <Button
                       type="button"
                       size="sm"
@@ -604,6 +704,33 @@ export default function AdminXplorwingFeedEditor({
               <p className="text-[11.5px] font-normal text-slate-500 mt-1 max-w-[260px] mx-auto leading-[1.4] whitespace-pre-line">
                 {feed.feedSubheading || "Curated travel stories, hidden stays, and weekend escapes across India."}
               </p>
+              {(feed.socialLinks?.instagram ||
+                feed.socialLinks?.facebook ||
+                feed.socialLinks?.linkedin ||
+                feed.socialLinks?.whatsapp) && (
+                <div className="flex items-center justify-center gap-2.5 mt-2.5">
+                  {feed.socialLinks.instagram && (
+                    <span className="w-7 h-7 rounded-full flex items-center justify-center drop-shadow-sm">
+                      <img src={igIcon} alt="Instagram" className="w-full h-full object-contain" />
+                    </span>
+                  )}
+                  {feed.socialLinks.facebook && (
+                    <span className="w-7 h-7 rounded-full flex items-center justify-center drop-shadow-sm">
+                      <img src={fbIcon} alt="Facebook" className="w-full h-full object-contain" />
+                    </span>
+                  )}
+                  {feed.socialLinks.linkedin && (
+                    <span className="w-7 h-7 rounded-full flex items-center justify-center drop-shadow-sm">
+                      <img src={liIcon} alt="LinkedIn" className="w-full h-full object-contain" />
+                    </span>
+                  )}
+                  {feed.socialLinks.whatsapp && (
+                    <span className="w-7 h-7 rounded-full flex items-center justify-center drop-shadow-sm">
+                      <img src={waIcon} alt="WhatsApp" className="w-full h-full object-contain" />
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {(() => {
@@ -695,9 +822,11 @@ export default function AdminXplorwingFeedEditor({
                           <Bookmark className="w-4 h-4" />
                         </div>
                         {caption && (
-                          <p className="px-3 pt-1 text-[11px] text-slate-800 line-clamp-2">
+                          <p className="px-3 pt-1 text-[11px] text-slate-800 whitespace-pre-line line-clamp-3">
                             <strong className="mr-1">Xplorwing</strong>
-                            {caption}
+                            {parseFormattedText(caption).map((seg, i) =>
+                              seg.bold ? <strong key={i} className="font-bold">{seg.text}</strong> : <span key={i}>{seg.text}</span>
+                            )}
                           </p>
                         )}
                       </div>

@@ -31,12 +31,20 @@ export interface XplorwingFeedPost {
   isFeaturedSync?: boolean;
 }
 
+export interface XplorwingFeedSocialLinks {
+  instagram?: string;
+  facebook?: string;
+  linkedin?: string;
+  whatsapp?: string;
+}
+
 export interface XplorwingFeedConfig {
   enabled: boolean;
   buttonLabel: string;
   avatarUrl?: string;
   feedHeading?: string;
   feedSubheading?: string;
+  socialLinks?: XplorwingFeedSocialLinks;
   includeFeaturedCarousel: boolean;
   featuredCarouselPosition: "top" | "bottom";
   posts: XplorwingFeedPost[];
@@ -87,6 +95,12 @@ export const DEFAULT_EXCLUSIVE_FEATURES: ExclusiveFeaturesConfig = {
     avatarUrl: "",
     feedHeading: "Xplorwing Feed",
     feedSubheading: "Curated travel stories, hidden stays, and weekend escapes across India.",
+    socialLinks: {
+      instagram: "",
+      facebook: "",
+      linkedin: "",
+      whatsapp: "https://wa.me/919492986413",
+    },
     includeFeaturedCarousel: true,
     featuredCarouselPosition: "top",
     posts: [],
@@ -98,6 +112,39 @@ const PLATFORM_SETTINGS_ID = "00000000-0000-0000-0000-000000000001";
 
 export function getAspectClass(ratio: CarouselAspectRatio): string {
   return CAROUSEL_RATIO_OPTIONS.find((r) => r.value === ratio)?.aspectClass ?? "aspect-[4/5]";
+}
+
+/**
+ * Split text into plain and **bold** segments for safe React rendering.
+ */
+export function parseFormattedText(text: string): { text: string; bold: boolean }[] {
+  if (!text) return [];
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts
+    .filter((p) => p.length > 0)
+    .map((part) => {
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        return { text: part.slice(2, -2), bold: true };
+      }
+      return { text: part, bold: false };
+    });
+}
+
+/**
+ * Wrap the currently selected text in a textarea with **bold** markers.
+ */
+export function wrapSelectionBold(
+  textarea: HTMLTextAreaElement | null,
+  currentValue: string
+): string {
+  if (!textarea) return `${currentValue}${currentValue ? " " : ""}**bold text**`;
+  const start = textarea.selectionStart ?? currentValue.length;
+  const end = textarea.selectionEnd ?? currentValue.length;
+  const selected = currentValue.slice(start, end);
+  if (selected) {
+    return `${currentValue.slice(0, start)}**${selected}**${currentValue.slice(end)}`;
+  }
+  return `${currentValue.slice(0, start)}**bold text**${currentValue.slice(end)}`;
 }
 
 export interface AdaptiveCtaColors {
@@ -119,15 +166,19 @@ function pickContrastingTextColor(r: number, g: number, b: number): string {
 }
 
 export const XPLORWING_THEME_COLORS: { name: string; hex: string }[] = [
-  { name: "Emerald", hex: "#065f46" },
   { name: "Pine", hex: "#005445" },
+  { name: "Deep Green", hex: "#045130" },
+  { name: "Emerald", hex: "#065f46" },
   { name: "Forest", hex: "#115f10" },
+  { name: "Electric Lime", hex: "#e9ff64" },
+  { name: "Bright Lime", hex: "#daff72" },
+  { name: "Neon Lime", hex: "#bdfc0e" },
+  { name: "Soft Lime", hex: "#e5fe96" },
+  { name: "Mint Lime", hex: "#c1ff72" },
   { name: "Lime", hex: "#c8e64c" },
-  { name: "Amber", hex: "#d97706" },
-  { name: "Coral", hex: "#e11d48" },
-  { name: "Ocean", hex: "#0284c7" },
-  { name: "Charcoal", hex: "#1e293b" },
+  { name: "Cream", hex: "#fdfaec" },
   { name: "White", hex: "#ffffff" },
+  { name: "Charcoal", hex: "#1e293b" },
 ];
 
 export function getContrastTextColor(color: string): string {
@@ -377,6 +428,15 @@ export function normalizeExclusiveFeatures(raw: any): ExclusiveFeaturesConfig {
         typeof xf.feedSubheading === "string" && xf.feedSubheading.trim()
           ? xf.feedSubheading.trim()
           : "Curated travel stories, hidden stays, and weekend escapes across India.",
+      socialLinks: {
+        instagram: typeof xf.socialLinks?.instagram === "string" ? xf.socialLinks.instagram.trim() : "",
+        facebook: typeof xf.socialLinks?.facebook === "string" ? xf.socialLinks.facebook.trim() : "",
+        linkedin: typeof xf.socialLinks?.linkedin === "string" ? xf.socialLinks.linkedin.trim() : "",
+        whatsapp:
+          typeof xf.socialLinks?.whatsapp === "string"
+            ? xf.socialLinks.whatsapp.trim()
+            : "https://wa.me/919492986413",
+      },
       includeFeaturedCarousel:
         xf.includeFeaturedCarousel === undefined ? true : Boolean(xf.includeFeaturedCarousel),
       featuredCarouselPosition:

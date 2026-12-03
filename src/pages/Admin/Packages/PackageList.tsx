@@ -36,6 +36,9 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default function PackageList() {
   const [packages, setPackages] = useState<TourPackage[]>([]);
+  const [departuresByPkg, setDeparturesByPkg] = useState<
+    Record<string, { departure_date: string; status: string }[]>
+  >({});
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -46,12 +49,34 @@ export default function PackageList() {
   }, []);
 
   const fetchPackages = async () => {
-    const { data, error } = await supabase
-      .from('tour_packages')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: depData }] = await Promise.all([
+      supabase.from('tour_packages').select('*').order('created_at', { ascending: false }),
+      supabase
+        .from('package_departures')
+        .select('package_id, departure_date, status')
+        .order('departure_date', { ascending: true }),
+    ]);
+
     if (!error && data) {
       setPackages(data as TourPackage[]);
+    }
+    if (depData) {
+      const grouped: Record<string, { departure_date: string; status: string }[]> = {};
+      const seenDates: Record<string, Set<string>> = {};
+      for (const d of depData as any[]) {
+        if (!d.package_id || d.status === 'cancelled') continue;
+        if (!grouped[d.package_id]) {
+          grouped[d.package_id] = [];
+          seenDates[d.package_id] = new Set();
+        }
+        if (seenDates[d.package_id].has(d.departure_date)) continue;
+        seenDates[d.package_id].add(d.departure_date);
+        grouped[d.package_id].push({
+          departure_date: d.departure_date,
+          status: d.status || 'open',
+        });
+      }
+      setDeparturesByPkg(grouped);
     }
     setLoading(false);
   };
@@ -344,7 +369,7 @@ export default function PackageList() {
                   </TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead>Destination</TableHead>
-                  <TableHead>Dates</TableHead>
+                  <TableHead>Departure Dates</TableHead>
                   <TableHead>Duration</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Actions</TableHead>
@@ -372,7 +397,32 @@ export default function PackageList() {
                         </TableCell>
                         <TableCell className="font-medium">{pkg.name}</TableCell>
                         <TableCell>{pkg.destination}</TableCell>
-                        <TableCell>{pkg.start_date} to {pkg.end_date}</TableCell>
+                        <TableCell>
+                          {(() => {
+                            const deps = departuresByPkg[pkg.id] || [];
+                            if (deps.length === 0) {
+                              return pkg.start_date && pkg.end_date ? (
+                                <span className="text-xs text-muted-foreground">
+                                  {pkg.start_date} to {pkg.end_date}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">—</span>
+                              );
+                            }
+                            return (
+                              <div className="flex flex-wrap gap-1 max-w-[260px]">
+                                {deps.map((d, idx) => (
+                                  <span
+                                    key={`${d.departure_date}-${idx}`}
+                                    className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80 whitespace-nowrap"
+                                  >
+                                    {d.departure_date}
+                                  </span>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </TableCell>
                         <TableCell>{pkg.duration}</TableCell>
                         <TableCell>
                           <Select

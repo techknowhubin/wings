@@ -9,7 +9,9 @@ import {
   DEFAULT_EXCLUSIVE_FEATURES,
   MobileCarouselConfig,
   XplorwingFeedConfig,
+  XplorwingFeedPost,
   fetchExclusiveFeatures,
+  saveMobileCarousel,
   saveXplorwingFeed,
 } from "@/lib/exclusiveFeatures";
 
@@ -68,6 +70,49 @@ export default function AdminXplorwingFeed() {
         variant: "destructive",
         title: "Save failed",
         description: err?.message || "Could not save Xplorwing Feed.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePromoteToFeatured = async (post: XplorwingFeedPost) => {
+    if (post.slides.length === 0) {
+      toast({
+        variant: "destructive",
+        title: "Add at least 1 image",
+        description: "A post needs at least one image before posting as Featured Carousel.",
+      });
+      return;
+    }
+    setSaving(true);
+    try {
+      const nextCarousel: MobileCarouselConfig = {
+        enabled: true,
+        title: post.title || "",
+        aspectRatio: post.aspectRatio,
+        autoPlay: featuredCarousel.autoPlay,
+        slides: post.slides.map((s) => ({
+          id: crypto.randomUUID(),
+          imageUrl: s.imageUrl,
+          caption: s.caption || post.caption || "",
+          linkUrl: s.linkUrl || post.linkUrl || "",
+          linkLabel: s.linkLabel || post.linkLabel || "",
+          buttonColor: s.buttonColor || post.buttonColor || "",
+        })),
+      };
+      const { savedToDb, columnMissing: missing } = await saveMobileCarousel(nextCarousel);
+      setFeaturedCarousel(nextCarousel);
+      setColumnMissing(missing);
+      toast({
+        title: savedToDb ? "Posted as Featured Carousel" : "Updated Featured Carousel locally",
+        description: "Now live on the mobile homepage and #1 in Xplorwing Feed.",
+      });
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Update failed",
+        description: err?.message || "Could not set post as Featured Carousel.",
       });
     } finally {
       setSaving(false);
@@ -149,6 +194,7 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
         featuredCarousel={featuredCarousel}
         onChange={setFeed}
         onSaveFeed={handleSave}
+        onPromoteToFeatured={handlePromoteToFeatured}
         saving={saving}
       />
 

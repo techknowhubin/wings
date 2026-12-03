@@ -21,10 +21,15 @@ import {
   getAspectClass,
   getContrastTextColor,
   getResolvedFeedPosts,
+  parseFormattedText,
 } from "@/lib/exclusiveFeatures";
 import { Button } from "@/components/ui/button";
 import { DynamicLogo } from "@/components/DynamicLogo";
 import { useToast } from "@/hooks/use-toast";
+import igIcon from "@/assets/social/instagram.png";
+import fbIcon from "@/assets/social/facebook.png";
+import liIcon from "@/assets/social/linkedin.png";
+import waIcon from "@/assets/social/whatsapp.png";
 
 function FeedPostCard({ post, avatarUrl }: { post: XplorwingFeedPost; avatarUrl?: string }) {
   const { toast } = useToast();
@@ -277,9 +282,11 @@ function FeedPostCard({ post, avatarUrl }: { post: XplorwingFeedPost; avatarUrl?
 
       {/* Instagram-style caption */}
       {activeCaption && (
-        <p className="px-3.5 pt-1.5 text-[13.5px] text-foreground leading-[1.4]">
+        <p className="px-3.5 pt-1.5 text-[13.5px] text-foreground leading-[1.4] whitespace-pre-line">
           <span className="font-semibold mr-1.5">Xplorwing</span>
-          {activeCaption}
+          {parseFormattedText(activeCaption).map((seg, i) =>
+            seg.bold ? <strong key={i} className="font-bold">{seg.text}</strong> : <span key={i}>{seg.text}</span>
+          )}
         </p>
       )}
       {post.isFeaturedSync && (
@@ -340,7 +347,7 @@ export default function XplorwingFeed() {
           </Link>
         </header>
 
-        {/* Xplorwing Feed centered intro brief before posts */}
+        {/* Xplorwing Feed centered intro brief + Link-in-Bio style social buttons */}
         <div className="px-5 py-4 border-b border-border/70 bg-muted/20 text-center">
           <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-foreground leading-tight">
             {feed?.feedHeading || "Xplorwing Feed"}
@@ -348,6 +355,58 @@ export default function XplorwingFeed() {
           <p className="text-[13px] font-normal text-muted-foreground mt-1.5 max-w-[320px] mx-auto leading-[1.45] whitespace-pre-line">
             {feed?.feedSubheading || "Curated travel stories, hidden stays, and weekend escapes across India."}
           </p>
+
+          {(feed?.socialLinks?.instagram ||
+            feed?.socialLinks?.facebook ||
+            feed?.socialLinks?.linkedin ||
+            feed?.socialLinks?.whatsapp) && (
+            <div className="flex items-center justify-center gap-3.5 mt-3.5">
+              {feed.socialLinks.instagram && (
+                <a
+                  href={feed.socialLinks.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram"
+                  className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                >
+                  <img src={igIcon} alt="Instagram" className="w-full h-full object-contain" />
+                </a>
+              )}
+              {feed.socialLinks.facebook && (
+                <a
+                  href={feed.socialLinks.facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Facebook"
+                  className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                >
+                  <img src={fbIcon} alt="Facebook" className="w-full h-full object-contain" />
+                </a>
+              )}
+              {feed.socialLinks.linkedin && (
+                <a
+                  href={feed.socialLinks.linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="LinkedIn"
+                  className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                >
+                  <img src={liIcon} alt="LinkedIn" className="w-full h-full object-contain" />
+                </a>
+              )}
+              {feed.socialLinks.whatsapp && (
+                <a
+                  href={feed.socialLinks.whatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="WhatsApp"
+                  className="w-9 h-9 rounded-full flex items-center justify-center drop-shadow-[0_4px_10px_rgba(0,0,0,0.16)] hover:scale-105 active:scale-95 transition-transform"
+                >
+                  <img src={waIcon} alt="WhatsApp" className="w-full h-full object-contain" />
+                </a>
+              )}
+            </div>
+          )}
         </div>
 
         {loading ? (

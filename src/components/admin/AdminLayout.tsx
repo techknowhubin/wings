@@ -11,7 +11,7 @@ import NotificationBell from '@/components/NotificationBell';
 import {
   LayoutDashboard, ShieldCheck, CheckSquare, Store, Users,
   CalendarCheck, Building2, Wallet, BarChart3, Settings,
-  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity, Smartphone, PlusCircle, Compass, Sparkles
+  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity, Smartphone, PlusCircle, Compass, Sparkles, Image as ImageIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -100,13 +100,19 @@ export default function AdminLayout() {
       ],
     },
     {
+      title: 'Exclusive Features',
+      items: [
+        { label: 'Featured Carousel', to: '/admin/exclusive-features/carousel', icon: ImageIcon },
+        { label: 'Xplorwing Feed', to: '/admin/exclusive-features/feed', icon: Sparkles },
+      ],
+    },
+    {
       title: 'Platform',
       items: [
         { label: 'Blog Posts', to: '/admin/blog-posts', icon: FileText },
         { label: 'Live Traffic', to: '/admin/live-traffic', icon: Activity },
         { label: 'SEO Dashboard', to: '/admin/seo', icon: Globe },
         { label: 'Service Cities', to: '/admin/cities', icon: Map },
-        { label: 'Exclusive Features', to: '/admin/exclusive-features', icon: Sparkles },
         { label: 'Settings', to: '/admin/settings', icon: Settings },
       ],
     },

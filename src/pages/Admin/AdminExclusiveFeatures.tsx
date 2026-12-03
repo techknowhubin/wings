@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Pipette,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,15 +26,19 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { uploadImage } from "@/lib/r2-upload";
 import {
+  AdaptiveCtaColors,
   CAROUSEL_RATIO_OPTIONS,
   CarouselAspectRatio,
   DEFAULT_EXCLUSIVE_FEATURES,
   ExclusiveFeaturesConfig,
   MobileCarouselSlide,
+  XPLORWING_THEME_COLORS,
   detectClosestInstagramRatio,
+  extractDominantColor,
   fetchExclusiveFeatures,
   getAspectClass,
-  saveExclusiveFeatures,
+  getContrastTextColor,
+  saveMobileCarousel,
 } from "@/lib/exclusiveFeatures";
 
 function readImageDimensions(src: string): Promise<{ width: number; height: number } | null> {
@@ -57,12 +62,18 @@ export default function AdminExclusiveFeatures() {
   const [columnMissing, setColumnMissing] = useState(false);
   const [autoMatchRatio, setAutoMatchRatio] = useState(true);
   const [newImageUrl, setNewImageUrl] = useState("");
+  const [feedButtonLabel, setFeedButtonLabel] = useState("Explore Xplorwing Feed");
   const [previewIdx, setPreviewIdx] = useState(0);
+  const [previewColors, setPreviewColors] = useState<AdaptiveCtaColors>({
+    bgColor: "#065f46",
+    textColor: "#ffffff",
+  });
 
   useEffect(() => {
     fetchExclusiveFeatures()
       .then(({ config: loaded, columnMissing: missing }) => {
         setConfig(loaded);
+        setFeedButtonLabel(loaded.xplorwingFeed.buttonLabel || "Explore Xplorwing Feed");
         setColumnMissing(missing);
       })
       .finally(() => setLoading(false));
@@ -70,6 +81,26 @@ export default function AdminExclusiveFeatures() {
 
   const mc = config.mobileCarousel;
   const aspectClass = getAspectClass(mc.aspectRatio);
+  const activePreviewSlide = mc.slides[previewIdx];
+
+  useEffect(() => {
+    if (!activePreviewSlide?.imageUrl || !activePreviewSlide?.linkUrl) return;
+    if (activePreviewSlide.buttonColor?.trim()) {
+      const hex = activePreviewSlide.buttonColor.trim();
+      setPreviewColors({
+        bgColor: hex,
+        textColor: getContrastTextColor(hex),
+      });
+      return;
+    }
+    let cancelled = false;
+    extractDominantColor(activePreviewSlide.imageUrl).then((colors) => {
+      if (!cancelled) setPreviewColors(colors);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePreviewSlide?.imageUrl, activePreviewSlide?.linkUrl, activePreviewSlide?.buttonColor]);
 
   const updateCarousel = (partial: Partial<typeof mc>) => {
     setConfig((prev) => ({
@@ -169,11 +200,14 @@ export default function AdminExclusiveFeatures() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const { savedToDb, columnMissing: missing } = await saveExclusiveFeatures(config);
+      const { savedToDb, columnMissing: missing } = await saveMobileCarousel(
+        config.mobileCarousel,
+        feedButtonLabel
+      );
       setColumnMissing(missing);
       if (savedToDb) {
         toast({
-          title: "Exclusive Features saved",
+          title: "Featured Carousel saved",
           description: "Mobile homepage carousel configuration is live.",
         });
       } else {
@@ -198,19 +232,19 @@ export default function AdminExclusiveFeatures() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-emerald-700" />
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Exclusive Features</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <ImageIcon className="h-5 w-5 text-emerald-700" />
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Featured Carousel</h1>
             <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50">
               <Smartphone className="h-3 w-3 mr-1" /> Mobile Only
             </Badge>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Configure mobile-exclusive homepage experiences. Desktop layouts remain untouched.
+            Exclusive Features module — configure the Instagram-style homepage carousel for mobile devices.
           </p>
         </div>
 
-        <Button onClick={handleSave} disabled={saving || loading} className="bg-emerald-700 hover:bg-emerald-800 gap-2">
+        <Button onClick={handleSave} disabled={saving || loading} className="bg-[#005445] hover:bg-[#005445]/90 text-white gap-2">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save Changes
         </Button>
@@ -233,18 +267,6 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
           </CardContent>
         </Card>
       )}
-
-      {/* Module Tabs / Extensible Feature List */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold shadow-sm">
-          <ImageIcon className="h-3.5 w-3.5" />
-          Instagram Carousel (Mobile Home)
-        </div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-slate-300 text-slate-400 text-xs font-medium">
-          <Plus className="h-3.5 w-3.5" />
-          More Mobile Features Coming Soon
-        </div>
-      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left: Configuration & Slides */}
@@ -337,6 +359,22 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                     onCheckedChange={(checked) => updateCarousel({ autoPlay: checked })}
                   />
                 </div>
+              </div>
+
+              {/* Feed CTA Button Text (links to /feed) */}
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="mc-feed-btn" className="text-xs font-semibold">
+                    Xplorwing Feed Button Text (below carousel)
+                  </Label>
+                  <span className="text-[11px] text-slate-500 font-mono">Links to /feed</span>
+                </div>
+                <Input
+                  id="mc-feed-btn"
+                  value={feedButtonLabel}
+                  onChange={(e) => setFeedButtonLabel(e.target.value)}
+                  placeholder="Explore Xplorwing Feed"
+                />
               </div>
             </CardContent>
           </Card>
@@ -498,17 +536,94 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                         <Input
                           value={slide.caption ?? ""}
                           onChange={(e) => updateSlide(slide.id, { caption: e.target.value })}
-                          placeholder="Optional caption overlay (e.g. Weekend Escape in Coorg)"
+                          placeholder="Optional caption (e.g. Weekend Escape in Coorg)"
                           className="h-9 sm:h-8 text-sm sm:text-xs bg-white"
                         />
-                        <div className="relative">
-                          <LinkIcon className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="relative">
+                            <LinkIcon className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                            <Input
+                              value={slide.linkUrl ?? ""}
+                              onChange={(e) => updateSlide(slide.id, { linkUrl: e.target.value })}
+                              placeholder="Tap link (e.g. /experiences)"
+                              className="h-9 sm:h-8 pl-8 text-sm sm:text-xs bg-white"
+                            />
+                          </div>
                           <Input
-                            value={slide.linkUrl ?? ""}
-                            onChange={(e) => updateSlide(slide.id, { linkUrl: e.target.value })}
-                            placeholder="Optional tap link (e.g. /experiences or /cabs)"
-                            className="h-9 sm:h-8 pl-8 text-sm sm:text-xs bg-white"
+                            value={slide.linkLabel ?? ""}
+                            onChange={(e) => updateSlide(slide.id, { linkLabel: e.target.value })}
+                            placeholder="Button text (default: Learn more)"
+                            className="h-9 sm:h-8 text-sm sm:text-xs bg-white"
                           />
+                        </div>
+
+                        {/* Button Color Picker: Xplorwing Theme Swatches + Custom Color + Eyedropper */}
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <span className="text-[11px] font-medium text-slate-500 mr-0.5">Button color:</span>
+                          {XPLORWING_THEME_COLORS.map((swatch) => {
+                            const active = slide.buttonColor?.toLowerCase() === swatch.hex.toLowerCase();
+                            return (
+                              <button
+                                key={swatch.hex}
+                                type="button"
+                                title={swatch.name}
+                                onClick={() => updateSlide(slide.id, { buttonColor: swatch.hex })}
+                                style={{ backgroundColor: swatch.hex }}
+                                className={`w-6 h-6 rounded-full border transition-transform ${
+                                  active
+                                    ? "ring-2 ring-emerald-700 ring-offset-1 scale-110 border-slate-400"
+                                    : "border-slate-300 hover:scale-105"
+                                }`}
+                              />
+                            );
+                          })}
+
+                          <label
+                            title="Pick custom color"
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700 cursor-pointer hover:bg-slate-50"
+                          >
+                            <input
+                              type="color"
+                              value={slide.buttonColor || "#065f46"}
+                              onChange={(e) => updateSlide(slide.id, { buttonColor: e.target.value })}
+                              className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
+                            />
+                            <span>Custom</span>
+                          </label>
+
+                          {typeof window !== "undefined" && "EyeDropper" in window && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-[11px] gap-1"
+                              title="Pick color from image on screen"
+                              onClick={async () => {
+                                try {
+                                  const picker = new (window as any).EyeDropper();
+                                  const result = await picker.open();
+                                  if (result?.sRGBHex) {
+                                    updateSlide(slide.id, { buttonColor: result.sRGBHex });
+                                  }
+                                } catch {
+                                  // User cancelled eyedropper
+                                }
+                              }}
+                            >
+                              <Pipette className="w-3 h-3" />
+                              Pick
+                            </Button>
+                          )}
+
+                          {slide.buttonColor && (
+                            <button
+                              type="button"
+                              onClick={() => updateSlide(slide.id, { buttonColor: "" })}
+                              className="text-[11px] text-slate-500 hover:text-slate-800 underline ml-1"
+                            >
+                              Auto
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -585,6 +700,22 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                     </div>
                   </div>
 
+                  {/* Instagram-style full-width CTA link bar directly below image */}
+                  {mc.slides[previewIdx]?.linkUrl && (
+                    <div
+                      style={{
+                        backgroundColor: previewColors.bgColor,
+                        color: previewColors.textColor,
+                      }}
+                      className="flex items-center justify-between w-full px-3.5 py-2.5 text-[13px] font-semibold transition-colors duration-300"
+                    >
+                      <span className="truncate">
+                        {mc.slides[previewIdx].linkLabel?.trim() || "Learn more"}
+                      </span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </div>
+                  )}
+
                   {/* Instagram-style small circular dots */}
                   {mc.slides.length > 1 && (
                     <div className="flex items-center justify-center gap-1.5 py-2.5">
@@ -607,6 +738,14 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                       {mc.slides[previewIdx].caption}
                     </p>
                   )}
+
+                  {config.xplorwingFeed.enabled && config.xplorwingFeed.posts.some((p) => p.slides.length > 0) && (
+                    <div className="px-3.5 py-2.5 flex justify-center">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#005445] text-[#E5F76D] px-5 py-2 text-xs font-bold shadow-sm">
+                        {feedButtonLabel.trim() || "Explore Xplorwing Feed"} <ChevronRight className="h-4 w-4" />
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -619,7 +758,7 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
         <Button
           onClick={handleSave}
           disabled={saving || loading}
-          className="w-full h-11 bg-emerald-700 hover:bg-emerald-800 shadow-lg gap-2 rounded-xl"
+          className="w-full h-11 bg-[#005445] hover:bg-[#005445]/90 text-white shadow-lg gap-2 rounded-xl"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save Changes

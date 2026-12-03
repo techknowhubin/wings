@@ -27,6 +27,7 @@ import TourPackageDetail from "./pages/TourPackageDetail";
 import ExperienceDetail from "./pages/ExperienceDetail";
 import PackageBookingFlow from "./pages/PackageBookingFlow";
 import OutstationCabs from "./pages/OutstationCabs";
+import XplorwingFeed from "./pages/XplorwingFeed";
 import Bikes from "./pages/Bikes";
 import Cars from "./pages/Cars";
 import StayDetail from "./pages/StayDetail";
@@ -65,7 +66,6 @@ import { ProtectedTravelerRoute } from "./components/ProtectedTravelerRoute";
 import { RoleGuard } from "./components/RoleGuard";
 import { CityProvider } from "./contexts/CityContext";
 import { CitySelectionModal } from "./components/CitySelectionModal";
-import { FloatingOffersButton } from "./components/FloatingOffersButton";
 
 // Host Dashboard
 import HostLayout from "./pages/HostLayout";
@@ -112,6 +112,7 @@ import AdminPackageBookings from "./pages/Admin/AdminPackageBookings";
 import AdminLiveTraffic from "./pages/Admin/AdminLiveTraffic";
 import AdminMobileOps from "./pages/Admin/AdminMobileOps";
 import AdminExclusiveFeatures from "./pages/Admin/AdminExclusiveFeatures";
+import AdminXplorwingFeed from "./pages/Admin/AdminXplorwingFeed";
 import { TrafficTracker } from "./components/TrafficTracker";
 
 // Hub Partner Dashboard
@@ -185,10 +186,10 @@ const App = () =>
           <ReferralCapture />
           <AuthRedirectHandler />
           <CitySelectionModal />
-          <FloatingOffersButton />
           <SEOSchema />
           <Routes>
             <Route path="/" element={<RoleGuard><OutstationCabs /></RoleGuard>} />
+            <Route path="/feed" element={<XplorwingFeed />} />
             <Route path="/landing-page" element={<LandingPage />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/host/signup" element={<Auth />} />
@@ -329,7 +330,9 @@ const App = () =>
               <Route path="gst" element={<AdminGSTSettings />} />
               <Route path="coupons" element={<AdminCoupons />} />
               <Route path="settings" element={<AdminSettings />} />
-              <Route path="exclusive-features" element={<AdminExclusiveFeatures />} />
+              <Route path="exclusive-features" element={<Navigate to="/admin/exclusive-features/carousel" replace />} />
+              <Route path="exclusive-features/carousel" element={<AdminExclusiveFeatures />} />
+              <Route path="exclusive-features/feed" element={<AdminXplorwingFeed />} />
               <Route path="cities" element={<AdminCities />} />
               <Route path="feature-requests" element={<AdminFeatureRequests />} />
               <Route path="qr-requests" element={<AdminQRRequests />} />

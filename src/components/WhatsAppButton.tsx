@@ -1,6 +1,7 @@
 import React from "react";
 import { useCookieConsent } from "@/contexts/CookieConsentContext";
 import { useLocation } from "react-router-dom";
+import whatsappConcierge from "@/assets/whatsapp-concierge.png";
 
 const WhatsAppButton = () => {
   const { hasResponded } = useCookieConsent();
@@ -22,9 +23,19 @@ const WhatsAppButton = () => {
       className={`wa${!hasResponded ? " wa--shifted" : ""}`}
       target="_blank"
       rel="noreferrer"
+      aria-label="Chat with us on WhatsApp"
+      title="Chat with us on WhatsApp"
     >
-      <span className="wa-ic">💬</span>
-      <span>Chat with us</span>
+      <img
+        src={whatsappConcierge}
+        alt="Chat with Xplorwing on WhatsApp"
+        width={64}
+        height={64}
+        loading="lazy"
+        decoding="async"
+        className="w-full h-full object-contain block"
+      />
+      <span className="wa-online-dot" aria-hidden="true" />
     </a>
   );
 };

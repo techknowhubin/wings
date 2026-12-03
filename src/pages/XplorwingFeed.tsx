@@ -31,7 +31,54 @@ import fbIcon from "@/assets/social/facebook.png";
 import liIcon from "@/assets/social/linkedin.png";
 import waIcon from "@/assets/social/whatsapp.png";
 
-function FeedPostCard({ post, avatarUrl }: { post: XplorwingFeedPost; avatarUrl?: string }) {
+function FeedSlideImage({
+  src,
+  alt,
+  eager,
+  aspectClass,
+  index,
+  total,
+}: {
+  src: string;
+  alt: string;
+  eager: boolean;
+  aspectClass: string;
+  index: number;
+  total: number;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className={`relative ${aspectClass} w-full overflow-hidden bg-slate-200/70`}>
+      {!loaded && <div className="absolute inset-0 animate-pulse bg-slate-200/80" />}
+      <img
+        src={src}
+        alt={alt}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={eager ? "high" : "auto"}
+        onLoad={() => setLoaded(true)}
+        className={`w-full h-full object-cover select-none block transition-opacity duration-300 ${
+          loaded ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      {total > 1 && (
+        <div className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-sm text-white text-[11px] font-medium tracking-wide">
+          {index + 1}/{total}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FeedPostCard({
+  post,
+  avatarUrl,
+  isFirstPost = false,
+}: {
+  post: XplorwingFeedPost;
+  avatarUrl?: string;
+  isFirstPost?: boolean;
+}) {
   const { toast } = useToast();
   const [activeIndex, setActiveIndex] = useState(0);
   const [liked, setLiked] = useState(false);
@@ -51,6 +98,31 @@ function FeedPostCard({ post, avatarUrl }: { post: XplorwingFeedPost; avatarUrl?
   const activeButtonColor = activeSlide?.buttonColor?.trim() || post.buttonColor?.trim() || "";
   const activeCaption = activeSlide?.caption?.trim() || post.caption?.trim() || "";
   const activeImageUrl = activeSlide?.imageUrl || "";
+
+  useEffect(() => {
+    if (!post.autoPlay || total <= 1) return;
+    const intervalMs = Math.max(1.5, Number(post.autoPlaySeconds || 4.5)) * 1000;
+    const timer = setInterval(() => {
+      setActiveIndex((prev) => {
+        const next = (prev + 1) % total;
+        const el = scrollRef.current;
+        if (el) {
+          el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+        }
+        return next;
+      });
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [post.autoPlay, post.autoPlaySeconds, total]);
+
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const nextUrl = slides[(activeIndex + 1) % slides.length]?.imageUrl;
+    if (nextUrl) {
+      const pre = new window.Image();
+      pre.src = nextUrl;
+    }
+  }, [slides, activeIndex]);
 
   useEffect(() => {
     if (!activeLinkUrl || activeButtonColor || !activeImageUrl) return;
@@ -148,19 +220,14 @@ function FeedPostCard({ post, avatarUrl }: { post: XplorwingFeedPost; avatarUrl?
         >
           {slides.map((slide, idx) => (
             <div key={slide.id} className="w-full shrink-0 snap-center">
-              <div className={`relative ${aspectClass} w-full overflow-hidden bg-muted`}>
-                <img
-                  src={slide.imageUrl}
-                  alt={post.caption || post.title || `Feed post ${idx + 1}`}
-                  loading="lazy"
-                  className="w-full h-full object-cover select-none block"
-                />
-                {total > 1 && (
-                  <div className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-sm text-white text-[11px] font-medium tracking-wide">
-                    {idx + 1}/{total}
-                  </div>
-                )}
-              </div>
+              <FeedSlideImage
+                src={slide.imageUrl}
+                alt={post.caption || post.title || `Feed post ${idx + 1}`}
+                eager={isFirstPost && idx === 0}
+                aspectClass={aspectClass}
+                index={idx}
+                total={total}
+              />
             </div>
           ))}
         </div>
@@ -423,8 +490,8 @@ export default function XplorwingFeed() {
           </div>
         ) : (
           <div className="divide-y divide-border/70">
-            {visiblePosts.map((post) => (
-              <FeedPostCard key={post.id} post={post} avatarUrl={feed?.avatarUrl} />
+            {visiblePosts.map((post, idx) => (
+              <FeedPostCard key={post.id} post={post} avatarUrl={feed?.avatarUrl} isFirstPost={idx === 0} />
             ))}
           </div>
         )}

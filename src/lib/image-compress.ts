@@ -12,6 +12,7 @@ export interface CompressOptions {
 
 const FOLDER_PRESETS: Array<{ match: RegExp; opts: CompressOptions }> = [
   { match: /^profiles/i, opts: { maxWidth: 480, maxHeight: 480, quality: 0.82 } },
+  { match: /exclusive-features|feed|carousel/i, opts: { maxWidth: 960, maxHeight: 1280, quality: 0.72 } },
   { match: /card|thumb/i, opts: { maxWidth: 900, maxHeight: 900, quality: 0.8 } },
   { match: /listing|gallery|blog/i, opts: { maxWidth: 1600, maxHeight: 1600, quality: 0.82 } },
 ];

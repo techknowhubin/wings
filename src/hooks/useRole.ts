@@ -17,6 +17,16 @@ export interface RoleInfo {
   isLoading: boolean;
 }
 
+export function resolveHighestRole(rows: Array<{ role?: string | null }> | null | undefined): AppRole | null {
+  if (!rows || rows.length === 0) return null;
+  const roles = rows.map((r) => r.role).filter(Boolean) as string[];
+  const priority: AppRole[] = ['super_admin', 'admin', 'hub_partner', 'host', 'moderator', 'user'];
+  for (const p of priority) {
+    if (roles.some((r) => r.toLowerCase() === p)) return p;
+  }
+  return (roles[0] as AppRole) ?? null;
+}
+
 /**
  * Fetches the current user's role from the database (cached 5 min).
  * Also resolves the correct dashboard URL for non-traveler roles.
@@ -30,13 +40,12 @@ export function useRole(): RoleInfo {
     queryFn: async (): Promise<{ role: AppRole | null; dashboard: string }> => {
       if (!user) return { role: null, dashboard: '/' };
 
-      const { data: roleRow } = await supabase
+      const { data: roleRows } = await supabase
         .from('user_roles')
         .select('role')
-        .eq('user_id', user.id)
-        .maybeSingle();
+        .eq('user_id', user.id);
 
-      const role = (roleRow?.role ?? null) as AppRole | null;
+      const role = resolveHighestRole(roleRows);
 
       if (role === 'admin' || role === 'super_admin') {
         return { role, dashboard: '/admin' };

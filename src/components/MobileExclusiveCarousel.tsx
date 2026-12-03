@@ -26,13 +26,21 @@ function SlideCard({
   total: number;
   aspectClass: string;
 }) {
+  const [loaded, setLoaded] = useState(false);
+
   const media = (
-    <div className={`relative ${aspectClass} w-full overflow-hidden bg-muted`}>
+    <div className={`relative ${aspectClass} w-full overflow-hidden bg-slate-200/70`}>
+      {!loaded && <div className="absolute inset-0 animate-pulse bg-slate-200/80" />}
       <img
         src={slide.imageUrl}
         alt={slide.caption || `Highlight ${index + 1}`}
-        loading="lazy"
-        className="w-full h-full object-cover select-none block"
+        loading={index === 0 ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={index === 0 ? "high" : "auto"}
+        onLoad={() => setLoaded(true)}
+        className={`w-full h-full object-cover select-none block transition-opacity duration-300 ${
+          loaded ? "opacity-100" : "opacity-0"
+        }`}
       />
       {total > 1 && (
         <div className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-sm text-white text-[11px] font-medium tracking-wide">
@@ -101,8 +109,21 @@ export default function MobileExclusiveCarousel() {
     };
   }, [carousel]);
 
+  // Preload next slide for instant smooth swiping
+  useEffect(() => {
+    const slides = carousel?.slides;
+    if (!slides || slides.length <= 1) return;
+    const nextIdx = (activeIndex + 1) % slides.length;
+    const nextUrl = slides[nextIdx]?.imageUrl;
+    if (nextUrl) {
+      const pre = new window.Image();
+      pre.src = nextUrl;
+    }
+  }, [carousel, activeIndex]);
+
   useEffect(() => {
     if (!carousel?.enabled || !carousel.autoPlay || carousel.slides.length <= 1) return;
+    const intervalMs = Math.max(1.5, Number(carousel.autoPlaySeconds || 4.5)) * 1000;
     const timer = setInterval(() => {
       setActiveIndex((prev) => {
         const next = (prev + 1) % carousel.slides.length;
@@ -112,7 +133,7 @@ export default function MobileExclusiveCarousel() {
         }
         return next;
       });
-    }, 4500);
+    }, intervalMs);
     return () => clearInterval(timer);
   }, [carousel]);
 

@@ -91,7 +91,8 @@ export default function AdminXplorwingFeed() {
         enabled: true,
         title: post.title || "",
         aspectRatio: post.aspectRatio,
-        autoPlay: featuredCarousel.autoPlay,
+        autoPlay: Boolean(post.autoPlay ?? featuredCarousel.autoPlay),
+        autoPlaySeconds: Number(post.autoPlaySeconds || featuredCarousel.autoPlaySeconds || 4.5),
         slides: post.slides.map((s) => ({
           id: crypto.randomUUID(),
           imageUrl: s.imageUrl,

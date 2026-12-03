@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { resolveHighestRole } from "@/hooks/useRole";
 
 /**
  * Executes a centralized role-based redirection post-login.
@@ -54,15 +55,14 @@ export async function executeRoleBasedRedirect(
   // 3. Role-Based Routing
   const savedRole = localStorage.getItem("pending_role");
   
-  // Fetch actual role from database
+  // Fetch actual role from database (supports users with multiple roles in user_roles)
   let role = null;
   try {
     const { data } = await supabase
       .from('user_roles')
       .select('role')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    role = data?.role;
+      .eq('user_id', user.id);
+    role = resolveHighestRole(data);
   } catch (err) {
     console.error("[RoleRedirect] Failed to fetch role:", err);
   }

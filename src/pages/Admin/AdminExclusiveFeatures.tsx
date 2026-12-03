@@ -39,6 +39,7 @@ import {
   fetchExclusiveFeatures,
   getAspectClass,
   getContrastTextColor,
+  optimizeExistingImageUrl,
   parseFormattedText,
   saveMobileCarousel,
   wrapSelectionBold,
@@ -62,6 +63,7 @@ export default function AdminExclusiveFeatures() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [optimizing, setOptimizing] = useState(false);
   const [columnMissing, setColumnMissing] = useState(false);
   const [autoMatchRatio, setAutoMatchRatio] = useState(true);
   const [newImageUrl, setNewImageUrl] = useState("");
@@ -352,15 +354,40 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                     placeholder="e.g. Highlights for You"
                   />
                 </div>
-                <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 self-end">
-                  <div>
-                    <p className="text-xs font-semibold text-slate-800">Auto-slide</p>
-                    <p className="text-[11px] text-slate-500">Gently advance every 4.5s</p>
+                <div className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 self-end">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800">Auto-slide</p>
+                      <p className="text-[11px] text-slate-500">
+                        Advance every {mc.autoPlaySeconds || 4.5}s
+                      </p>
+                    </div>
+                    <Switch
+                      checked={mc.autoPlay}
+                      onCheckedChange={(checked) => updateCarousel({ autoPlay: checked })}
+                    />
                   </div>
-                  <Switch
-                    checked={mc.autoPlay}
-                    onCheckedChange={(checked) => updateCarousel({ autoPlay: checked })}
-                  />
+                  {mc.autoPlay && (
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                      <Label htmlFor="mc-interval" className="text-[11px] text-slate-600">
+                        Timing (seconds)
+                      </Label>
+                      <Input
+                        id="mc-interval"
+                        type="number"
+                        min={1.5}
+                        max={30}
+                        step={0.5}
+                        value={mc.autoPlaySeconds ?? 4.5}
+                        onChange={(e) =>
+                          updateCarousel({
+                            autoPlaySeconds: Math.max(1.5, Number(e.target.value) || 4.5),
+                          })
+                        }
+                        className="w-20 h-7 text-xs text-right"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -393,7 +420,7 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                     <span className="font-semibold text-slate-700">{mc.aspectRatio}</span>.
                   </CardDescription>
                 </div>
-                <div className="w-full sm:w-auto">
+                <div className="w-full sm:w-auto flex flex-wrap gap-2">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -402,6 +429,38 @@ ADD COLUMN IF NOT EXISTS exclusive_features jsonb NOT NULL DEFAULT '{}'::jsonb;`
                     onChange={handleFileUpload}
                     className="hidden"
                   />
+                  {mc.slides.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={optimizing || uploading}
+                      onClick={async () => {
+                        setOptimizing(true);
+                        try {
+                          let count = 0;
+                          const nextSlides = await Promise.all(
+                            mc.slides.map(async (s) => {
+                              const res = await optimizeExistingImageUrl(s.imageUrl);
+                              if (res.optimized) count += 1;
+                              return { ...s, imageUrl: res.url };
+                            })
+                          );
+                          updateCarousel({ slides: nextSlides });
+                          toast({
+                            title: count > 0 ? `Compressed ${count} image(s) to WebP` : "Images already optimized",
+                            description: count > 0 ? "Click Save Changes to publish the lighter images." : "All slides are already lightweight.",
+                          });
+                        } finally {
+                          setOptimizing(false);
+                        }
+                      }}
+                      className="w-full sm:w-auto h-10 sm:h-9 gap-1.5 text-xs"
+                    >
+                      {optimizing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                      Compress Existing
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"

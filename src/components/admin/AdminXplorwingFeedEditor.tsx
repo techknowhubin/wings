@@ -47,6 +47,7 @@ import {
   getAspectClass,
   getContrastTextColor,
   getResolvedFeedPosts,
+  optimizeExistingImageUrl,
   parseFormattedText,
   wrapSelectionBold,
 } from "@/lib/exclusiveFeatures";
@@ -81,6 +82,7 @@ export default function AdminXplorwingFeedEditor({
   const { toast } = useToast();
   const [uploadingPostId, setUploadingPostId] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [optimizingAll, setOptimizingAll] = useState(false);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -95,6 +97,8 @@ export default function AdminXplorwingFeedEditor({
       id: crypto.randomUUID(),
       title: "",
       aspectRatio: "4:5",
+      autoPlay: false,
+      autoPlaySeconds: 4.5,
       caption: "",
       linkUrl: "",
       linkLabel: "",
@@ -387,9 +391,47 @@ export default function AdminXplorwingFeedEditor({
               )}
             </div>
 
-            <Button type="button" onClick={addPost} className="w-full sm:w-auto bg-[#005445] hover:bg-[#005445]/90 text-white gap-1.5">
-              <Plus className="h-4 w-4" /> Add Custom Feed Post
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" onClick={addPost} className="w-full sm:w-auto bg-[#005445] hover:bg-[#005445]/90 text-white gap-1.5">
+                <Plus className="h-4 w-4" /> Add Custom Feed Post
+              </Button>
+              {feed.posts.some((p) => p.slides.length > 0) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={optimizingAll}
+                  onClick={async () => {
+                    setOptimizingAll(true);
+                    try {
+                      let count = 0;
+                      const nextPosts = await Promise.all(
+                        feed.posts.map(async (p) => ({
+                          ...p,
+                          slides: await Promise.all(
+                            p.slides.map(async (s) => {
+                              const res = await optimizeExistingImageUrl(s.imageUrl);
+                              if (res.optimized) count += 1;
+                              return { ...s, imageUrl: res.url };
+                            })
+                          ),
+                        }))
+                      );
+                      updateFeed({ posts: nextPosts });
+                      toast({
+                        title: count > 0 ? `Compressed ${count} feed image(s) to WebP` : "Images already optimized",
+                        description: count > 0 ? "Click Save Changes to publish the lighter images." : "All feed images are already lightweight.",
+                      });
+                    } finally {
+                      setOptimizingAll(false);
+                    }
+                  }}
+                  className="w-full sm:w-auto gap-1.5"
+                >
+                  {optimizingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  Compress Existing Images
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -551,6 +593,34 @@ export default function AdminXplorwingFeedEditor({
                   )}
 
                   {/* Caption (bold + multi-line) & CTA Link */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={Boolean(post.autoPlay)}
+                        onCheckedChange={(checked) => updatePost(post.id, { autoPlay: checked })}
+                      />
+                      <span className="text-xs font-medium text-slate-700">Auto-slide carousel</span>
+                    </div>
+                    {post.autoPlay && (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-slate-500">Timing (s):</span>
+                        <Input
+                          type="number"
+                          min={1.5}
+                          max={30}
+                          step={0.5}
+                          value={post.autoPlaySeconds ?? 4.5}
+                          onChange={(e) =>
+                            updatePost(post.id, {
+                              autoPlaySeconds: Math.max(1.5, Number(e.target.value) || 4.5),
+                            })
+                          }
+                          className="w-20 h-7 text-xs bg-white text-right"
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-slate-500">

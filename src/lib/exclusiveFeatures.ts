@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { uploadImage } from "@/lib/r2-upload";
 
 export type CarouselAspectRatio = "4:5" | "3:4" | "1:1";
 
@@ -16,6 +17,7 @@ export interface MobileCarouselConfig {
   title: string;
   aspectRatio: CarouselAspectRatio;
   autoPlay: boolean;
+  autoPlaySeconds: number;
   slides: MobileCarouselSlide[];
 }
 
@@ -23,6 +25,8 @@ export interface XplorwingFeedPost {
   id: string;
   title?: string;
   aspectRatio: CarouselAspectRatio;
+  autoPlay?: boolean;
+  autoPlaySeconds?: number;
   caption?: string;
   linkUrl?: string;
   linkLabel?: string;
@@ -87,6 +91,7 @@ export const DEFAULT_EXCLUSIVE_FEATURES: ExclusiveFeaturesConfig = {
     title: "",
     aspectRatio: "4:5",
     autoPlay: false,
+    autoPlaySeconds: 4.5,
     slides: [],
   },
   xplorwingFeed: {
@@ -397,6 +402,8 @@ export function normalizeExclusiveFeatures(raw: any): ExclusiveFeaturesConfig {
           p?.aspectRatio === "1:1" || p?.aspectRatio === "3:4" || p?.aspectRatio === "4:5"
             ? p.aspectRatio
             : "4:5",
+        autoPlay: Boolean(p?.autoPlay),
+        autoPlaySeconds: Number(p?.autoPlaySeconds) >= 1.5 ? Number(p.autoPlaySeconds) : 4.5,
         caption: typeof p?.caption === "string" ? p.caption : "",
         linkUrl: typeof p?.linkUrl === "string" ? p.linkUrl : "",
         linkLabel: typeof p?.linkLabel === "string" ? p.linkLabel : "",
@@ -411,6 +418,7 @@ export function normalizeExclusiveFeatures(raw: any): ExclusiveFeaturesConfig {
       title: typeof mc.title === "string" ? mc.title : "",
       aspectRatio: validRatio,
       autoPlay: Boolean(mc.autoPlay),
+      autoPlaySeconds: Number(mc.autoPlaySeconds) >= 1.5 ? Number(mc.autoPlaySeconds) : 4.5,
       slides,
     },
     xplorwingFeed: {
@@ -455,6 +463,8 @@ export function buildFeaturedCarouselFeedPost(mc: MobileCarouselConfig): Xplorwi
     id: "featured-carousel-sync",
     title: mc.title?.trim() || "Featured Highlights",
     aspectRatio: mc.aspectRatio,
+    autoPlay: mc.autoPlay,
+    autoPlaySeconds: mc.autoPlaySeconds,
     slides: mc.slides,
     isFeaturedSync: true,
   };
@@ -577,5 +587,34 @@ function writeLocalCache(config: ExclusiveFeaturesConfig) {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(config));
   } catch {
     // ignore storage quota errors
+  }
+}
+
+/**
+ * Fetch an existing remote image URL, strongly compress it to mobile WebP via uploadImage,
+ * and return the optimized URL (skips if already <= 120 KB WebP or if fetch fails).
+ */
+export async function optimizeExistingImageUrl(imageUrl: string): Promise<{
+  url: string;
+  optimized: boolean;
+}> {
+  if (!imageUrl || imageUrl.startsWith("data:")) {
+    return { url: imageUrl, optimized: false };
+  }
+  try {
+    const res = await fetch(imageUrl, { mode: "cors", credentials: "omit" });
+    if (!res.ok) return { url: imageUrl, optimized: false };
+    const blob = await res.blob();
+    if (!blob.type.startsWith("image/")) return { url: imageUrl, optimized: false };
+    // Already compact WebP
+    if (blob.type === "image/webp" && blob.size <= 120 * 1024) {
+      return { url: imageUrl, optimized: false };
+    }
+    const ext = blob.type.split("/")[1]?.split(";")[0] || "jpg";
+    const file = new File([blob], `slide.${ext}`, { type: blob.type });
+    const { publicUrl } = await uploadImage(file, "exclusive-features");
+    return { url: publicUrl, optimized: true };
+  } catch {
+    return { url: imageUrl, optimized: false };
   }
 }

@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { SERVICE_CITIES_UPDATED_EVENT } from '@/lib/cityPickerConfig';
 
 export type City = string;
 
@@ -56,21 +57,39 @@ export function CityProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [selectedCity, setSelectedCity] = useState<City | null>(null);
   const [enabledCities, setEnabledCities] = useState<ServiceCityOption[]>(DEFAULT_CITIES);
-  const [showCityPicker, setShowCityPicker] = useState(false);
-  const [cityLoading, setCityLoading] = useState(true);
+  const [citiesLoaded, setCitiesLoaded] = useState(false);
+  const [showCityPicker, setShowCityPickerState] = useState(false);
+  const [userCityLoaded, setUserCityLoaded] = useState(false);
+  const hasAutoPromptedRef = useRef(false);
+
+  const setShowCityPicker = useCallback((show: boolean) => {
+    setShowCityPickerState((prev) => {
+      if (prev && !show) {
+        setSevenDayCookie(CITY_PROMPT_COOKIE, '1');
+      }
+      return show;
+    });
+  }, []);
 
   // Load enabled cities from service_cities (falls back to defaults if table not migrated yet)
   useEffect(() => {
-    supabase
-      .from('service_cities' as any)
-      .select('slug, name, tagline, image_url, is_enabled')
-      .eq('is_enabled', true)
-      .order('sort_order', { ascending: true })
-      .then(({ data, error }) => {
-        if (!error && data && data.length > 0) {
-          setEnabledCities(data as any);
-        }
-      });
+    const loadEnabledCities = () => {
+      supabase
+        .from('service_cities' as any)
+        .select('slug, name, tagline, image_url, is_enabled')
+        .eq('is_enabled', true)
+        .order('sort_order', { ascending: true })
+        .then(({ data, error }) => {
+          if (!error && data && data.length > 0) {
+            setEnabledCities(data as any);
+          }
+          setCitiesLoaded(true);
+        });
+    };
+
+    loadEnabledCities();
+    window.addEventListener(SERVICE_CITIES_UPDATED_EVENT, loadEnabledCities);
+    return () => window.removeEventListener(SERVICE_CITIES_UPDATED_EVENT, loadEnabledCities);
   }, []);
 
   useEffect(() => {
@@ -80,17 +99,17 @@ export function CityProvider({ children }: { children: ReactNode }) {
 
     if (!user) {
       setSelectedCity(stored);
-      if (!stored && !getCookie(CITY_PROMPT_COOKIE)) {
-        setShowCityPicker(true);
-        setSevenDayCookie(CITY_PROMPT_COOKIE, '1');
-      } else {
-        setShowCityPicker(false);
+      if (!stored && !getCookie(CITY_PROMPT_COOKIE) && !hasAutoPromptedRef.current) {
+        hasAutoPromptedRef.current = true;
+        setShowCityPickerState(true);
+      } else if (stored) {
+        setShowCityPickerState(false);
       }
-      setCityLoading(false);
+      setUserCityLoaded(true);
       return;
     }
 
-    setCityLoading(true);
+    setUserCityLoaded(false);
     supabase
       .from('profiles')
       .select('selected_city')
@@ -102,11 +121,11 @@ export function CityProvider({ children }: { children: ReactNode }) {
           setSelectedCity(profileCity);
           localStorage.setItem(CITY_KEY, profileCity);
           setSevenDayCookie(CITY_KEY, profileCity);
-          setShowCityPicker(false);
+          setShowCityPickerState(false);
         } else if (stored) {
           setSelectedCity(stored);
           setSevenDayCookie(CITY_KEY, stored);
-          setShowCityPicker(false);
+          setShowCityPickerState(false);
           supabase
             .from('profiles')
             .update({ selected_city: stored } as any)
@@ -114,11 +133,13 @@ export function CityProvider({ children }: { children: ReactNode }) {
         } else {
           // Signed-in user without a saved city: don't force-open popup on load
           setSelectedCity(null);
-          setShowCityPicker(false);
+          setShowCityPickerState(false);
         }
-        setCityLoading(false);
+        setUserCityLoaded(true);
       });
   }, [user?.id, authLoading]);
+
+  const cityLoading = !citiesLoaded || !userCityLoaded;
 
   // If the currently selected city was disabled in Admin, prompt user to pick an enabled city
   useEffect(() => {
@@ -127,14 +148,14 @@ export function CityProvider({ children }: { children: ReactNode }) {
       if (!stillEnabled) {
         setSelectedCity(null);
         localStorage.removeItem(CITY_KEY);
-        setShowCityPicker(true);
+        setShowCityPickerState(true);
       }
     }
   }, [enabledCities, selectedCity, cityLoading]);
 
   const setCity = async (city: City) => {
     setSelectedCity(city);
-    setShowCityPicker(false);
+    setShowCityPickerState(false);
     localStorage.setItem(CITY_KEY, city);
     setSevenDayCookie(CITY_KEY, city);
     setSevenDayCookie(CITY_PROMPT_COOKIE, '1');

@@ -19,6 +19,7 @@ import {
   DollarSign, QrCode, CheckCircle2,
 } from 'lucide-react';
 import { SecurityCard } from '@/components/SecurityCard';
+import { WhatsAppMessagesSection } from '@/components/admin/WhatsAppMessagesSection';
 
 // ─── Default settings (used when DB row doesn't exist yet) ───────────────────
 const DEFAULTS = {
@@ -386,6 +387,9 @@ ON CONFLICT (id) DO NOTHING;`}
           Save Platform Config
         </Button>
       </SettingSection>
+
+      {/* ── 2b. Floating WhatsApp Button Messages ────────────────────────── */}
+      <WhatsAppMessagesSection />
 
       {/* ── 3. KYC & Verification ────────────────────────────────────────── */}
       <SettingSection icon={Shield} title="KYC & Verification"

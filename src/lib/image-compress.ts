@@ -8,10 +8,13 @@ export interface CompressOptions {
   maxWidth?: number;
   maxHeight?: number;
   quality?: number;
+  /** Optional target byte ceiling; iteratively lowers quality if exceeded. */
+  maxBytes?: number;
 }
 
 const FOLDER_PRESETS: Array<{ match: RegExp; opts: CompressOptions }> = [
   { match: /^profiles/i, opts: { maxWidth: 480, maxHeight: 480, quality: 0.82 } },
+  { match: /cities|city/i, opts: { maxWidth: 480, maxHeight: 480, quality: 0.72, maxBytes: 60 * 1024 } },
   { match: /exclusive-features|feed|carousel/i, opts: { maxWidth: 960, maxHeight: 1280, quality: 0.72 } },
   { match: /card|thumb/i, opts: { maxWidth: 900, maxHeight: 900, quality: 0.8 } },
   { match: /listing|gallery|blog/i, opts: { maxWidth: 1600, maxHeight: 1600, quality: 0.82 } },
@@ -67,9 +70,22 @@ export async function compressImageFile(
     ctx.drawImage(img, 0, 0, width, height);
 
     const targetMime = "image/webp";
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), targetMime, quality)
-    );
+    const maxBytes = options.maxBytes;
+    const encodeAt = (q: number) =>
+      new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), targetMime, q)
+      );
+
+    let blob = await encodeAt(quality);
+    if (blob && maxBytes && blob.size > maxBytes) {
+      for (const fallbackQ of [0.58, 0.45, 0.35]) {
+        const nextBlob = await encodeAt(Math.min(quality, fallbackQ));
+        if (nextBlob) {
+          blob = nextBlob;
+          if (blob.size <= maxBytes) break;
+        }
+      }
+    }
 
     if (!blob || blob.size >= file.size) {
       return file;

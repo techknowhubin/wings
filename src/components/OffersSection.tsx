@@ -54,7 +54,7 @@ const OFFER_CARD_PALETTES = [
 ];
 
 interface OffersSectionProps {
-  variant?: "default" | "outstation-cabs";
+  variant?: "default" | "outstation-cabs" | "startup-community";
 }
 
 const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
@@ -282,10 +282,14 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
     <section className="container mx-auto px-4 py-8 md:py-12">
       <div className="mb-5">
         <h2 className="text-2xl md:text-3xl font-bold text-foreground">
-          Offers and Coupon Codes
+          {variant === "startup-community"
+            ? "Startup Community Offers & Perks"
+            : "Offers and Coupon Codes"}
         </h2>
         <p className="text-xs md:text-sm text-muted-foreground mt-0.5">
-          Apply promo codes at checkout on curated packages, cabs, and stays.
+          {variant === "startup-community"
+            ? "Exclusive higher discounts for startup founders and teams—better savings than standard rates."
+            : "Apply promo codes at checkout on curated packages, cabs, and stays."}
         </p>
       </div>
 

@@ -52,7 +52,7 @@ const mobileNavLinks: { label: string; icon: typeof Home; to: string; serviceKey
 ];
 
 const Header = () => {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, themeConfig } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, signOut, getUserRole } = useAuth();
   const { data: profile } = useProfile(user?.id);
@@ -128,20 +128,22 @@ const Header = () => {
 
             {/* Right Side Actions */}
             <div className="flex-1 flex items-center justify-end gap-2 shrink-0">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={toggleTheme}
-                className="rounded-full"
-                aria-label={theme === "light" ? "Switch to Dark" : "Switch to Light"}
-                title={theme === "light" ? "Switch to Dark" : "Switch to Light"}
-              >
-                {theme === "light" ? (
-                  <Moon className="h-5 w-5" />
-                ) : (
-                  <Sun className="h-5 w-5" />
-                )}
-              </Button>
+              {themeConfig.allowUserToggle && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={toggleTheme}
+                  className="rounded-full"
+                  aria-label={theme === "light" ? "Switch to Dark" : "Switch to Light"}
+                  title={theme === "light" ? "Switch to Dark" : "Switch to Light"}
+                >
+                  {theme === "light" ? (
+                    <Moon className="h-5 w-5" />
+                  ) : (
+                    <Sun className="h-5 w-5" />
+                  )}
+                </Button>
+              )}
 
               <Button
                 variant="ghost"

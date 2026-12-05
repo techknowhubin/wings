@@ -29,6 +29,7 @@ const companyLinks = [
   { label: "Careers", to: "/careers" },
   { label: "Blog", to: "/blog" },
   { label: "Offers and Coupon Codes", to: "/offers", hasOfferBadge: true },
+  { label: "Startup Community", to: "/startup-community", isNew: true },
   { label: "Privacy Policy", to: "/privacy" },
   { label: "Terms & Conditions", to: "/terms" },
 ];
@@ -54,7 +55,7 @@ const hostLinks = [
 ];
 
 function Footerdemo() {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, themeConfig } = useTheme();
   const { toast } = useToast();
   const [isSubscribing, setIsSubscribing] = React.useState(false);
   const [hasSubscribed, setHasSubscribed] = React.useState(false);
@@ -202,12 +203,14 @@ function Footerdemo() {
                   </Tooltip>
                 </div>
               </TooltipProvider>
-              <div className="flex items-center space-x-2">
-                <Sun className="h-4 w-4" />
-                <Switch checked={isDarkMode} onCheckedChange={toggleTheme} aria-label="Toggle dark mode" />
-                <Moon className="h-4 w-4" />
-                <Label htmlFor="dark-mode" className="sr-only">Toggle dark mode</Label>
-              </div>
+              {themeConfig.allowUserToggle && (
+                <div className="flex items-center space-x-2">
+                  <Sun className="h-4 w-4" />
+                  <Switch checked={isDarkMode} onCheckedChange={toggleTheme} aria-label="Toggle dark mode" />
+                  <Moon className="h-4 w-4" />
+                  <Label htmlFor="dark-mode" className="sr-only">Toggle dark mode</Label>
+                </div>
+              )}
             </div>
           </div>
 
@@ -219,6 +222,11 @@ function Footerdemo() {
                 <Link key={l.to} to={l.to} className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-primary-text w-full">
                   <span>{l.label}</span>
                   {l.hasOfferBadge && <OfferSealIcon className="h-4 w-4" />}
+                  {l.isNew && (
+                    <span className="inline-flex items-center rounded-full bg-[#E5F76D] text-[#005445] px-1.5 py-[2px] text-[9.5px] font-extrabold uppercase tracking-wide leading-none">
+                      New
+                    </span>
+                  )}
                 </Link>
               ))}
             </nav>

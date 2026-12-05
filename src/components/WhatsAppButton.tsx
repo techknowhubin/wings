@@ -168,19 +168,17 @@ const WhatsAppButton = () => {
           transition:
             "box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
-        className="flex items-center h-[50px] sm:h-[56px] p-[3px] rounded-full bg-[#E5F76D] border border-[#005445]/20 shadow-[0_8px_24px_rgba(0,84,69,0.22)] hover:shadow-[0_10px_28px_rgba(0,84,69,0.28)] active:scale-[0.97] cursor-pointer select-none no-underline"
+        className="flex items-center h-[50px] sm:h-[56px] p-[3px] rounded-full overflow-hidden bg-[#E5F76D] border border-[#005445]/20 shadow-[0_8px_24px_rgba(0,84,69,0.22)] hover:shadow-[0_10px_28px_rgba(0,84,69,0.28)] active:scale-[0.97] cursor-pointer select-none no-underline"
       >
         {/* Left: Clean Round Character Icon with 3px pill inset */}
         <div
-          className={`relative w-[44px] h-[44px] sm:w-[50px] sm:h-[50px] shrink-0 rounded-full overflow-hidden bg-white/60 transition-transform duration-300 ease-out ${
+          className={`relative w-[42px] h-[42px] sm:w-[48px] sm:h-[48px] shrink-0 rounded-full overflow-hidden bg-white/60 transition-transform duration-300 ease-out ${
             expanded ? "scale-[1.03]" : "scale-100"
           }`}
         >
           <img
             src={whatsappConcierge}
             alt="Need help?"
-            width={50}
-            height={50}
             className="w-full h-full rounded-full object-cover block"
           />
         </div>
@@ -191,15 +189,16 @@ const WhatsAppButton = () => {
           style={{
             display: "grid",
             gridTemplateColumns: expanded ? "1fr" : "0fr",
+            gridTemplateRows: "minmax(0, 1fr)",
             transition: expanded
               ? "grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1)"
               : "grid-template-columns 400ms cubic-bezier(0.32, 0.72, 0, 1)",
           }}
-          className={`items-center h-full shrink-0 ${
+          className={`items-center h-full shrink-0 overflow-hidden ${
             expanded ? "pointer-events-auto" : "pointer-events-none"
           }`}
         >
-          <div className="min-w-0 overflow-hidden h-full flex items-center">
+          <div className="min-w-0 min-h-0 overflow-hidden h-full flex items-center">
             <div
               style={{
                 transition: expanded
@@ -221,13 +220,11 @@ const WhatsAppButton = () => {
                 </span>
               </div>
 
-              <div className="w-[44px] h-[44px] sm:w-[50px] sm:h-[50px] shrink-0 rounded-full flex items-center justify-center">
+              <div className="w-[42px] h-[42px] sm:w-[48px] sm:h-[48px] shrink-0 rounded-full overflow-hidden flex items-center justify-center">
                 <img
                   src={waIcon}
                   alt="WhatsApp"
-                  width={50}
-                  height={50}
-                  className="w-full h-full object-contain block"
+                  className="w-full h-full rounded-full object-contain block"
                 />
               </div>
             </div>

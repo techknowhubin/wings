@@ -82,7 +82,7 @@ export function CityPickerCard({
 
   return (
     <div
-      className={`relative w-full mx-auto rounded-2xl bg-card/95 backdrop-blur-md border border-border shadow-2xl text-foreground ${sizeClass}`}
+      className={`relative w-full mx-auto rounded-2xl bg-card/95 backdrop-blur-md shadow-2xl text-foreground ${sizeClass}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 mb-3">
@@ -132,9 +132,9 @@ export function CityPickerCard({
                 type="button"
                 onClick={() => onSelect(city.slug)}
                 disabled={confirming}
-                className={`group relative rounded-xl overflow-hidden cursor-pointer border-2 bg-[#005445] transition-all duration-150 active:scale-[0.97] text-center shadow-sm hover:shadow-md ${
+                className={`group relative rounded-xl overflow-hidden cursor-pointer bg-[#005445] transition-all duration-150 active:scale-[0.97] text-center shadow-sm hover:shadow-md focus:outline-none ${
                   config.size === 'large' ? 'aspect-square' : 'aspect-[4/3]'
-                } ${isSel ? 'border-[#005445] ring-2 ring-[#E5F76D]' : 'border-border/60 hover:border-[#005445]/50'}`}
+                }`}
               >
                 {config.showImages ? (
                   <img
@@ -187,10 +187,10 @@ export function CityPickerCard({
                 type="button"
                 onClick={() => onSelect(city.slug)}
                 disabled={confirming}
-                className={`flex items-center gap-2 p-1.5 pr-2.5 rounded-xl border text-left transition-all duration-150 active:scale-[0.97] ${
+                className={`flex items-center gap-2 p-1.5 pr-2.5 rounded-xl text-left transition-all duration-150 active:scale-[0.97] focus:outline-none ${
                   isSel
-                    ? 'border-[#005445] bg-[#005445]/10 text-foreground shadow-sm'
-                    : 'border-border bg-background/70 hover:border-[#005445]/50 hover:bg-muted/60 text-foreground'
+                    ? 'bg-[#005445]/10 text-foreground shadow-sm'
+                    : 'bg-muted/40 hover:bg-muted/70 text-foreground'
                 }`}
               >
                 {config.showImages && (
@@ -231,10 +231,10 @@ export function CityPickerCard({
                 type="button"
                 onClick={() => onSelect(city.slug)}
                 disabled={confirming}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-all duration-150 active:scale-[0.97] ${
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-all duration-150 active:scale-[0.97] focus:outline-none ${
                   isSel
-                    ? 'border-[#005445] bg-[#005445] text-[#E5F76D] shadow-sm'
-                    : 'border-border bg-background/70 hover:border-[#005445]/50 hover:bg-muted/60 text-foreground'
+                    ? 'bg-[#005445] text-[#E5F76D] shadow-sm'
+                    : 'bg-muted/40 hover:bg-muted/70 text-foreground'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -273,11 +273,7 @@ export function CityPickerCard({
               type="button"
               onClick={() => onSelect(city.slug)}
               disabled={confirming}
-              className={`group relative ${imgBtnHeight} w-full rounded-xl overflow-hidden border-2 bg-[#005445] text-center transition-all duration-150 active:scale-[0.97] shadow-sm hover:shadow-md ${
-                isSel
-                  ? 'border-[#005445] ring-2 ring-[#E5F76D]'
-                  : 'border-white/20 hover:border-white/50'
-              }`}
+              className={`group relative ${imgBtnHeight} w-full rounded-xl overflow-hidden bg-[#005445] text-center transition-all duration-150 active:scale-[0.97] shadow-sm hover:shadow-md focus:outline-none`}
             >
               {config.showImages ? (
                 <img

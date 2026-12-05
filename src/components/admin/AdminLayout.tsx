@@ -11,7 +11,7 @@ import NotificationBell from '@/components/NotificationBell';
 import {
   LayoutDashboard, ShieldCheck, CheckSquare, Store, Users,
   CalendarCheck, Building2, Wallet, BarChart3, Settings,
-  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity, Smartphone, PlusCircle, Compass, Sparkles, Image as ImageIcon
+  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity, Smartphone, PlusCircle, Compass, Sparkles, Image as ImageIcon, Palette
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -114,6 +114,7 @@ export default function AdminLayout() {
         { label: 'SEO Dashboard', to: '/admin/seo', icon: Globe },
         { label: 'Service Cities', to: '/admin/cities', icon: Map },
         { label: 'Settings', to: '/admin/settings', icon: Settings },
+        { label: 'Theme & Appearance', to: '/admin/theme', icon: Palette },
       ],
     },
   ];

@@ -165,8 +165,37 @@ const experiencesFaqCategories = [
   },
 ];
 
+const startupCommunityFaqCategories = [
+  {
+    label: "Startup Discounts",
+    questions: [
+      {
+        q: "How are Startup Community discounts different from regular offers?",
+        a: "Startup Community members unlock higher exclusive coupon savings on team offsites, airport transfers, hourly rentals, and outstation cabs compared to standard public rates.",
+      },
+      {
+        q: "How do I apply a Startup Community coupon?",
+        a: "Copy any eligible coupon code from the Offers section above and apply it at checkout on Experiences or Cabs, or mention it directly on WhatsApp.",
+      },
+    ],
+  },
+  {
+    label: "Team Offsites",
+    questions: [
+      {
+        q: "Can we book custom group departures for our startup team?",
+        a: "Yes. Whether it is a 6-person founder retreat or a 40-member company offsite, our team curates stays, transport, and activities end-to-end.",
+      },
+      {
+        q: "Do you provide GST invoices for company reimbursements?",
+        a: "Yes, every booking includes transparent fare breakdowns and GST-compliant invoicing for smooth startup finance and reimbursement workflows.",
+      },
+    ],
+  },
+];
+
 interface HomeFAQProps {
-  variant?: "default" | "outstation-cabs" | "experiences";
+  variant?: "default" | "outstation-cabs" | "experiences" | "startup-community";
 }
 
 const HomeFAQ = ({ variant = "default" }: HomeFAQProps) => {
@@ -177,7 +206,9 @@ const HomeFAQ = ({ variant = "default" }: HomeFAQProps) => {
       ? outstationCabFaqCategories
       : variant === "experiences"
         ? experiencesFaqCategories
-        : defaultFaqCategories;
+        : variant === "startup-community"
+          ? startupCommunityFaqCategories
+          : defaultFaqCategories;
 
   const questions = faqCategories[activeCategory].questions;
 

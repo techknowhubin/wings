@@ -78,13 +78,44 @@ const outstationCabTestimonials = [
   },
 ];
 
+const startupCommunityTestimonials = [
+  {
+    name: "Aarav Mehta",
+    title: "Co-founder, FinStack (HSR Layout)",
+    text: "We booked our 18-person Coorg team offsite and all founder airport pickups through Xplorwing. The startup community discount saved us way more than regular rates.",
+    avatar: "🚀",
+  },
+  {
+    name: "Neha Kulkarni",
+    title: "Head of Operations, Kinetix AI",
+    text: "Having one platform for outstation cabs, local hourly rentals for visiting investors, and curated team experiences with GST invoices has made ops effortless.",
+    avatar: "💼",
+  },
+  {
+    name: "Rohan Deshmukh",
+    title: "Product Lead, Velox Labs",
+    text: "Clean vehicles, reliable 5 AM airport drops in Bangalore, and super responsive WhatsApp support whenever our flight timings changed.",
+    avatar: "🚕",
+  },
+  {
+    name: "Ananya Rao",
+    title: "People & Culture, CloudPulse",
+    text: "Xplorwing's startup perks gave our 25-member team an unforgettable weekend retreat in Wayanad at better pricing than any corporate travel agency.",
+    avatar: "🏔️",
+  },
+];
+
 interface CustomerTestimonialsProps {
-  variant?: "default" | "outstation-cabs";
+  variant?: "default" | "outstation-cabs" | "startup-community";
 }
 
 const CustomerTestimonials = ({ variant = "default" }: CustomerTestimonialsProps) => {
   const testimonials =
-    variant === "outstation-cabs" ? outstationCabTestimonials : defaultTestimonials;
+    variant === "outstation-cabs"
+      ? outstationCabTestimonials
+      : variant === "startup-community"
+        ? startupCommunityTestimonials
+        : defaultTestimonials;
 
   return (
     <section className="testi-section-home py-24 overflow-hidden bg-[#f8f6f0]">
@@ -133,7 +164,11 @@ const CustomerTestimonials = ({ variant = "default" }: CustomerTestimonialsProps
 
       <div className="testi-badge-top-home">
         <div className="testi-stars-home">★★★★★</div>
-        <div className="testi-rating-text-home uppercase tracking-widest text-xs">Loved by 2000+ Happy Travelers</div>
+        <div className="testi-rating-text-home uppercase tracking-widest text-xs">
+          {variant === "startup-community"
+            ? "Trusted by 100+ Startup Teams"
+            : "Loved by 2000+ Happy Travelers"}
+        </div>
       </div>
 
       <div className="testi-container-home">

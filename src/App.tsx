@@ -43,6 +43,7 @@ import LinkInBioLanding from "./pages/LinkInBioLanding";
 import Destinations from "./pages/Destinations";
 import DestinationDetail from "./pages/DestinationDetail";
 import Offers from "./pages/Offers";
+import StartupCommunity from "./pages/StartupCommunity";
 import UserOnboarding from "./pages/UserOnboarding";
 import HostOnboarding from "./pages/HostOnboarding";
 import UserProfile from "./pages/UserProfile";
@@ -113,6 +114,7 @@ import AdminLiveTraffic from "./pages/Admin/AdminLiveTraffic";
 import AdminMobileOps from "./pages/Admin/AdminMobileOps";
 import AdminExclusiveFeatures from "./pages/Admin/AdminExclusiveFeatures";
 import AdminXplorwingFeed from "./pages/Admin/AdminXplorwingFeed";
+import AdminThemeSettings from "./pages/Admin/AdminThemeSettings";
 import { TrafficTracker } from "./components/TrafficTracker";
 
 // Hub Partner Dashboard
@@ -251,6 +253,7 @@ const App = () =>
             <Route path="/destinations" element={<Destinations />} />
             <Route path="/destinations/:name" element={<DestinationDetail />} />
             <Route path="/offers" element={<Offers />} />
+            <Route path="/startup-community" element={<StartupCommunity />} />
             <Route path="/onboarding" element={<Navigate to="/onboarding/user" replace />} />
             <Route path="/onboarding/user" element={<UserOnboarding />} />
             <Route path="/onboarding/host" element={<HostOnboarding />} />
@@ -330,6 +333,7 @@ const App = () =>
               <Route path="gst" element={<AdminGSTSettings />} />
               <Route path="coupons" element={<AdminCoupons />} />
               <Route path="settings" element={<AdminSettings />} />
+              <Route path="theme" element={<AdminThemeSettings />} />
               <Route path="exclusive-features" element={<Navigate to="/admin/exclusive-features/carousel" replace />} />
               <Route path="exclusive-features/carousel" element={<AdminExclusiveFeatures />} />
               <Route path="exclusive-features/feed" element={<AdminXplorwingFeed />} />

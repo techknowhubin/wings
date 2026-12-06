@@ -8,12 +8,10 @@ import ListingCard from "@/components/ListingCard";
 import CustomerTestimonials from "@/components/CustomerTestimonials";
 import HomeFAQ from "@/components/HomeFAQ";
 import CabFareSection from "@/components/CabFareSection";
-import CabDriverCTA from "@/components/CabDriverCTA";
 import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import ExperiencesSection from "@/components/ExperiencesSection";
 import OffersSection from "@/components/OffersSection";
 import MobileExclusiveCarousel from "@/components/MobileExclusiveCarousel";
-import WhatsNewSection from "@/components/WhatsNewSection";
 import JourneyCTA from "@/components/JourneyCTA";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -358,12 +356,10 @@ const OutstationCabs = () => {
         <div className="pt-2 md:pt-16">
           <CabFareSection />
         </div>
-        <CabDriverCTA />
       </main>
 
 
-      {/* What's New Section */}
-      <WhatsNewSection variant="outstation-cabs" />
+      {/* Experiences */}
 
 
 

@@ -9,7 +9,6 @@ import CustomerTestimonials from "@/components/CustomerTestimonials";
 import HomeFAQ from "@/components/HomeFAQ";
 import CabFareSection from "@/components/CabFareSection";
 import OffersSection from "@/components/OffersSection";
-import WhatsNewSection from "@/components/WhatsNewSection";
 import JourneyCTA from "@/components/JourneyCTA";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -403,9 +402,6 @@ const LandingPage = () => {
 
       {/* Offers Section */}
       <OffersSection />
-
-      {/* What's New Section */}
-      <WhatsNewSection />
 
       {/* Explore India - Destination Cards */}
       <section className="container mx-auto px-4 py-12">

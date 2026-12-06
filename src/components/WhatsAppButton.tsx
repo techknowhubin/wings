@@ -183,50 +183,36 @@ const WhatsAppButton = () => {
           />
         </div>
 
-        {/* Smoothly expanding right portion using CSS Grid track interpolation (0fr <-> 1fr) */}
+        {/* Smoothly expanding right portion using reliable flex max-width interpolation */}
         <div
           aria-hidden={!expanded}
           style={{
-            display: "grid",
-            gridTemplateColumns: expanded ? "1fr" : "0fr",
-            gridTemplateRows: "minmax(0, 1fr)",
             transition: expanded
-              ? "grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1)"
-              : "grid-template-columns 400ms cubic-bezier(0.32, 0.72, 0, 1)",
+              ? "max-width 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out 70ms"
+              : "max-width 380ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease-in",
           }}
-          className={`items-center h-full shrink-0 overflow-hidden ${
-            expanded ? "pointer-events-auto" : "pointer-events-none"
+          className={`flex items-center overflow-hidden ${
+            expanded
+              ? "max-w-[260px] opacity-100 pointer-events-auto"
+              : "max-w-0 opacity-0 pointer-events-none"
           }`}
         >
-          <div className="min-w-0 min-h-0 overflow-hidden h-full flex items-center">
-            <div
-              style={{
-                transition: expanded
-                  ? "opacity 280ms ease-out 70ms, transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 30ms"
-                  : "opacity 180ms ease-in, transform 320ms cubic-bezier(0.32, 0.72, 0, 1)",
-              }}
-              className={`flex items-center h-full pl-3 gap-3 whitespace-nowrap ${
-                expanded
-                  ? "opacity-100 translate-x-0 scale-100"
-                  : "opacity-0 -translate-x-2 scale-95"
-              }`}
-            >
-              <div className="flex flex-col items-center justify-center gap-0.5 h-full py-1 text-center">
-                <span className="text-[12px] font-bold text-[#005445] leading-none">
-                  Need help?
-                </span>
-                <span className="text-[11px] font-semibold text-[#005445]/85 leading-none">
-                  Let&apos;s connect
-                </span>
-              </div>
+          <div className="flex items-center pl-3 gap-3 whitespace-nowrap shrink-0">
+            <div className="flex flex-col items-center justify-center gap-0.5 text-center">
+              <span className="text-[12px] font-bold text-[#005445] leading-none">
+                Need help?
+              </span>
+              <span className="text-[11px] font-semibold text-[#005445]/85 leading-none">
+                Let&apos;s connect
+              </span>
+            </div>
 
-              <div className="w-[42px] h-[42px] sm:w-[48px] sm:h-[48px] shrink-0 rounded-full overflow-hidden flex items-center justify-center">
-                <img
-                  src={waIcon}
-                  alt="WhatsApp"
-                  className="w-full h-full rounded-full object-contain block"
-                />
-              </div>
+            <div className="relative w-[42px] h-[42px] sm:w-[48px] sm:h-[48px] shrink-0 rounded-full overflow-hidden flex items-center justify-center">
+              <img
+                src={waIcon}
+                alt="WhatsApp"
+                className="w-full h-full rounded-full object-contain block"
+              />
             </div>
           </div>
         </div>

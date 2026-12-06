@@ -4,6 +4,8 @@ import Marquee from "@/components/Marquee";
 import SEOHead from "@/components/SEOHead";
 import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import CabFareSection from "@/components/CabFareSection";
+import FleetShowcaseSection from "@/components/FleetShowcaseSection";
+import JourneyPillBanner from "@/components/JourneyPillBanner";
 import HomeFAQ from "@/components/HomeFAQ";
 import { motion } from "framer-motion";
 import { ShieldCheck, Clock, Plane, Sparkles, MapPin, Headphones } from "lucide-react";
@@ -169,10 +171,12 @@ const AirportCabs = () => (
       </section>
 
       <LocalAirportCabsSection />
-      <div className="pt-2 md:pt-16">
+      <FleetShowcaseSection />
+      <div className="pt-2 md:pt-16 pb-10 md:pb-14">
         <CabFareSection />
       </div>
-      <HomeFAQ variant="outstation-cabs" />
+      <JourneyPillBanner />
+      <HomeFAQ variant="premium-cabs" withSchema />
     </main>
 
     <Footer />

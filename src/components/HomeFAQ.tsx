@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
 import { useState } from "react";
 import { Plus, Minus } from "lucide-react";
+import { Helmet } from "react-helmet-async";
+import { FLEET_SIZE, MIN_MODEL_YEAR } from "@/constants/fleet";
 
 const defaultFaqCategories = [
   {
@@ -194,26 +196,164 @@ const startupCommunityFaqCategories = [
   },
 ];
 
+// Premium Cabs page (/premium-cabs): airport, local and outstation in one place.
+// Answers only restate rules already shown in the booking flow, the rate card
+// and the cancellation policy on the payment page. Keep them in sync with those.
+const premiumCabFaqCategories = [
+  {
+    label: "Booking",
+    questions: [
+      {
+        q: "How do I book a premium cab on Xplorwing?",
+        a: "Choose the service on this page: airport transfer, a 4-hour or 8-hour local rental, or an outstation route. Pick your vehicle (Sedan, MUV or SUV), enter your pickup and drop details, and confirm. You can complete the booking online or send the details to our team on WhatsApp.",
+      },
+      {
+        q: "How far in advance should I book?",
+        a: "Book as early as you can, especially for early-morning flights, weekends and holidays. A minimum advance-notice window applies, and the pickup time slots available to you are shown while you book.",
+      },
+      {
+        q: "Can I schedule a cab for a future date and time?",
+        a: "Yes. Choose your pickup date and time while booking, or share them with our team on WhatsApp, and the cab is scheduled for you.",
+      },
+      {
+        q: "Which cities do your cabs operate in?",
+        a: "Xplorwing cabs currently run in Bangalore and Hyderabad. Use the city selector at the top of the page to see airport transfers, local rentals and outstation fares for your city.",
+      },
+    ],
+  },
+  {
+    label: "Airport & Local",
+    questions: [
+      {
+        q: "What does the airport transfer fare include?",
+        a: "The fare covers a set included distance. Anything beyond it is charged at a per-km rate for your vehicle type, and airport pickups also carry an airport parking charge. The full breakdown of base fare, extra distance and parking is shown before you confirm, so there are no surprises.",
+      },
+      {
+        q: "Do you track my flight for airport pickups?",
+        a: "Yes. We monitor flights in real time so your chauffeur can time the pickup around your actual arrival and you are not left waiting.",
+      },
+      {
+        q: "What is the difference between the 4-hour and 8-hour local rental?",
+        a: "The 4-hour package includes up to 40 km and suits a few meetings, shopping or errands. The 8-hour package includes up to 80 km and suits a full day around the city. Pick the one that matches your plan.",
+      },
+      {
+        q: "Can I make multiple stops during a local rental?",
+        a: "Yes. Local rentals are booked by the hour, so you can plan multiple stops within the hours and distance included in your package.",
+      },
+      {
+        q: "Which vehicle should I choose: Sedan, MUV or SUV?",
+        a: "Sedans seat 4 and suit solo travellers, couples and small families. MUVs seat 6 and suit larger families. SUVs seat 7 and are the most spacious option for groups and longer trips. Our fleet includes models such as the Swift Dzire, Maruti Ertiga and Toyota Innova Hycross.",
+      },
+    ],
+  },
+  {
+    label: "Outstation",
+    questions: [
+      {
+        q: "Are outstation fares one-way or round trip?",
+        a: "Route cards show round-trip fares by default. Where a one-way fare is available for a route, you can switch the trip type on the card to see it.",
+      },
+      {
+        q: "Are tolls included in the outstation fare?",
+        a: "No. Tolls are not included and are paid at the plaza. The rate card on this page shows an estimated toll range by route. Parking and permit charges, where applicable, are confirmed at booking time.",
+      },
+      {
+        q: "What is the buffer kilometre allowance?",
+        a: "A buffer of 25 to 100 km, depending on the route, is already added to the fare to cover detours and city drops. Beyond the buffer, the per-km rate for your vehicle type applies, billed transparently with no penalty charges.",
+      },
+      {
+        q: "Which outstation destinations can I book?",
+        a: "From Bangalore, fares are listed for routes across Karnataka, Telangana / Andhra, Tamil Nadu, Kerala and Goa / Maharashtra. Hyderabad has its own route list. Switch city using the selector at the top, then pick a destination tab in the outstation section.",
+      },
+    ],
+  },
+  {
+    label: "Fleet & Chauffeurs",
+    questions: [
+      {
+        q: "How big is the fleet and how new are the cars?",
+        a: `We have ${FLEET_SIZE} cars, and every car is a ${MIN_MODEL_YEAR} or newer model, so you ride in a clean, comfortable and reliable vehicle.`,
+      },
+      {
+        q: "Are your chauffeurs verified?",
+        a: "Yes. Our chauffeurs are background-checked, uniformed and trained for safe highway and city driving.",
+      },
+      {
+        q: "Are the cars air-conditioned and clean?",
+        a: "Yes. All vehicles are air-conditioned and are sanitized and inspected before every trip.",
+      },
+      {
+        q: "Will I know my driver and car before pickup?",
+        a: "Yes. Driver details and cab information are shared with you before your pickup.",
+      },
+    ],
+  },
+  {
+    label: "Cancellation & Support",
+    questions: [
+      {
+        q: "What is the cancellation policy for airport and local cabs?",
+        a: "Cancellation is free up to 24 hours before the scheduled pickup. Within 24 hours of pickup, a 25% cancellation charge applies and 75% is refunded to your original payment method. No-shows, or cancellations after the driver has been dispatched, are not eligible for a refund.",
+      },
+      {
+        q: "What is the cancellation policy for outstation cabs?",
+        a: "Cancellation is free up to 24 hours before the scheduled pickup. Within 24 hours of pickup, the advance booking fee is non-refundable. No-shows, or cancellations after the driver has been dispatched, are not eligible for a refund.",
+      },
+      {
+        q: "Can I change my pickup time or destination after booking?",
+        a: "Changes are possible subject to availability. Message our team on WhatsApp with your booking details, and any fare difference is shared with you before the change is confirmed.",
+      },
+      {
+        q: "How do I get help during my trip?",
+        a: "Our support team is available 24/7. You can reach them on WhatsApp for help at any point during your journey.",
+      },
+    ],
+  },
+];
+
 interface HomeFAQProps {
-  variant?: "default" | "outstation-cabs" | "experiences" | "startup-community";
+  variant?: "default" | "outstation-cabs" | "premium-cabs" | "experiences" | "startup-community";
+  /** Emit FAQPage JSON-LD for every question in this variant (not only the open tab). */
+  withSchema?: boolean;
 }
 
-const HomeFAQ = ({ variant = "default" }: HomeFAQProps) => {
+const HomeFAQ = ({ variant = "default", withSchema = false }: HomeFAQProps) => {
   const [activeCategory, setActiveCategory] = useState(0);
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const faqCategories =
     variant === "outstation-cabs"
       ? outstationCabFaqCategories
-      : variant === "experiences"
-        ? experiencesFaqCategories
-        : variant === "startup-community"
-          ? startupCommunityFaqCategories
-          : defaultFaqCategories;
+      : variant === "premium-cabs"
+        ? premiumCabFaqCategories
+        : variant === "experiences"
+          ? experiencesFaqCategories
+          : variant === "startup-community"
+            ? startupCommunityFaqCategories
+            : defaultFaqCategories;
 
   const questions = faqCategories[activeCategory].questions;
 
+  const faqSchema = withSchema
+    ? {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: faqCategories.flatMap((cat) =>
+          cat.questions.map((item) => ({
+            "@type": "Question",
+            name: item.q,
+            acceptedAnswer: { "@type": "Answer", text: item.a },
+          })),
+        ),
+      }
+    : null;
+
   return (
     <section className="container mx-auto px-4 py-16">
+      {faqSchema && (
+        <Helmet>
+          <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
+        </Helmet>
+      )}
       <motion.div
         initial={{ opacity: 0 }}
         whileInView={{ opacity: 1 }}
@@ -259,6 +399,7 @@ const HomeFAQ = ({ variant = "default" }: HomeFAQProps) => {
                 <div key={`${activeCategory}-${i}`}>
                   <button
                     onClick={() => setOpenIndex(isOpen ? null : i)}
+                    aria-expanded={isOpen}
                     className="w-full flex items-center justify-between py-5 px-1 text-left group"
                   >
                     <span className="text-base font-medium text-foreground pr-4 group-hover:text-primary-text transition-colors">

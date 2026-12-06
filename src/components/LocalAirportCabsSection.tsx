@@ -868,7 +868,7 @@ export default function LocalAirportCabsSection() {
   );
 
   return (
-    <section className="py-6 md:py-10 px-4">
+    <section id="book-a-cab" className="py-6 md:py-10 px-4 scroll-mt-24">
       <div className="w-full md:w-[90%] max-w-5xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 20 }}

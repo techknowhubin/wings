@@ -509,10 +509,10 @@ const LandingPage = () => {
       )}
 
       {/* Local & Airport Cabs Section */}
-      <LocalAirportCabsSection />
+      <LocalAirportCabsSection showAutomatedCalculator={false} />
 
       {/* Cab Fare Section */}
-      <CabFareSection withContainer />
+      <CabFareSection withContainer showAutomatedCalculator={false} />
 
       {/* Hotels Section */}
       {hotels.length > 0 && (

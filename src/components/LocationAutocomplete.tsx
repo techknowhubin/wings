@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { MapPin, Loader2 } from "lucide-react";
+import { MapPin, Loader2, Map as MapIcon, Crosshair, Check, X, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { loadGoogleMaps, isWithinCityArea, HYDERABAD_BBOX, BANGALORE_BBOX } from "@/lib/googleMaps";
+import { olaAutocomplete, olaPlaceDetails, olaReverseGeocode } from "@/lib/olaMaps";
 
 const MINIMAL_TILE_URL =
   "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -35,23 +38,54 @@ interface LocationAutocompleteProps {
   label: string;
   value: string;
   onChange: (data: LocationData) => void;
+  onQueryChange?: (text: string) => void;
   placeholder?: string;
   restrictToCity?: string | null;
   showMap?: boolean;
+  allowMapModal?: boolean;
+  onClear?: () => void;
   onError?: (error: string | null) => void;
 }
 
 interface PlacePrediction {
   description: string;
   placeId: string;
-  // Pre-resolved coords (Nominatim results include these; avoids a second API call)
+  // Pre-resolved coords (Nominatim / some Ola Maps results include these)
   lat?: number;
   lng?: number;
+  source?: "ola" | "google" | "osm";
+  mainText?: string;
+  secondaryText?: string;
 }
 
-const getServiceAreaError = (city: string | null | undefined) => `Airport transfers and Local transfers are available only within ${city === "bangalore" ? "Bangalore" : "Hyderabad"} city limits.`;
+const getServiceAreaError = (city: string | null | undefined) =>
+  `Service is available only within ${city === "bangalore" ? "Bangalore" : "Hyderabad"} city limits.`;
 const GEO_UNAVAILABLE_ERROR =
   "Unable to detect your current location. Please search manually.";
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function fetchWithTimeout(url: string, init?: RequestInit, ms = 4500): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // Build a clean display label from Photon feature properties
 function formatPhotonLabel(props: any): string {
@@ -86,7 +120,7 @@ async function photonSearch(
     params.set("lat", "12.9716");
     params.set("lon", "77.5946");
   }
-  const res = await fetch(`https://photon.komoot.io/api/?${params.toString()}`);
+  const res = await fetchWithTimeout(`https://photon.komoot.io/api/?${params.toString()}`, undefined, 4500);
   if (!res.ok) throw new Error(`Photon ${res.status}`);
   const data = await res.json();
   if (!data?.features?.length) return [];
@@ -123,9 +157,10 @@ async function nominatimSearch(
     params.set("viewbox", `${HYDERABAD_BBOX.lngMin},${HYDERABAD_BBOX.latMax},${HYDERABAD_BBOX.lngMax},${HYDERABAD_BBOX.latMin}`);
     params.set("bounded", "1");
   }
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://nominatim.openstreetmap.org/search?${params.toString()}`,
-    { headers: { "Accept-Language": "en" } }
+    { headers: { "Accept-Language": "en" } },
+    4500
   );
   const data = await res.json();
   if (!Array.isArray(data) || !data.length) return [];
@@ -153,28 +188,49 @@ async function openStreetMapSearch(
 }
 
 async function reverseGeocode(lat: number, lng: number): Promise<string> {
+  const coordFallback = `Pinned location near ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+  // Prefer configured maps reverse geocoding first, bounded by a strict timeout
+  try {
+    const olaAddress = await withTimeout(olaReverseGeocode(lat, lng), 3800, null);
+    if (olaAddress) return olaAddress;
+  } catch {
+    // Fall through to Google / Nominatim
+  }
+
   const googleLoaded = typeof window !== "undefined" && (window as any).google?.maps?.Geocoder;
   if (googleLoaded) {
-    return new Promise((resolve) => {
-      const geocoder = new (window as any).google.maps.Geocoder();
-      geocoder.geocode({ location: { lat, lng } }, (results: any, status: any) => {
-        if (status === "OK" && results?.[0]) {
-          resolve(results[0].formatted_address);
-        } else {
-          resolve(`Pinned location near ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+    const gAddr = await withTimeout<string | null>(
+      new Promise((resolve) => {
+        try {
+          const geocoder = new (window as any).google.maps.Geocoder();
+          geocoder.geocode({ location: { lat, lng } }, (results: any, status: any) => {
+            if (status === "OK" && results?.[0]) {
+              resolve(results[0].formatted_address);
+            } else {
+              resolve(null);
+            }
+          });
+        } catch {
+          resolve(null);
         }
-      });
-    });
+      }),
+      3500,
+      null
+    );
+    if (gAddr) return gAddr;
   }
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
-      { headers: { "Accept-Language": "en" } }
+      { headers: { "Accept-Language": "en" } },
+      4500
     );
+    if (!res.ok) return coordFallback;
     const data = await res.json();
-    return data.display_name || `Pinned location near ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    return data.display_name || coordFallback;
   } catch {
-    return `Pinned location near ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    return coordFallback;
   }
 }
 
@@ -182,9 +238,12 @@ export default function LocationAutocomplete({
   label,
   value,
   onChange,
+  onQueryChange,
   placeholder = "Search location...",
   restrictToCity = null,
   showMap = true,
+  allowMapModal = false,
+  onClear,
   onError,
 }: LocationAutocompleteProps) {
   const [query, setQuery] = useState(value);
@@ -201,7 +260,21 @@ export default function LocationAutocomplete({
   const mapInstanceRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
 
+  // Interactive Map Picker Modal State (when allowMapModal is enabled)
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [modalDraftLoc, setModalDraftLoc] = useState<LocationData | null>(null);
+  const [modalResolving, setModalResolving] = useState(false);
+  const [modalSearchText, setModalSearchText] = useState("");
+  const [modalSearchResults, setModalSearchResults] = useState<PlacePrediction[]>([]);
+  const [modalSearching, setModalSearching] = useState(false);
+  const modalMapContainerRef = useRef<HTMLDivElement>(null);
+  const modalMapInstanceRef = useRef<L.Map | null>(null);
+  const modalMarkerRef = useRef<L.Marker | null>(null);
+  const modalPickSeqRef = useRef(0);
+  const modalSearchSeqRef = useRef(0);
+
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSeqRef = useRef(0);
   const cacheRef = useRef<Record<string, PlacePrediction[]>>({});
   const googleServiceRef = useRef<{ autocomplete: any; places: any } | null>(null);
 
@@ -214,6 +287,8 @@ export default function LocationAutocomplete({
 
   const onErrorRef = useRef(onError);
   useEffect(() => { onErrorRef.current = onError; }, [onError]);
+
+  const selectedLocationRef = useRef<LocationData | null>(null);
 
   // Imperatively pan/zoom the map (Leaflet or Google)
   const panMapTo = (lat: number, lng: number, zoom = 16) => {
@@ -242,6 +317,7 @@ export default function LocationAutocomplete({
       }
     }
     setSelectedLocation(locData);
+    selectedLocationRef.current = locData;
     setServiceAreaError(null);
     onErrorRef.current?.(null);
     onChangeRef.current(locData);
@@ -255,21 +331,39 @@ export default function LocationAutocomplete({
     }
     setIsSearching(true);
     setGeoError(null);
+    let settled = false;
+    const failsafe = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setIsSearching(false);
+        setGeoError(GEO_UNAVAILABLE_ERROR);
+      }
+    }, 10500);
+
     navigator.geolocation.getCurrentPosition(
       async (position) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(failsafe);
         const { latitude, longitude } = position.coords;
-        const address = await reverseGeocode(latitude, longitude);
-        setIsSearching(false);
-        setQuery(address);
-        const locData: LocationData = { address, lat: latitude, lng: longitude };
-        const valid = await commitLocation(locData);
-        panMapTo(latitude, longitude, 16);
-        if (!valid) {
-          markerRef.current?.setPosition?.({ lat: latitude, lng: longitude });
-          markerRef.current?.setLatLng?.([latitude, longitude]);
+        try {
+          const address = await reverseGeocode(latitude, longitude);
+          setQuery(address);
+          const locData: LocationData = { address, lat: latitude, lng: longitude };
+          const valid = await commitLocation(locData);
+          panMapTo(latitude, longitude, 16);
+          if (!valid) {
+            markerRef.current?.setPosition?.({ lat: latitude, lng: longitude });
+            markerRef.current?.setLatLng?.([latitude, longitude]);
+          }
+        } finally {
+          setIsSearching(false);
         }
       },
       (error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(failsafe);
         setIsSearching(false);
         console.warn("Geolocation error:", error);
         setGeoError(GEO_UNAVAILABLE_ERROR);
@@ -284,6 +378,7 @@ export default function LocationAutocomplete({
     if (!value) {
       setQuery("");
       setSelectedLocation(null);
+      selectedLocationRef.current = null;
       setServiceAreaError(null);
       setGeoError(null);
       onErrorRef.current?.(null);
@@ -305,94 +400,172 @@ export default function LocationAutocomplete({
     });
   }, []);
 
-  const getPredictions = (input: string) => {
-    if (!input.trim() || input.length < 3) {
+  const fetchPredictionsFast = async (
+    trimmed: string,
+    cityFilter: string | null | undefined
+  ): Promise<PlacePrediction[]> => {
+    const olaRes = await withTimeout(olaAutocomplete(trimmed, cityFilter), 3800, {
+      predictions: [],
+      unconfigured: true,
+    });
+    if (!olaRes.unconfigured && olaRes.predictions.length > 0) {
+      return olaRes.predictions.map((p) => ({
+        description: p.description,
+        placeId: p.placeId,
+        lat: p.lat,
+        lng: p.lng,
+        mainText: p.mainText,
+        secondaryText: p.secondaryText,
+        source: "ola" as const,
+      }));
+    }
+
+    if (googleServiceRef.current?.autocomplete) {
+      const googleResults = await withTimeout<PlacePrediction[]>(
+        new Promise((resolve) => {
+          try {
+            googleServiceRef.current?.autocomplete.getPlacePredictions(
+              { input: trimmed, componentRestrictions: { country: "in" } },
+              (results: any[], status: any) => {
+                if (status === "OK" && Array.isArray(results) && results.length > 0) {
+                  resolve(
+                    results.map((r) => ({
+                      description: r.description,
+                      placeId: r.place_id,
+                      source: "google" as const,
+                    }))
+                  );
+                } else {
+                  resolve([]);
+                }
+              }
+            );
+          } catch {
+            resolve([]);
+          }
+        }),
+        3200,
+        []
+      );
+      if (googleResults.length > 0) return googleResults;
+    }
+
+    const osmResults = await withTimeout(openStreetMapSearch(trimmed, cityFilter), 5000, []);
+    return osmResults.map((r) => ({ ...r, source: "osm" as const }));
+  };
+
+  const getPredictions = async (input: string) => {
+    const trimmed = input.trim();
+    const seq = ++searchSeqRef.current;
+
+    if (!trimmed || trimmed.length < 2) {
+      setIsSearching(false);
       setPredictions([]);
       setShowDropdown(false);
       return;
     }
-    const cacheKey = `${restrictToCityRef.current || "default"}::${input.trim().toLowerCase()}`;
+    const cacheKey = `${restrictToCityRef.current || "default"}::${trimmed.toLowerCase()}`;
     if (cacheRef.current[cacheKey]) {
+      setIsSearching(false);
       setPredictions(cacheRef.current[cacheKey]);
-      setShowDropdown(true);
+      setShowDropdown(cacheRef.current[cacheKey].length > 0);
       return;
     }
+
     setIsSearching(true);
-    if (googleServiceRef.current?.autocomplete) {
-      googleServiceRef.current.autocomplete.getPlacePredictions(
-        { input, componentRestrictions: { country: "in" } },
-        (results: any[], status: any) => {
-          setIsSearching(false);
-          if (status === "OK" && results) {
-            const formatted = results.map((r) => ({ description: r.description, placeId: r.place_id }));
-            cacheRef.current[cacheKey] = formatted;
-            setPredictions(formatted);
-            setShowDropdown(true);
-          } else {
-            setPredictions([]);
-            setShowDropdown(false);
-          }
-        }
-      );
-    } else {
-      // No Google Maps API key — use Photon → Nominatim fallback
-      openStreetMapSearch(input, restrictToCityRef.current)
-        .then((results) => {
-          setIsSearching(false);
-          cacheRef.current[cacheKey] = results;
-          setPredictions(results);
-          setShowDropdown(results.length > 0);
-        })
-        .catch(() => {
-          setIsSearching(false);
-          setPredictions([]);
-          setShowDropdown(false);
-        });
+    try {
+      const results = await fetchPredictionsFast(trimmed, restrictToCityRef.current);
+      if (searchSeqRef.current !== seq) return;
+      cacheRef.current[cacheKey] = results;
+      setPredictions(results);
+      setShowDropdown(results.length > 0);
+    } catch {
+      if (searchSeqRef.current !== seq) return;
+      setPredictions([]);
+      setShowDropdown(false);
+    } finally {
+      if (searchSeqRef.current === seq) {
+        setIsSearching(false);
+      }
     }
   };
 
-  // Enter key / "Show on Map": commit first available prediction or do a fresh search
+  // Enter key / "Show on Map": commit first available prediction or run bounded lookup
   const handleSearchSubmit = async () => {
     const q = query.trim();
     if (!q) return;
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    const seq = ++searchSeqRef.current;
     setShowDropdown(false);
+
     if (predictions.length > 0) {
       await handleSelectPrediction(predictions[0]);
       return;
     }
-    // No cached predictions yet — search now and pick the top result
     setIsSearching(true);
     try {
-      const results = googleServiceRef.current
-        ? [] // Google Places path handled via handleSelectPrediction
-        : await openStreetMapSearch(q, restrictToCityRef.current);
+      const results = await fetchPredictionsFast(q, restrictToCityRef.current);
+      if (searchSeqRef.current !== seq) return;
       setIsSearching(false);
       if (results.length > 0) {
         await handleSelectPrediction(results[0]);
       }
     } catch {
-      setIsSearching(false);
+      if (searchSeqRef.current === seq) setIsSearching(false);
+    } finally {
+      if (searchSeqRef.current === seq) setIsSearching(false);
     }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setQuery(val);
+    onQueryChange?.(val);
     setGeoError(null); // typing a new address clears stale GPS error
     if (!val) {
+      searchSeqRef.current++;
+      setIsSearching(false);
+      setPredictions([]);
+      setShowDropdown(false);
       setServiceAreaError(null);
+      setSelectedLocation(null);
+      selectedLocationRef.current = null;
       onErrorRef.current?.(null);
+      onClear?.();
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      return;
     }
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    debounceTimer.current = setTimeout(() => getPredictions(val), 400);
+    debounceTimer.current = setTimeout(() => {
+      void getPredictions(val);
+    }, 220);
+  };
+
+  const handleClearInput = () => {
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    searchSeqRef.current++;
+    setIsSearching(false);
+    setQuery("");
+    onQueryChange?.("");
+    setPredictions([]);
+    setShowDropdown(false);
+    setGeoError(null);
+    setServiceAreaError(null);
+    setSelectedLocation(null);
+    selectedLocationRef.current = null;
+    onErrorRef.current?.(null);
+    onClear?.();
   };
 
   const handleSelectPrediction = async (prediction: PlacePrediction) => {
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    searchSeqRef.current++;
     setQuery(prediction.description);
     setShowDropdown(false);
 
-    // Nominatim (and future pre-resolved) results already carry coords
+    // Pre-resolved coordinates (Nominatim / Photon / Ola Maps autocomplete payloads with lat/lng)
     if (prediction.lat !== undefined && prediction.lng !== undefined) {
+      setIsSearching(false);
       const locData: LocationData = {
         address: prediction.description,
         lat: prediction.lat,
@@ -408,32 +581,84 @@ export default function LocationAutocomplete({
       return;
     }
 
-    // Google Places — need a second call to resolve coords
+    // Place Details when lat/lng wasn't included in autocomplete payload
     setIsSearching(true);
-    if (googleServiceRef.current?.places) {
-      googleServiceRef.current.places.getDetails(
-        { placeId: prediction.placeId, fields: ["geometry", "formatted_address", "name"] },
-        async (place: any, status: any) => {
-          setIsSearching(false);
-          if (status === "OK" && place?.geometry?.location) {
-            const lat = place.geometry.location.lat();
-            const lng = place.geometry.location.lng();
-            const address = place.formatted_address || place.name || prediction.description;
-            setQuery(address);
-            const locData: LocationData = { address, lat, lng, placeId: prediction.placeId };
-            const valid = await commitLocation(locData);
-            panMapTo(lat, lng, 16);
-            if (!valid) {
-              markerRef.current?.setPosition?.({ lat, lng });
-              markerRef.current?.setLatLng?.([lat, lng]);
-            }
-          } else {
-            setIsSearching(false);
-            console.error("Failed to get place details:", status);
+    try {
+      if (prediction.source === "ola") {
+        const details = await withTimeout(olaPlaceDetails(prediction.placeId), 4000, null);
+        if (details) {
+          const address = details.address || prediction.description;
+          setQuery(address);
+          const locData: LocationData = {
+            address,
+            lat: details.lat,
+            lng: details.lng,
+            placeId: details.placeId,
+          };
+          const valid = await commitLocation(locData);
+          panMapTo(details.lat, details.lng, 16);
+          if (!valid) {
+            markerRef.current?.setPosition?.({ lat: details.lat, lng: details.lng });
+            markerRef.current?.setLatLng?.([details.lat, details.lng]);
           }
+          return;
         }
+      }
+
+      if (googleServiceRef.current?.places) {
+        const gDetails = await withTimeout<LocationData | null>(
+          new Promise((resolve) => {
+            try {
+              googleServiceRef.current?.places.getDetails(
+                { placeId: prediction.placeId, fields: ["geometry", "formatted_address", "name"] },
+                (place: any, status: any) => {
+                  if (status === "OK" && place?.geometry?.location) {
+                    const lat = place.geometry.location.lat();
+                    const lng = place.geometry.location.lng();
+                    const address = place.formatted_address || place.name || prediction.description;
+                    resolve({ address, lat, lng, placeId: prediction.placeId });
+                  } else {
+                    resolve(null);
+                  }
+                }
+              );
+            } catch {
+              resolve(null);
+            }
+          }),
+          4000,
+          null
+        );
+        if (gDetails) {
+          setQuery(gDetails.address);
+          const valid = await commitLocation(gDetails);
+          panMapTo(gDetails.lat, gDetails.lng, 16);
+          if (!valid) {
+            markerRef.current?.setPosition?.({ lat: gDetails.lat, lng: gDetails.lng });
+            markerRef.current?.setLatLng?.([gDetails.lat, gDetails.lng]);
+          }
+          return;
+        }
+      }
+
+      // Final fallback via OSM search by description
+      const fallback = await withTimeout(
+        openStreetMapSearch(prediction.description, restrictToCityRef.current),
+        4000,
+        []
       );
-    } else {
+      if (fallback.length > 0 && fallback[0].lat !== undefined && fallback[0].lng !== undefined) {
+        const locData: LocationData = {
+          address: prediction.description || fallback[0].description,
+          lat: fallback[0].lat,
+          lng: fallback[0].lng,
+          placeId: prediction.placeId,
+        };
+        setQuery(locData.address);
+        await commitLocation(locData);
+        panMapTo(locData.lat, locData.lng, 16);
+      }
+    } finally {
       setIsSearching(false);
     }
   };
@@ -646,16 +871,255 @@ export default function LocationAutocomplete({
     };
   }, []);
 
+  // Interactive Map Modal lifecycle (when allowMapModal = true & user opens Map Picker)
+  useEffect(() => {
+    if (!allowMapModal || !mapModalOpen) {
+      setModalResolving(false);
+      setModalSearchResults([]);
+      if (modalMapInstanceRef.current && typeof modalMapInstanceRef.current.remove === "function") {
+        try {
+          modalMapInstanceRef.current.remove();
+        } catch {
+          // Ignore map cleanup error
+        }
+      }
+      modalMapInstanceRef.current = null;
+      modalMarkerRef.current = null;
+      return;
+    }
+
+    const currentSel = selectedLocationRef.current;
+    const startLat =
+      currentSel?.lat ??
+      (restrictToCity === "bangalore" ? 12.9716 : restrictToCity === "hyderabad" ? 17.385 : 12.9716);
+    const startLng =
+      currentSel?.lng ??
+      (restrictToCity === "bangalore" ? 77.5946 : restrictToCity === "hyderabad" ? 78.4867 : 77.5946);
+
+    if (currentSel) {
+      setModalDraftLoc(currentSel);
+    } else {
+      setModalDraftLoc(null);
+    }
+
+    let cancelled = false;
+    let invTimer1: number | undefined;
+    let invTimer2: number | undefined;
+
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      const container = modalMapContainerRef.current;
+      if (!container) return;
+
+      if (modalMapInstanceRef.current && typeof modalMapInstanceRef.current.remove === "function") {
+        try {
+          modalMapInstanceRef.current.remove();
+        } catch {
+          // Ignore map cleanup error
+        }
+      }
+
+      const map = L.map(container, {
+        center: [startLat, startLng],
+        zoom: currentSel ? 15 : 12,
+        zoomControl: true,
+        attributionControl: false,
+      });
+
+      L.tileLayer(MINIMAL_TILE_URL, {
+        attribution: MINIMAL_TILE_ATTRIBUTION,
+        maxZoom: 19,
+      }).addTo(map);
+
+      if (restrictToCityRef.current) {
+        const bbox =
+          restrictToCityRef.current === "bangalore" ? BANGALORE_BBOX : HYDERABAD_BBOX;
+        map.setMaxBounds([
+          [bbox.latMin, bbox.lngMin],
+          [bbox.latMax, bbox.lngMax],
+        ]);
+      }
+
+      const marker = L.marker([startLat, startLng], {
+        draggable: true,
+        icon: LEAFLET_PIN_ICON,
+      }).addTo(map);
+
+      const pickCoords = async (lat: number, lng: number) => {
+        const pickSeq = ++modalPickSeqRef.current;
+        setModalResolving(true);
+        try {
+          const addr = await reverseGeocode(lat, lng);
+          if (cancelled || modalPickSeqRef.current !== pickSeq) return;
+          setModalDraftLoc({ address: addr, lat, lng });
+        } finally {
+          if (!cancelled && modalPickSeqRef.current === pickSeq) {
+            setModalResolving(false);
+          }
+        }
+      };
+
+      map.on("click", (e: L.LeafletMouseEvent) => {
+        marker.setLatLng(e.latlng);
+        void pickCoords(e.latlng.lat, e.latlng.lng);
+      });
+
+      marker.on("dragend", (e: L.LeafletEvent) => {
+        const ll = (e.target as L.Marker).getLatLng();
+        void pickCoords(ll.lat, ll.lng);
+      });
+
+      modalMapInstanceRef.current = map;
+      modalMarkerRef.current = marker;
+
+      invTimer1 = window.setTimeout(() => map.invalidateSize?.(), 120);
+      invTimer2 = window.setTimeout(() => map.invalidateSize?.(), 320);
+
+      if (!currentSel) {
+        void pickCoords(startLat, startLng);
+      }
+    }, 60);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (invTimer1) window.clearTimeout(invTimer1);
+      if (invTimer2) window.clearTimeout(invTimer2);
+    };
+  }, [allowMapModal, mapModalOpen, restrictToCity]);
+
+  const handleModalLocate = () => {
+    if (typeof window === "undefined" || !navigator.geolocation) {
+      setGeoError(GEO_UNAVAILABLE_ERROR);
+      return;
+    }
+    const pickSeq = ++modalPickSeqRef.current;
+    setModalResolving(true);
+    let settled = false;
+    const failsafe = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        if (modalPickSeqRef.current === pickSeq) setModalResolving(false);
+        setGeoError(GEO_UNAVAILABLE_ERROR);
+      }
+    }, 10500);
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(failsafe);
+        const { latitude, longitude } = pos.coords;
+        modalMapInstanceRef.current?.setView?.([latitude, longitude], 16);
+        modalMarkerRef.current?.setLatLng?.([latitude, longitude]);
+        try {
+          const addr = await reverseGeocode(latitude, longitude);
+          if (modalPickSeqRef.current === pickSeq) {
+            setModalDraftLoc({ address: addr, lat: latitude, lng: longitude });
+          }
+        } finally {
+          if (modalPickSeqRef.current === pickSeq) {
+            setModalResolving(false);
+          }
+        }
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(failsafe);
+        if (modalPickSeqRef.current === pickSeq) {
+          setModalResolving(false);
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleModalSearch = async (text: string) => {
+    const q = text.trim();
+    if (q.length < 2) {
+      setModalSearchResults([]);
+      setModalSearching(false);
+      return;
+    }
+    const seq = ++modalSearchSeqRef.current;
+    setModalSearching(true);
+    try {
+      const results = await fetchPredictionsFast(q, restrictToCityRef.current);
+      if (modalSearchSeqRef.current === seq) {
+        setModalSearchResults(results);
+      }
+    } finally {
+      if (modalSearchSeqRef.current === seq) {
+        setModalSearching(false);
+      }
+    }
+  };
+
+  const handleSelectModalSearchResult = async (p: PlacePrediction) => {
+    setModalSearchResults([]);
+    setModalSearchText(p.description);
+    if (p.lat !== undefined && p.lng !== undefined) {
+      modalMapInstanceRef.current?.setView?.([p.lat, p.lng], 16);
+      modalMarkerRef.current?.setLatLng?.([p.lat, p.lng]);
+      setModalDraftLoc({ address: p.description, lat: p.lat, lng: p.lng, placeId: p.placeId });
+      return;
+    }
+    const pickSeq = ++modalPickSeqRef.current;
+    setModalResolving(true);
+    try {
+      const fallback = await withTimeout(
+        openStreetMapSearch(p.description, restrictToCityRef.current),
+        4000,
+        []
+      );
+      if (modalPickSeqRef.current !== pickSeq) return;
+      if (fallback.length > 0 && fallback[0].lat !== undefined && fallback[0].lng !== undefined) {
+        const { lat, lng } = fallback[0];
+        modalMapInstanceRef.current?.setView?.([lat, lng], 16);
+        modalMarkerRef.current?.setLatLng?.([lat, lng]);
+        setModalDraftLoc({ address: p.description, lat, lng, placeId: p.placeId });
+      }
+    } finally {
+      if (modalPickSeqRef.current === pickSeq) setModalResolving(false);
+    }
+  };
+
+  const handleConfirmModalLocation = async () => {
+    if (!modalDraftLoc) return;
+    setQuery(modalDraftLoc.address);
+    onQueryChange?.(modalDraftLoc.address);
+    const valid = await commitLocation(modalDraftLoc);
+    if (valid) {
+      setMapModalOpen(false);
+    }
+  };
+
   // Only service area failures drive red styling + block booking
   const hasServiceError = !!serviceAreaError;
 
   return (
     <div className="relative space-y-2">
-      <div className="flex justify-between items-center">
-        <Label className="text-sm font-semibold text-[#005445]">{label}</Label>
-        {restrictToCity && (
-          <span className="text-[10px] font-bold text-white bg-[#005445] px-2 py-0.5 rounded-md">Service Area: {restrictToCity === "bangalore" ? "Bangalore" : "Hyderabad"} Only</span>
-        )}
+      <div className="flex justify-between items-center gap-2">
+        <Label className="text-sm font-semibold text-[#005445] dark:text-[#E5F76D]">{label}</Label>
+        <div className="flex items-center gap-1.5">
+          {allowMapModal && (
+            <button
+              type="button"
+              onClick={() => setMapModalOpen(true)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#005445]/10 hover:bg-[#005445]/20 text-[#005445] dark:bg-[#E5F76D]/15 dark:text-[#E5F76D] transition-colors"
+              title="Select exact location from Map"
+            >
+              <MapIcon className="h-3 w-3" />
+              Pick on Map
+            </button>
+          )}
+          {restrictToCity && (
+            <span className="text-[10px] font-bold text-white bg-[#005445] px-2 py-0.5 rounded-md">
+              {restrictToCity === "bangalore" ? "Bangalore" : "Hyderabad"}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="relative flex items-center">
@@ -663,35 +1127,60 @@ export default function LocationAutocomplete({
         <Input
           value={query}
           onChange={handleInputChange}
-          onFocus={() => { if (predictions.length > 0) setShowDropdown(true); }}
+          onFocus={() => {
+            if (predictions.length > 0) {
+              setShowDropdown(true);
+            }
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); handleSearchSubmit(); }
+            if (e.key === "Enter") { e.preventDefault(); void handleSearchSubmit(); }
             if (e.key === "Escape") { setShowDropdown(false); }
           }}
           placeholder={placeholder}
           className={`pl-9 pr-24 h-10 text-sm rounded-xl transition-colors ${hasServiceError ? "border-red-400 focus-visible:ring-red-400" : "border-[#e2e8f0]"}`}
         />
-        {isSearching && (
-          <Loader2 className="absolute right-20 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
-        )}
+        {isSearching ? (
+          <Loader2 className="absolute right-[78px] top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-muted-foreground pointer-events-none" />
+        ) : query.trim().length > 0 ? (
+          <button
+            type="button"
+            onClick={handleClearInput}
+            aria-label="Clear location"
+            className="absolute right-[74px] top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={handleLocateUser}
-          className="absolute right-2 px-2.5 py-1 text-[11px] font-semibold text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-lg flex items-center gap-1 transition-all"
+          className="absolute right-2 px-2 py-1 text-[11px] font-semibold text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-lg flex items-center gap-1 transition-all"
         >
           📍 Locate
         </button>
 
         {showDropdown && predictions.length > 0 && (
-          <div className="absolute top-full z-[2000] w-full mt-1 bg-white border border-[#e2e8f0] rounded-xl shadow-xl max-h-64 overflow-y-auto">
+          <div className="absolute top-full z-[2000] w-full mt-1 bg-white dark:bg-popover border border-[#e2e8f0] dark:border-border rounded-xl shadow-xl max-h-64 overflow-y-auto">
             {predictions.map((p, idx) => (
               <div
-                key={idx}
-                onClick={() => handleSelectPrediction(p)}
-                className="px-3 py-3 text-sm hover:bg-muted cursor-pointer border-b last:border-0 border-[#e2e8f0] flex items-start gap-2 active:bg-muted"
+                key={`${p.placeId}-${idx}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  void handleSelectPrediction(p);
+                }}
+                className="px-3 py-2.5 text-sm hover:bg-muted cursor-pointer border-b last:border-0 border-[#e2e8f0] dark:border-border flex items-start gap-2 active:bg-muted"
               >
                 <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-[#005445]" />
-                <span className="leading-snug">{p.description}</span>
+                <div className="min-w-0">
+                  <p className="leading-snug font-medium text-foreground truncate">
+                    {p.mainText || p.description}
+                  </p>
+                  {p.secondaryText && (
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {p.secondaryText}
+                    </p>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -757,6 +1246,116 @@ export default function LocationAutocomplete({
 
       {showDropdown && (
         <div className="fixed inset-0 z-40" onClick={() => setShowDropdown(false)} />
+      )}
+
+      {/* Interactive Map Location Picker Dialog */}
+      {allowMapModal && (
+        <Dialog open={mapModalOpen} onOpenChange={setMapModalOpen}>
+          <DialogContent className="sm:max-w-lg p-4 sm:p-5 gap-3 rounded-2xl">
+            <DialogHeader>
+              <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
+                <MapIcon className="h-4 w-4 text-[#005445]" />
+                Select {label.replace(/\s*\*$/, "")} on Map
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Search an area, tap anywhere on the map, or drag the green pin to select an exact location.
+              </DialogDescription>
+            </DialogHeader>
+
+            {/* Quick Area Search inside Map Picker */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+              <Input
+                value={modalSearchText}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setModalSearchText(val);
+                  void handleModalSearch(val);
+                }}
+                placeholder={
+                  restrictToCity === "bangalore"
+                    ? "Search area in Bangalore (e.g. Indiranagar, Hebbal)..."
+                    : "Search city, landmark, or area..."
+                }
+                className="pl-8 pr-8 h-9 text-xs rounded-xl"
+              />
+              {modalSearching && (
+                <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-muted-foreground" />
+              )}
+              {modalSearchResults.length > 0 && (
+                <div className="absolute top-full left-0 right-0 z-[2100] mt-1 bg-white dark:bg-popover border border-border rounded-xl shadow-xl max-h-44 overflow-y-auto">
+                  {modalSearchResults.map((item, idx) => (
+                    <button
+                      key={`${item.placeId}-${idx}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        void handleSelectModalSearchResult(item);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-muted border-b last:border-0 border-border flex items-start gap-2"
+                    >
+                      <MapPin className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[#005445]" />
+                      <span className="truncate">{item.description}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="relative h-[280px] sm:h-[320px] w-full rounded-xl overflow-hidden border border-border">
+              <div ref={modalMapContainerRef} className="w-full h-full" />
+              <button
+                type="button"
+                onClick={handleModalLocate}
+                className="absolute bottom-3 right-3 z-[1000] px-3 py-1.5 rounded-full bg-white shadow-md border border-border text-xs font-semibold text-[#005445] flex items-center gap-1.5 hover:bg-muted"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                Current GPS
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Selected Location Name
+              </p>
+              {modalResolving ? (
+                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#005445]" />
+                  Resolving location address...
+                </p>
+              ) : (
+                <p className="text-xs sm:text-sm font-semibold text-foreground leading-snug">
+                  {modalDraftLoc?.address || "Tap map or drag pin to choose exact spot"}
+                </p>
+              )}
+              {serviceAreaError && (
+                <p className="text-[11px] text-red-500 font-medium pt-0.5">
+                  {serviceAreaError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMapModalOpen(false)}
+                className="rounded-xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={!modalDraftLoc || modalResolving}
+                onClick={() => void handleConfirmModalLocation()}
+                className="rounded-xl bg-[#005445] hover:bg-[#004438] text-white font-bold"
+              >
+                <Check className="h-4 w-4 mr-1.5 text-[#E5F76D]" />
+                Confirm Location
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

@@ -81,6 +81,7 @@ export default function AdminLayout() {
         { label: 'Experience Coupons', to: '/admin/experiences/coupons', icon: Tag },
         { label: 'Experience Bookings', to: '/admin/package-bookings', icon: CalendarCheck },
         { label: 'Manual Experience Bookings', to: '/admin/experiences/manual-bookings', icon: CalendarCheck },
+        { label: 'Flocks & Group Trips', to: '/admin/flocks', icon: Users },
       ],
     },
     {

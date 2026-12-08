@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { SecurityCard } from '@/components/SecurityCard';
 import { WhatsAppMessagesSection } from '@/components/admin/WhatsAppMessagesSection';
+import CabFareSettingsCard from '@/components/admin/CabFareSettingsCard';
 
 // ─── Default settings (used when DB row doesn't exist yet) ───────────────────
 const DEFAULTS = {
@@ -764,6 +765,8 @@ ON CONFLICT (id) DO NOTHING;`}
           </Button>
         </div>
       </SettingSection>
+
+      <CabFareSettingsCard />
     </div>
   );
 }

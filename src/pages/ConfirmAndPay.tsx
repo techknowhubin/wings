@@ -1481,8 +1481,25 @@ const ConfirmAndPay = () => {
             <div className="space-y-2 text-sm border-t border-border pt-4">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-medium text-foreground">{booking.currencySymbol}{formatAmount(fullBaseAmount)}</span>
+                <span className="font-medium text-foreground">
+                  {booking.currencySymbol}
+                  {formatAmount(
+                    booking.serviceFee > 0
+                      ? Math.max(booking.subtotal - hostDiscountAmount, 0)
+                      : fullBaseAmount
+                  )}
+                </span>
               </div>
+
+              {booking.serviceFee > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Platform Fee</span>
+                  <span className="font-medium text-foreground">
+                    {booking.currencySymbol}
+                    {formatAmount(booking.serviceFee)}
+                  </span>
+                </div>
+              )}
 
               {booking.cabDetails && booking.cabDetails.parking_charge > 0 && (
                 <div className="flex items-center justify-between">

@@ -1,10 +1,10 @@
 import React from 'react';
 import './CabFareKPIs.css';
 
-const CabFareKPIs: React.FC = () => {
+const CabFareKPIs: React.FC<{ split?: boolean }> = ({ split = false }) => {
   return (
-    <div className="kpi-wrapper my-8">
-      <div className="kpi-grid">
+    <div className="kpi-wrapper my-6">
+      <div className={`kpi-grid ${split ? "kpi-grid-split" : ""}`}>
         {/* Card 1: Per KM Rate */}
         <div className="kpi-card dark">
           <div className="kpi-label">Affordable Rate card</div>

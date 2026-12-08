@@ -25,6 +25,11 @@ import {
 } from "@/lib/cabTiming";
 import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
+import AutomatedCabFareCalculator, {
+  CalculatorMode,
+  CalculatorPrefillPayload,
+} from "@/components/AutomatedCabFareCalculator";
+import { CabFareSettings, DEFAULT_CAB_FARE_SETTINGS, calculateCabPlatformFee, fetchCabFareSettings } from "@/lib/olaMaps";
 
 
 type BookingType = "Airport Transfer" | "4 Hours Local" | "8 Hours Local";
@@ -59,7 +64,17 @@ const VEHICLES = [
   { type: "SUV" as const, img: suvImg, desc: "7 seats · Premium" },
 ];
 
-export default function LocalAirportCabsSection() {
+interface LocalAirportCabsSectionProps {
+  externalPrefill?: CalculatorPrefillPayload | null;
+  calculatorAllowedModes?: CalculatorMode[];
+  showAutomatedCalculator?: boolean;
+}
+
+export default function LocalAirportCabsSection({
+  externalPrefill = null,
+  calculatorAllowedModes = ["local", "airport"],
+  showAutomatedCalculator = true,
+}: LocalAirportCabsSectionProps = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { selectedCity } = useCity();
@@ -68,6 +83,11 @@ export default function LocalAirportCabsSection() {
   const [airports, setAirports] = useState<AirportConfig[]>(DEFAULT_AIRPORTS);
   const [detectedAirport, setDetectedAirport] = useState<AirportConfig | null>(null);
   const [airportParkingCharge, setAirportParkingCharge] = useState<number>(350);
+  const [fareSettings, setFareSettings] = useState<CabFareSettings>(DEFAULT_CAB_FARE_SETTINGS);
+
+  useEffect(() => {
+    fetchCabFareSettings().then(setFareSettings);
+  }, []);
 
   // Returns the airport that matches the traveller's selected city.
   // Falls back to HYD for Hyderabad or when no city is set.
@@ -349,12 +369,20 @@ export default function LocalAirportCabsSection() {
       });
   }, [pickupCoords, dropCoords, activeBookingType]);
 
-  // Pricing calculations
+  // Pricing calculations (synced with unified cab_fare_settings.airport_rates)
   const getAirportFares = (vehicle: "Sedan" | "MUV" | "SUV") => {
     const airport = detectedAirport || airports[0] || DEFAULT_AIRPORTS[0];
-    const baseFare = airport.base_fares[vehicle] ?? (vehicle === "Sedan" ? 1099 : vehicle === "MUV" ? 1699 : 2299);
-    const includedDistance = airport.included_distance_km ?? 35;
-    const perKmRate = airport.extra_km_rates[vehicle] ?? (vehicle === "Sedan" ? 14 : vehicle === "MUV" ? 18 : 24);
+    const airportRates = fareSettings.airport_rates;
+    const baseFare =
+      airportRates?.rates?.[vehicle]?.base_fare ??
+      airport.base_fares[vehicle] ??
+      (vehicle === "Sedan" ? 1099 : vehicle === "MUV" ? 1699 : 2299);
+    const includedDistance =
+      airportRates?.included_distance_km ?? airport.included_distance_km ?? 35;
+    const perKmRate =
+      airportRates?.rates?.[vehicle]?.extra_km_rate ??
+      airport.extra_km_rates[vehicle] ??
+      (vehicle === "Sedan" ? 14 : vehicle === "MUV" ? 18 : 24);
 
     const actualDistance = distanceKm || 0;
     let extraDistance = 0;
@@ -365,7 +393,10 @@ export default function LocalAirportCabsSection() {
       extraCharges = parseFloat((extraDistance * perKmRate).toFixed(2));
     }
 
-    const parkingCharge = tripSubType === "pickup" ? airportParkingCharge : 0;
+    const parkingCharge =
+      tripSubType === "pickup"
+        ? (airportRates?.pickup_parking_charge ?? airportParkingCharge)
+        : 0;
     const totalFare = parseFloat((baseFare + extraCharges + parkingCharge).toFixed(2));
 
     return {
@@ -379,17 +410,32 @@ export default function LocalAirportCabsSection() {
     };
   };
 
-  const getBookingFare = (vehicle: "Sedan" | "MUV" | "SUV") => {
-    if (activeBookingType === "Airport Transfer") {
-      return getAirportFares(vehicle).totalFare;
+  const getLocalHourlyPrice = (bookingType: BookingType, vehicle: "Sedan" | "MUV" | "SUV") => {
+    const rate = fareSettings.local_rates?.[vehicle];
+    if (bookingType === "4 Hours Local" && rate?.pkg_4h_40km) {
+      return rate.pkg_4h_40km;
     }
-    return PRICING[activeBookingType!].prices[vehicle];
+    if (bookingType === "8 Hours Local" && rate?.pkg_8h_80km) {
+      return rate.pkg_8h_80km;
+    }
+    return PRICING[bookingType].prices[vehicle];
+  };
+
+  const getBookingFare = (vehicle: "Sedan" | "MUV" | "SUV") => {
+    const isAirport = activeBookingType === "Airport Transfer";
+    const baseFare = isAirport
+      ? getAirportFares(vehicle).totalFare
+      : getLocalHourlyPrice(activeBookingType!, vehicle);
+    const fee = calculateCabPlatformFee(baseFare, fareSettings, isAirport ? "airport" : "local");
+    return baseFare + fee;
   };
 
   const buildWhatsAppUrl = () => {
     if (!pickedVehicle || !activeBookingType) return "";
     const isAirport = activeBookingType === "Airport Transfer";
-    const fare = isAirport ? getAirportFares(pickedVehicle).totalFare : PRICING[activeBookingType].prices[pickedVehicle];
+    const baseFare = isAirport ? getAirportFares(pickedVehicle).totalFare : getLocalHourlyPrice(activeBookingType, pickedVehicle);
+    const platformFee = calculateCabPlatformFee(baseFare, fareSettings, isAirport ? "airport" : "local");
+    const fare = baseFare + platformFee;
     const formattedDate = travelDate ? format(new Date(travelDate), "dd MMM yyyy") : "—";
 
     const tripTypeLabel = isAirport
@@ -411,6 +457,7 @@ export default function LocalAirportCabsSection() {
       `• *Vehicle Type:* ${pickedVehicle}\n` +
       (specialInstructions ? `• *Special Instructions:* ${specialInstructions}\n` : "") +
       (isAirport && tripSubType === "pickup" ? `• *Parking Charges:* ₹${airportParkingCharge}\n` : "") +
+      (platformFee > 0 ? `• *Platform Fee:* ₹${platformFee.toLocaleString()}\n` : "") +
       `• *Total Fare:* ₹${fare.toLocaleString()}*\n\n` +
       `Please confirm availability. Thank you!`;
 
@@ -421,7 +468,9 @@ export default function LocalAirportCabsSection() {
     if (!travelDate || !pickedVehicle || !activeBookingType || !pickupAddress) return;
 
     const isAirport = activeBookingType === "Airport Transfer";
-    const fare = isAirport ? getAirportFares(pickedVehicle).totalFare : PRICING[activeBookingType].prices[pickedVehicle];
+    const baseFare = isAirport ? getAirportFares(pickedVehicle).totalFare : getLocalHourlyPrice(activeBookingType, pickedVehicle);
+    const platformFee = calculateCabPlatformFee(baseFare, fareSettings, isAirport ? "airport" : "local");
+    const fare = baseFare + platformFee;
     const distanceIncluded = isAirport ? `${getAirportFares(pickedVehicle).includedDistance} KM` : PRICING[activeBookingType].distance;
 
     const bookingSourceMap: Record<BookingType, 'airport_transfer' | 'local_4hrs' | 'local_8hrs'> = {
@@ -442,14 +491,14 @@ export default function LocalAirportCabsSection() {
         pickedVehicle === "Sedan" ? sedanImg : pickedVehicle === "MUV" ? muvImg : suvImg,
       currencySymbol: "₹",
       unitLabel: "Trip",
-      unitPrice: fare,
+      unitPrice: baseFare,
       quantity: 1,
       startDate: new Date(travelDate).toISOString(),
       endDate: new Date(travelDate).toISOString(),
       description: `${pickupAddress} → ${dropAddress} · ${distanceIncluded}`,
-      subtotal: fare,
+      subtotal: baseFare,
       discount: 0,
-      serviceFee: 0,
+      serviceFee: platformFee,
       total: fare,
       bookingSource,
       cabDetails: {
@@ -780,11 +829,19 @@ export default function LocalAirportCabsSection() {
                           <span className="font-semibold text-[#005445]">{durationMins} mins</span>
                         </div>
                       )}
+                      {calculateCabPlatformFee(getAirportFares(pickedVehicle).totalFare, fareSettings, "airport") > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Platform Fee</span>
+                          <span className="font-semibold text-[#005445]">
+                            ₹{calculateCabPlatformFee(getAirportFares(pickedVehicle).totalFare, fareSettings, "airport")}
+                          </span>
+                        </div>
+                      )}
 
                       <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1 bg-gradient-to-r from-emerald-50/50 to-teal-50/50 px-2 py-1 rounded">
                         <span className="font-bold text-sm md:text-base text-[#005445]">Total Payable</span>
                         <span className="font-bold text-lg md:text-xl text-[#005445]">
-                          ₹{getAirportFares(pickedVehicle).totalFare}
+                          ₹{getBookingFare(pickedVehicle)}
                         </span>
                       </div>
                     </>
@@ -807,7 +864,7 @@ export default function LocalAirportCabsSection() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Base Fare</span>
-                    <span className="font-semibold text-[#005445]">₹{PRICING[activeBookingType].prices[pickedVehicle]}</span>
+                    <span className="font-semibold text-[#005445]">₹{getLocalHourlyPrice(activeBookingType, pickedVehicle)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Extra KM</span>
@@ -817,10 +874,18 @@ export default function LocalAirportCabsSection() {
                     <span className="text-muted-foreground">Extra Waiting</span>
                     <span className="text-xs text-amber-600 font-semibold">Additional charges apply Rs. 100/Hour</span>
                   </div>
+                  {calculateCabPlatformFee(getLocalHourlyPrice(activeBookingType, pickedVehicle), fareSettings, "local") > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Platform Fee</span>
+                      <span className="font-semibold text-[#005445]">
+                        ₹{calculateCabPlatformFee(getLocalHourlyPrice(activeBookingType, pickedVehicle), fareSettings, "local")}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1">
                     <span className="font-bold text-sm md:text-base text-[#005445]">Estimated Total</span>
                     <span className="font-bold text-lg md:text-xl text-[#005445]">
-                      ₹{PRICING[activeBookingType].prices[pickedVehicle]}
+                      ₹{getBookingFare(pickedVehicle)}
                     </span>
                   </div>
                 </div>
@@ -903,7 +968,9 @@ export default function LocalAirportCabsSection() {
                   <span className="text-[7.5px] sm:text-[9px] font-medium leading-[1.05] text-white/90 drop-shadow-sm shrink-0 pb-[2px] sm:pb-[3px]">
                     Starting<br />from
                   </span>
-                  <p className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,099</p>
+                  <p className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">
+                    ₹{(fareSettings.airport_rates?.rates?.Sedan?.base_fare || 1099).toLocaleString("en-IN")}
+                  </p>
                 </div>
                 <button
                   onClick={() => openBookingFor("Airport Transfer")}
@@ -929,7 +996,9 @@ export default function LocalAirportCabsSection() {
                   <span className="text-[7.5px] sm:text-[9px] font-medium leading-[1.05] text-white/90 drop-shadow-sm shrink-0 pb-[2px] sm:pb-[3px]">
                     Starting<br />from
                   </span>
-                  <p className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">₹1,399</p>
+                  <p className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">
+                    ₹{(fareSettings.local_rates?.Sedan?.pkg_4h_40km || 1399).toLocaleString("en-IN")}
+                  </p>
                 </div>
                 <button
                   onClick={() => openBookingFor("4 Hours Local")}
@@ -953,6 +1022,20 @@ export default function LocalAirportCabsSection() {
             />
           ))}
         </div>
+
+        {showAutomatedCalculator && (
+          <div className="mt-8">
+            <AutomatedCabFareCalculator
+              id="cab-instant-quote"
+              defaultMode="local"
+              allowModeSwitch={true}
+              allowedModes={calculatorAllowedModes}
+              externalPrefill={externalPrefill}
+              title="Instant Cab Fare Calculator"
+              subtitle="Search pickup and drop to get automated Outstation, Local Hourly, Point-to-Point, or Airport Transfer quotes."
+            />
+          </div>
+        )}
       </div>
     </section>
   );

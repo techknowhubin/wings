@@ -21,6 +21,7 @@ import {
 } from "@/lib/cabTiming";
 import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
+import { CabFareSettings, DEFAULT_CAB_FARE_SETTINGS, calculateCabPlatformFee } from "@/lib/olaMaps";
 import "./CabFareCard.css";
 
 // Import local destination images for the ticket design
@@ -60,10 +61,11 @@ interface CabFareCardProps {
   oneWaySuvDiscountedPrice?: number;
   imageUrl?: string;
   delay?: number;
-  variant?: "previous" | "ticket";
+  variant?: "previous" | "ticket" | "split";
   oneWayBufferKm?: number;
   roundTripBufferKm?: number;
   placeType?: string;
+  fareSettings?: CabFareSettings;
 }
 
 // Map destination codes to high-quality images for the ticket layout
@@ -147,7 +149,10 @@ const CabFareCard = ({
   oneWayBufferKm,
   roundTripBufferKm,
   placeType,
+  fareSettings: fareSettingsProp,
 }: CabFareCardProps) => {
+  const effectiveFareSettings = fareSettingsProp ?? DEFAULT_CAB_FARE_SETTINGS;
+  const oneWayAllowed = effectiveFareSettings.outstation_one_way_enabled;
   const navigate = useNavigate();
   const { user } = useAuth();
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
@@ -155,7 +160,15 @@ const CabFareCard = ({
   const [selectedCabType, setSelectedCabType] = useState<"Sedan" | "MUV" | "SUV">("Sedan");
   const [pickedVehicle, setPickedVehicle] = useState<"Sedan" | "MUV" | "SUV" | null>(null);
   const [travelTime, setTravelTime] = useState("06:00");
-  const [selectedTripType, setSelectedTripType] = useState<"One Way" | "Round Trip">("Round Trip");
+  const [selectedTripType, setSelectedTripType] = useState<"One Way" | "Round Trip">(
+    oneWayAllowed ? "Round Trip" : "Round Trip"
+  );
+
+  useEffect(() => {
+    if (!oneWayAllowed && selectedTripType === "One Way") {
+      setSelectedTripType("Round Trip");
+    }
+  }, [oneWayAllowed, selectedTripType]);
   const [travelDate, setTravelDate] = useState(format(addDays(new Date(), 1), "yyyy-MM-dd"));
   const [returnDate, setReturnDate] = useState(format(addDays(new Date(), 2), "yyyy-MM-dd"));
   const [customerName, setCustomerName] = useState("");
@@ -364,9 +377,13 @@ const CabFareCard = ({
     setIsVehicleSelectOpen(true);
   };
 
+  const effectiveTripType: "One Way" | "Round Trip" = oneWayAllowed ? selectedTripType : "Round Trip";
+
   const handleOnlinePayment = () => {
     if (!travelDate) return;
-    const fare = getFareForType(selectedCabType, selectedTripType);
+    const fare = getFareForType(selectedCabType, effectiveTripType);
+    const platformFee = calculateCabPlatformFee(fare, effectiveFareSettings, "outstation");
+    const grandTotal = fare + platformFee;
 
     const stateStr = variant === "ticket" ? "Telangana" : "Andhra Pradesh";
 
@@ -374,30 +391,31 @@ const CabFareCard = ({
       listingType: "vehicle" as const,
       listingCouponType: "cabs" as const,
       hostId: adminHostId || "00000000-0000-0000-0000-000000000000",
-      listingTitle: `Outstation Cab - ${selectedCabType} (${selectedTripType})`,
+      listingTitle: `Outstation Cab - ${selectedCabType} (${effectiveTripType})`,
       listingImage: selectedCabType === "Sedan" ? sedanImg : selectedCabType === "MUV" ? muvImg : suvImg,
       currencySymbol: "₹",
       unitLabel: "Trip",
       unitPrice: fare,
       quantity: 1,
       startDate: new Date(travelDate).toISOString(),
-      endDate: new Date(selectedTripType === "Round Trip" ? returnDate : travelDate).toISOString(),
+      endDate: new Date(effectiveTripType === "Round Trip" ? returnDate : travelDate).toISOString(),
       description: `${fromCity} to ${toCity} - Distance: ${distance}`,
       subtotal: fare,
       discount: 0,
-      serviceFee: 0,
-      total: fare,
+      serviceFee: platformFee,
+      total: grandTotal,
       cabDetails: {
         booking_source: "outstation_cab",
         pickup_location: fromCity,
         drop_location: toCity,
         travel_date: travelDate,
         pickup_time: travelTime,
-        return_date: selectedTripType === "Round Trip" ? returnDate : undefined,
+        return_date: effectiveTripType === "Round Trip" ? returnDate : undefined,
         cab_type: selectedCabType,
-        fare_amount: fare,
+        fare_amount: grandTotal,
+        platform_fee: platformFee,
         state: stateStr,
-        distance_km: selectedTripType === "Round Trip" ? roundTripDistance : oneWayDistance,
+        distance_km: effectiveTripType === "Round Trip" ? roundTripDistance : oneWayDistance,
       }
     };
 
@@ -460,20 +478,26 @@ const CabFareCard = ({
             >
               {/* Trip Type Toggle */}
               <div className="flex items-center justify-center">
-                <div className="flex items-center bg-muted/50 rounded-full p-1 border border-border/50 gap-1">
-                  <button
-                    onClick={() => setSelectedTripType("One Way")}
-                    className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${selectedTripType === "One Way" ? "bg-[#005445] shadow-sm text-white" : "text-muted-foreground hover:text-[#005445]"}`}
-                  >
-                    ONE WAY
-                  </button>
-                  <button
-                    onClick={() => setSelectedTripType("Round Trip")}
-                    className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${selectedTripType === "Round Trip" ? "bg-[#005445] shadow-sm text-white" : "text-muted-foreground hover:text-[#005445]"}`}
-                  >
-                    ROUND TRIP
-                  </button>
-                </div>
+                {oneWayAllowed ? (
+                  <div className="flex items-center bg-muted/50 rounded-full p-1 border border-border/50 gap-1">
+                    <button
+                      onClick={() => setSelectedTripType("One Way")}
+                      className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${effectiveTripType === "One Way" ? "bg-[#005445] shadow-sm text-white" : "text-muted-foreground hover:text-[#005445]"}`}
+                    >
+                      ONE WAY
+                    </button>
+                    <button
+                      onClick={() => setSelectedTripType("Round Trip")}
+                      className={`px-4 md:px-5 py-1.5 md:py-2 rounded-full text-xs md:text-sm font-bold transition-all ${effectiveTripType === "Round Trip" ? "bg-[#005445] shadow-sm text-white" : "text-muted-foreground hover:text-[#005445]"}`}
+                    >
+                      ROUND TRIP
+                    </button>
+                  </div>
+                ) : (
+                  <span className="px-4 py-1.5 rounded-full text-xs font-bold bg-[#005445] text-white">
+                    ROUND TRIP ONLY
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2 md:gap-4">
@@ -507,16 +531,24 @@ const CabFareCard = ({
                 <div className="flex justify-between"><span className="text-muted-foreground">Distance</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `${oneWayDistance} km` : `${roundTripDistance} km`}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Buffer Included</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `+ ${oneWayBuffer} km` : `+ ${bufferDistance} km`}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Vehicle</span><span className="font-semibold text-[#005445]">{pickedVehicle}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Trip</span><span className="font-semibold text-[#005445]">{selectedTripType}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Trip</span><span className="font-semibold text-[#005445]">{effectiveTripType}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Pickup Time</span><span className="font-semibold text-[#005445]">{travelTime || "—"}</span></div>
+                {calculateCabPlatformFee(getFareForType(pickedVehicle, effectiveTripType), effectiveFareSettings, "outstation") > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Platform Fee</span>
+                    <span className="font-semibold text-[#005445]">
+                      ₹{calculateCabPlatformFee(getFareForType(pickedVehicle, effectiveTripType), effectiveFareSettings, "outstation").toLocaleString()}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1">
                   <span className="font-bold text-sm md:text-base text-[#005445] flex items-center">Estimated Fare</span>
                   <div className="flex items-center gap-2">
                     <span className="text-xs md:text-sm text-muted-foreground line-through">
-                      ₹{getOriginalFareForType(pickedVehicle, selectedTripType).toLocaleString()}
+                      ₹{(getOriginalFareForType(pickedVehicle, effectiveTripType) + calculateCabPlatformFee(getFareForType(pickedVehicle, effectiveTripType), effectiveFareSettings, "outstation")).toLocaleString()}
                     </span>
                     <span className="font-bold text-lg md:text-xl text-[#005445]">
-                      ₹{getFareForType(pickedVehicle, selectedTripType).toLocaleString()}*
+                      ₹{(getFareForType(pickedVehicle, effectiveTripType) + calculateCabPlatformFee(getFareForType(pickedVehicle, effectiveTripType), effectiveFareSettings, "outstation")).toLocaleString()}*
                     </span>
                   </div>
                 </div>
@@ -591,15 +623,23 @@ const CabFareCard = ({
             <div className="flex justify-between"><span className="text-muted-foreground">Distance</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `${oneWayDistance} km` : `${distance}`}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Buffer Included</span><span className="font-semibold text-[#005445]">{selectedTripType === "One Way" ? `+ ${oneWayBuffer} km` : `+ ${bufferDistance} km`}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Vehicle</span><span className="font-semibold text-[#005445]">{selectedCabType}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Trip Type</span><span className="font-semibold text-[#005445]">{selectedTripType}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Trip Type</span><span className="font-semibold text-[#005445]">{effectiveTripType}</span></div>
+            {calculateCabPlatformFee(getFareForType(selectedCabType, effectiveTripType), effectiveFareSettings, "outstation") > 0 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Platform Fee</span>
+                <span className="font-semibold text-[#005445]">
+                  ₹{calculateCabPlatformFee(getFareForType(selectedCabType, effectiveTripType), effectiveFareSettings, "outstation").toLocaleString()}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between border-t border-[#e2e8f0] pt-2 mt-1">
               <span className="font-bold text-sm md:text-base text-[#005445] flex items-center">Estimated Fare</span>
               <div className="flex items-center gap-2">
                 <span className="text-xs md:text-sm text-muted-foreground line-through">
-                  ₹{getOriginalFareForType(selectedCabType, selectedTripType).toLocaleString()}
+                  ₹{(getOriginalFareForType(selectedCabType, effectiveTripType) + calculateCabPlatformFee(getFareForType(selectedCabType, effectiveTripType), effectiveFareSettings, "outstation")).toLocaleString()}
                 </span>
                 <span className="font-bold text-lg md:text-xl text-[#005445]">
-                  ₹{getFareForType(selectedCabType, selectedTripType).toLocaleString()}*
+                  ₹{(getFareForType(selectedCabType, effectiveTripType) + calculateCabPlatformFee(getFareForType(selectedCabType, effectiveTripType), effectiveFareSettings, "outstation")).toLocaleString()}*
                 </span>
               </div>
             </div>
@@ -634,6 +674,114 @@ const CabFareCard = ({
       </DialogContent>
     </Dialog>
   );
+
+  // ────────────────────────────────────────────────────────────────
+  // COMPACT SPLIT-WIDTH STYLE RENDERER (variant === "split")
+  // Preserves exact "previous" 3-part card design tuned for Right Column width
+  // ────────────────────────────────────────────────────────────────
+  if (variant === "split") {
+    return (
+      <>
+        {vehicleSelectDialog}
+        {bookingDialog}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay }}
+          className="bg-card border border-border rounded-2xl shadow-sm hover:shadow-md transition-shadow overflow-hidden w-full max-w-full"
+        >
+          <div className="flex items-center w-full relative min-h-[100px] sm:min-h-[112px]">
+            {/* From */}
+            <div className="flex-1 p-2.5 sm:p-4 flex flex-col items-center justify-center text-center min-w-0">
+              <p className="text-sm sm:text-base font-bold text-foreground leading-tight truncate max-w-full">
+                {fromCode}
+              </p>
+              <p
+                className="text-[10px] sm:text-xs text-muted-foreground leading-tight mt-0.5 truncate max-w-full"
+                title={fromCity}
+              >
+                {fromCity}
+              </p>
+            </div>
+
+            {/* Car icon + distance */}
+            <div className="flex flex-col items-center px-1.5 sm:px-3 py-3 shrink-0">
+              <p className="text-[8px] sm:text-[9px] font-bold text-muted-foreground tracking-wider uppercase mb-1">
+                {oneWayAllowed ? "ONE WAY" : "ROUND TRIP"}
+              </p>
+              <div className="flex items-center gap-1">
+                <div className="w-3 sm:w-6 h-[1px] border-t border-dashed border-primary/30" />
+                <img
+                  src={carIcon}
+                  alt="Car"
+                  className="h-5 w-8 sm:h-8 sm:w-12 object-contain shrink-0"
+                />
+                <div className="w-3 sm:w-6 h-[1px] border-t border-dashed border-primary/30" />
+              </div>
+              <p className="text-[9px] sm:text-xs text-muted-foreground mt-1 font-medium whitespace-nowrap">
+                {distance}
+              </p>
+            </div>
+
+            {/* To */}
+            <div className="flex-1 p-2.5 sm:p-4 flex flex-col items-center justify-center text-center min-w-0">
+              <p className="text-sm sm:text-base font-bold text-foreground leading-tight truncate max-w-full">
+                {toCode}
+              </p>
+              <p
+                className="text-[10px] sm:text-xs text-muted-foreground leading-tight mt-0.5 truncate max-w-full"
+                title={toCity}
+              >
+                {toCity}
+              </p>
+              {placeType && (
+                <span
+                  style={{
+                    fontSize: "9px",
+                    backgroundColor: "#E5F76D",
+                    color: "#1A3C34",
+                    padding: "2px 6px",
+                    borderRadius: "99px",
+                    textTransform: "uppercase",
+                    marginTop: "4px",
+                    fontWeight: "bold",
+                    display: "inline-block",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {placeType}
+                </span>
+              )}
+            </div>
+
+            {/* Price and Book Now */}
+            <div className="p-2.5 sm:p-3.5 self-stretch flex flex-col items-center justify-center bg-[#064e3b] border-l border-emerald-900 shadow-inner shrink-0 gap-1.5 w-[108px] sm:w-[126px]">
+              <div className="flex flex-col items-center text-center text-white w-full">
+                <span className="opacity-80 text-[9px] sm:text-[10px] font-semibold whitespace-nowrap">
+                  Base Fare
+                </span>
+                <span className="text-[9px] sm:text-[10px] text-white/60 line-through mt-0.5 whitespace-nowrap">
+                  ₹{displaySedanOneWayOriginal.toLocaleString()}
+                </span>
+                <span className="font-bold text-[#E5F76E] text-sm sm:text-base whitespace-nowrap leading-tight">
+                  ₹{effectiveSedanOneWay.toLocaleString()}
+                </span>
+              </div>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openVehicleSelect("Round Trip");
+                }}
+                className="w-full px-2.5 py-1.5 bg-[#E5F76E] text-gray-900 text-[10px] sm:text-xs font-bold rounded-full hover:bg-[#d4e85e] transition-colors whitespace-nowrap"
+              >
+                Book Now
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      </>
+    );
+  }
 
   // ────────────────────────────────────────────────────────────────
   // PREVIOUS (ORIGINAL) STYLE RENDERER

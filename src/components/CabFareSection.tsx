@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import CabFareCard from "./CabFareCard";
 import CabFareKPIs from "./CabFareKPIs";
+import AutomatedCabFareCalculator from "./AutomatedCabFareCalculator";
+import { CabFareSettings, DEFAULT_CAB_FARE_SETTINGS, fetchCabFareSettings } from "@/lib/olaMaps";
 import { useCity } from "@/contexts/CityContext";
 
 export type OriginCity = "hyderabad" | "bangalore";
@@ -553,11 +555,16 @@ const parseGvizPayload = (payload: any): FareData[] => {
 };
 
 interface CabFareSectionProps {
-  variant?: "previous" | "ticket";
+  variant?: "previous" | "ticket" | "split";
   withContainer?: boolean;
+  showAutomatedCalculator?: boolean;
 }
 
-const CabFareSection = ({ variant = "previous", withContainer = false }: CabFareSectionProps) => {
+const CabFareSection = ({
+  variant = "previous",
+  withContainer = false,
+  showAutomatedCalculator = true,
+}: CabFareSectionProps) => {
   const { selectedCity } = useCity();
   // Outstation cab journeys originate from Bangalore
   const currentCity: OriginCity = 'bangalore';
@@ -566,6 +573,11 @@ const CabFareSection = ({ variant = "previous", withContainer = false }: CabFare
   const [selectedState, setSelectedState] = useState<DestinationState>(defaultState);
   const [cabFares, setCabFares] = useState<Record<OriginCity, Record<DestinationState, FareData[]>>>(emptyCityFares);
   const [loading, setLoading] = useState(true);
+  const [fareSettings, setFareSettings] = useState<CabFareSettings>(DEFAULT_CAB_FARE_SETTINGS);
+
+  useEffect(() => {
+    fetchCabFareSettings().then(setFareSettings);
+  }, []);
 
   useEffect(() => {
     setSelectedState(currentCity === 'bangalore' ? 'karnataka' : 'telangana');
@@ -649,29 +661,64 @@ const CabFareSection = ({ variant = "previous", withContainer = false }: CabFare
   const originCityName = currentCity === 'bangalore' ? 'Bangalore' : 'Hyderabad';
 
   return (
-    <section className="py-8 md:py-16 px-[5%] md:px-4 bg-muted/30">
-      <div className={withContainer ? "container mx-auto px-4" : "md:container md:mx-auto md:max-w-6xl"}>
+    <section
+      className={
+        variant === "split"
+          ? "py-6 sm:py-8 px-4 sm:px-6 bg-muted/30"
+          : "py-8 md:py-16 px-[5%] md:px-4 bg-muted/30"
+      }
+    >
+      <div
+        className={
+          variant === "split"
+            ? "w-full"
+            : withContainer
+            ? "container mx-auto px-4"
+            : "md:container md:mx-auto md:max-w-6xl"
+        }
+      >
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="text-center mb-8"
+          className="text-center mb-6"
         >
-          <h2 className="text-3xl font-bold text-foreground mb-4">
+          <h2
+            className={
+              variant === "split"
+                ? "text-2xl sm:text-3xl font-bold text-foreground mb-2"
+                : "text-3xl font-bold text-foreground mb-4"
+            }
+          >
             Premium Outstation Cabs from {originCityName}
           </h2>
-          <p className="text-lg text-muted-foreground mb-8">
+          <p
+            className={
+              variant === "split"
+                ? "text-sm sm:text-base text-muted-foreground mb-6"
+                : "text-lg text-muted-foreground mb-8"
+            }
+          >
             Curated outstation rentals for the modern explorer. Don't just book a cab, Book an experience with our handpicked outstation rides.
           </p>
 
-          <CabFareKPIs />
+          <CabFareKPIs split={variant === "split"} />
 
-          <div className="flex flex-wrap justify-center gap-3">
+          {showAutomatedCalculator && (
+            <AutomatedCabFareCalculator
+              defaultMode="outstation"
+              allowModeSwitch={false}
+              title="Instant Outstation Cab Quote"
+              subtitle="Search any origin & destination for live road distance and automated one-way or round-trip fares."
+            />
+          )}
+
+          <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
             {cityStateOrder[currentCity].map((state) => (
               <button
                 key={state}
                 onClick={() => setSelectedState(state)}
-                className={`px-6 py-2.5 rounded-full font-medium transition-all ${
+                className={`px-4 sm:px-6 py-2 rounded-full text-xs sm:text-sm font-medium transition-all ${
                   selectedState === state
                     ? "bg-primary text-primary-foreground shadow-lg"
                     : "bg-card text-foreground border border-border hover:bg-accent"
@@ -727,6 +774,7 @@ const CabFareSection = ({ variant = "previous", withContainer = false }: CabFare
                       {...fare}
                       delay={index * 0.05}
                       variant={variant}
+                      fareSettings={fareSettings}
                     />
                   ))}
               </div>
@@ -740,6 +788,7 @@ const CabFareSection = ({ variant = "previous", withContainer = false }: CabFare
                       {...fare}
                       delay={index * 0.05}
                       variant={variant}
+                      fareSettings={fareSettings}
                     />
                   ))}
               </div>
@@ -751,6 +800,7 @@ const CabFareSection = ({ variant = "previous", withContainer = false }: CabFare
                     {...fare}
                     delay={index * 0.05}
                     variant={variant}
+                    fareSettings={fareSettings}
                   />
                 ))}
               </div>
@@ -762,7 +812,11 @@ const CabFareSection = ({ variant = "previous", withContainer = false }: CabFare
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.3 }}
-              className="grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-4"
+              className={
+                variant === "split"
+                  ? "grid grid-cols-1 2xl:grid-cols-2 items-start gap-3.5"
+                  : "grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-4"
+              }
             >
               {activeStateFares.map((fare, index) => (
                 <CabFareCard
@@ -770,6 +824,7 @@ const CabFareSection = ({ variant = "previous", withContainer = false }: CabFare
                   {...fare}
                   delay={index * 0.05}
                   variant={variant}
+                  fareSettings={fareSettings}
                 />
               ))}
             </motion.div>

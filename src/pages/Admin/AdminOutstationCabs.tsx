@@ -13,6 +13,7 @@ import { Car, CheckCircle2, TrendingUp, Clock, MapPin, User, FileText, IndianRup
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { safeDecrypt } from '@/lib/crypto';
+import CabFareSettingsCard from '@/components/admin/CabFareSettingsCard';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -106,14 +107,29 @@ export default function AdminOutstationCabs() {
                                    .reduce((sum, b) => sum + Number(b.fare_amount || 0), 0) || 0;
   const avgBookingValue = completedTrips > 0 ? revenueGenerated / completedTrips : 0;
 
+  const [showFareSettings, setShowFareSettings] = useState(false);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
-          <Car className="h-6 w-6 text-[#005445]" /> Outstation Cabs
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">Monitor all Outstation Cab bookings.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
+            <Car className="h-6 w-6 text-[#005445]" /> Outstation Cabs
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">Monitor all Outstation Cab bookings &amp; automated cab rates.</p>
+        </div>
+        <Button
+          type="button"
+          variant={showFareSettings ? "default" : "outline"}
+          onClick={() => setShowFareSettings((s) => !s)}
+          className={showFareSettings ? "bg-[#005445] hover:bg-[#004438] text-white" : "border-[#005445]/30 text-[#005445]"}
+        >
+          <MapPin className="h-4 w-4 mr-1.5" />
+          {showFareSettings ? "Hide Fare & API Settings" : "Cab Rate Card & API Settings"}
+        </Button>
       </div>
+
+      {showFareSettings && <CabFareSettingsCard />}
 
       {/* Analytics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

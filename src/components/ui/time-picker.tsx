@@ -79,7 +79,7 @@ export function TimePickerPopover({
             className
           )}
         >
-          <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <Clock className="h-4 w-4 text-[#005445] dark:text-primary shrink-0" />
           <span className="truncate font-medium">{value || placeholder}</span>
         </button>
       </PopoverTrigger>

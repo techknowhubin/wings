@@ -1,0 +1,1216 @@
+import { supabase } from "@/integrations/supabase/client";
+
+export type OutstationCabCategory =
+  | "Sedan"
+  | "MUV"
+  | "SUV"
+  | "Tempo Traveller"
+  | "Urbania";
+
+export type LocalCabCategory = "Sedan" | "MUV" | "SUV";
+
+export interface OutstationRateRule {
+  round_trip_per_km: number;
+  one_way_per_km: number;
+  base_min_fare: number;
+  one_way_enabled?: boolean;
+}
+
+export interface LocalRateRule {
+  pkg_4h_40km: number;
+  pkg_8h_80km: number;
+  pkg_12h_120km: number;
+  extra_km_rate: number;
+  extra_hr_rate: number;
+  p2p_base: number;
+  p2p_included_km: number;
+  p2p_per_km: number;
+}
+
+export type PlatformFeeModule = "outstation" | "local" | "airport";
+
+export interface PlatformFeeRule {
+  enabled: boolean;
+  mode: "percent" | "flat";
+  value: number;
+}
+
+export interface AirportCategoryRate {
+  base_fare: number;
+  extra_km_rate: number;
+}
+
+export interface AirportRatesConfig {
+  included_distance_km: number;
+  pickup_parking_charge: number;
+  rates: Record<LocalCabCategory, AirportCategoryRate>;
+}
+
+export type CabSliderServiceKey = "airport" | "outstation" | "local" | "p2p";
+
+export interface PremiumCabSlideItem {
+  id: string;
+  enabled: boolean;
+  service: CabSliderServiceKey;
+  pill: string;
+  imageUrl: string;
+  alt: string;
+  headline: string;
+  subline: string;
+  description: string;
+  ctaLabel?: string;
+  ctaLink?: string;
+}
+
+export interface PremiumCabsSliderConfig {
+  autoplay_enabled: boolean;
+  autoplay_interval_sec: number;
+  show_service_pills: boolean;
+  show_thumbnails: boolean;
+  slides: PremiumCabSlideItem[];
+}
+
+export const DEFAULT_PREMIUM_CABS_SLIDER: PremiumCabsSliderConfig = {
+  autoplay_enabled: true,
+  autoplay_interval_sec: 5.5,
+  show_service_pills: true,
+  show_thumbnails: true,
+  slides: [
+    {
+      id: "slide-airport",
+      enabled: true,
+      service: "airport",
+      pill: "Airport Cabs",
+      imageUrl: "",
+      alt: "Xplorwing Airport Transfer Cabs",
+      headline: "Xplorwing Airport Transfers",
+      subline: "Hyderabad (RGIA) · Bangalore (KIA) · Major Indian Airports",
+      description:
+        "Guaranteed on-time pickups and terminal drops with live flight tracking, transparent 35 km included slabs, and sanitized sedans, MUVs, and SUVs.",
+      ctaLabel: "",
+      ctaLink: "",
+    },
+    {
+      id: "slide-outstation",
+      enabled: true,
+      service: "outstation",
+      pill: "Outstation",
+      imageUrl: "",
+      alt: "Xplorwing Outstation Highway Cabs",
+      headline: "Xplorwing Intercity Outstation",
+      subline: "Curated Weekend Escapes · Corporate Intercity · Multi-Stop Tours",
+      description:
+        "Travel comfortably across states with verified highway chauffeurs, optional stops in between, and transparent automated per-km billing.",
+      ctaLabel: "",
+      ctaLink: "",
+    },
+    {
+      id: "slide-local",
+      enabled: true,
+      service: "local",
+      pill: "Local Hourly",
+      imageUrl: "",
+      alt: "Xplorwing Local Hourly Cab Rentals",
+      headline: "Xplorwing City Hourly Rentals",
+      subline: "Flexible 4h / 40km · 8h / 80km · 12h / 120km Packages",
+      description:
+        "Keep a dedicated chauffeur-driven cab at your disposal for meetings, shopping visits, weddings, or city sightseeing without booking separate point trips.",
+      ctaLabel: "",
+      ctaLink: "",
+    },
+    {
+      id: "slide-p2p",
+      enabled: true,
+      service: "p2p",
+      pill: "P2P Rides",
+      imageUrl: "",
+      alt: "Xplorwing Point-to-Point Direct Transfers",
+      headline: "Xplorwing Point-to-Point Transfers",
+      subline: "Instant Route Pricing · Zero Hidden Surges",
+      description:
+        "Direct A-to-B rides anywhere across city corridors with exact road distance pricing locked upfront before your chauffeur departs.",
+      ctaLabel: "",
+      ctaLink: "",
+    },
+    {
+      id: "slide-exec",
+      enabled: true,
+      service: "outstation",
+      pill: "Group & Executive",
+      imageUrl: "",
+      alt: "Xplorwing Group Travel & Luxury Fleet",
+      headline: "Executive SUVs, Tempo & Urbania",
+      subline: "Sedans · Ertiga MUVs · Innova Crysta · 12–17 Seat Vans",
+      description:
+        "From solo executive travel to 17-seater Tempo Travellers and Force Urbania vans for retreats and family tours, backed by 24×7 live dispatch support.",
+      ctaLabel: "",
+      ctaLink: "",
+    },
+  ],
+};
+
+export interface CabFareSettings {
+  id: string;
+  ola_maps_enabled: boolean;
+  prefer_automated_outstation_fares: boolean;
+  outstation_one_way_enabled: boolean;
+  platform_fee_enabled: boolean;
+  platform_fee_mode: "percent" | "flat";
+  platform_fee_value: number;
+  platform_fee_outstation: boolean;
+  platform_fee_local: boolean;
+  platform_fee_airport: boolean;
+  platform_fees: Record<PlatformFeeModule, PlatformFeeRule>;
+  min_km_per_day: number;
+  driver_bata_per_day: number;
+  night_charge: number;
+  night_start_hour: number;
+  night_end_hour: number;
+  outstation_buffer_km: number;
+  outstation_rates: Record<OutstationCabCategory, OutstationRateRule>;
+  local_rates: Record<LocalCabCategory, LocalRateRule>;
+  airport_rates: AirportRatesConfig;
+  premium_cabs_slider: PremiumCabsSliderConfig;
+  updated_at?: string;
+}
+
+export const CAB_FARE_SETTINGS_ID = "00000000-0000-0000-0000-000000000001";
+
+export const DEFAULT_CAB_FARE_SETTINGS: CabFareSettings = {
+  id: CAB_FARE_SETTINGS_ID,
+  ola_maps_enabled: true,
+  prefer_automated_outstation_fares: true,
+  outstation_one_way_enabled: true,
+  platform_fee_enabled: true,
+  platform_fee_mode: "percent",
+  platform_fee_value: 5,
+  platform_fee_outstation: true,
+  platform_fee_local: true,
+  platform_fee_airport: true,
+  platform_fees: {
+    outstation: { enabled: true, mode: "percent", value: 5 },
+    local: { enabled: true, mode: "percent", value: 5 },
+    airport: { enabled: true, mode: "percent", value: 5 },
+  },
+  min_km_per_day: 300,
+  driver_bata_per_day: 500,
+  night_charge: 300,
+  night_start_hour: 22,
+  night_end_hour: 5,
+  outstation_buffer_km: 0,
+  outstation_rates: {
+    Sedan: {
+      round_trip_per_km: 13,
+      one_way_per_km: 16,
+      base_min_fare: 2200,
+      one_way_enabled: true,
+    },
+    MUV: {
+      round_trip_per_km: 16,
+      one_way_per_km: 19,
+      base_min_fare: 2800,
+      one_way_enabled: true,
+    },
+    SUV: {
+      round_trip_per_km: 19,
+      one_way_per_km: 23,
+      base_min_fare: 3400,
+      one_way_enabled: true,
+    },
+    "Tempo Traveller": {
+      round_trip_per_km: 26,
+      one_way_per_km: 30,
+      base_min_fare: 5500,
+      one_way_enabled: false,
+    },
+    Urbania: {
+      round_trip_per_km: 34,
+      one_way_per_km: 40,
+      base_min_fare: 7500,
+      one_way_enabled: false,
+    },
+  },
+  local_rates: {
+    Sedan: {
+      pkg_4h_40km: 1100,
+      pkg_8h_80km: 2100,
+      pkg_12h_120km: 3000,
+      extra_km_rate: 15,
+      extra_hr_rate: 150,
+      p2p_base: 499,
+      p2p_included_km: 10,
+      p2p_per_km: 18,
+    },
+    MUV: {
+      pkg_4h_40km: 1500,
+      pkg_8h_80km: 2700,
+      pkg_12h_120km: 3800,
+      extra_km_rate: 19,
+      extra_hr_rate: 200,
+      p2p_base: 699,
+      p2p_included_km: 10,
+      p2p_per_km: 22,
+    },
+    SUV: {
+      pkg_4h_40km: 1900,
+      pkg_8h_80km: 3400,
+      pkg_12h_120km: 4600,
+      extra_km_rate: 22,
+      extra_hr_rate: 250,
+      p2p_base: 899,
+      p2p_included_km: 10,
+      p2p_per_km: 26,
+    },
+  },
+  airport_rates: {
+    included_distance_km: 35,
+    pickup_parking_charge: 350,
+    rates: {
+      Sedan: { base_fare: 1099, extra_km_rate: 14 },
+      MUV: { base_fare: 1699, extra_km_rate: 18 },
+      SUV: { base_fare: 2299, extra_km_rate: 24 },
+    },
+  },
+  premium_cabs_slider: DEFAULT_PREMIUM_CABS_SLIDER,
+};
+
+export interface OlaPrediction {
+  placeId: string;
+  description: string;
+  mainText?: string;
+  secondaryText?: string;
+  lat?: number;
+  lng?: number;
+}
+
+export interface OlaPlaceDetails {
+  placeId: string;
+  address: string;
+  lat: number;
+  lng: number;
+}
+
+export interface OlaRouteDistance {
+  distanceKm: number;
+  durationMins: number;
+  provider: "ola_maps" | "ola_cache" | "osrm" | "haversine";
+  cached?: boolean;
+}
+
+export interface OlaMapsStatus {
+  configured: boolean;
+  authMode: "api_key" | "oauth" | "none";
+  hasApiKey: boolean;
+  hasOAuth: boolean;
+  dbConfigured?: boolean;
+  envConfigured?: boolean;
+  error?: string;
+}
+
+interface UntypedQuery {
+  select: (cols: string) => UntypedQuery;
+  eq: (col: string, val: string) => UntypedQuery;
+  maybeSingle: () => Promise<{ data: unknown; error: { message?: string } | null }>;
+  upsert: (
+    values: Record<string, unknown>,
+    options?: { onConflict?: string }
+  ) => Promise<{ error: { message?: string } | null }>;
+}
+
+function getUntypedTable(tableName: string): UntypedQuery {
+  return (supabase as unknown as { from: (name: string) => UntypedQuery }).from(
+    tableName
+  );
+}
+
+const CITY_CENTER_BIAS: Record<string, { lat: number; lng: number }> = {
+  hyderabad: { lat: 17.385, lng: 78.4867 },
+  bangalore: { lat: 12.9716, lng: 77.5946 },
+  bengaluru: { lat: 12.9716, lng: 77.5946 },
+  visakhapatnam: { lat: 17.6868, lng: 83.2185 },
+  vizag: { lat: 17.6868, lng: 83.2185 },
+  vijayawada: { lat: 16.5062, lng: 80.648 },
+  tirupati: { lat: 13.6288, lng: 79.4192 },
+  chennai: { lat: 13.0827, lng: 80.2707 },
+  mumbai: { lat: 19.076, lng: 72.8777 },
+  delhi: { lat: 28.6139, lng: 77.209 },
+  pune: { lat: 18.5204, lng: 73.8567 },
+  kochi: { lat: 9.9312, lng: 76.2673 },
+};
+
+function resolveCityBias(
+  city?: string | null
+): { lat: number; lng: number } | undefined {
+  if (!city) return undefined;
+  const key = city.trim().toLowerCase();
+  return CITY_CENTER_BIAS[key];
+}
+
+function approxDistanceKm(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number }
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(destination.lat - origin.lat);
+  const dLng = toRad(destination.lng - origin.lng);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(origin.lat)) *
+      Math.cos(toRad(destination.lat)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.max(1, Math.round(R * c * 1.3 * 10) / 10);
+}
+
+let cachedSettings: CabFareSettings | null = null;
+let cachedSettingsAt = 0;
+
+function mergeFareSettings(raw: Partial<CabFareSettings>): CabFareSettings {
+  const rawOut = (raw.outstation_rates ?? {}) as Partial<
+    Record<OutstationCabCategory, Partial<OutstationRateRule>>
+  >;
+  const defOut = DEFAULT_CAB_FARE_SETTINGS.outstation_rates;
+  const mergedOut: Record<OutstationCabCategory, OutstationRateRule> = {
+    Sedan: { ...defOut.Sedan, ...(rawOut.Sedan ?? {}) },
+    MUV: { ...defOut.MUV, ...(rawOut.MUV ?? {}) },
+    SUV: { ...defOut.SUV, ...(rawOut.SUV ?? {}) },
+    "Tempo Traveller": {
+      ...defOut["Tempo Traveller"],
+      ...(rawOut["Tempo Traveller"] ?? {}),
+    },
+    Urbania: { ...defOut.Urbania, ...(rawOut.Urbania ?? {}) },
+  };
+
+  const legacyMode: "percent" | "flat" =
+    raw.platform_fee_mode === "flat" ? "flat" : "percent";
+  const legacyValue = Number(
+    raw.platform_fee_value ?? DEFAULT_CAB_FARE_SETTINGS.platform_fee_value
+  );
+  const rawFees = (raw.platform_fees ?? {}) as Partial<
+    Record<PlatformFeeModule, Partial<PlatformFeeRule>>
+  >;
+  const buildFeeRule = (
+    mod: PlatformFeeModule,
+    legacyEnabled?: boolean
+  ): PlatformFeeRule => {
+    const incoming = rawFees[mod];
+    if (incoming && typeof incoming === "object") {
+      return {
+        enabled: incoming.enabled ?? legacyEnabled ?? true,
+        mode: incoming.mode === "flat" ? "flat" : "percent",
+        value: Number.isFinite(Number(incoming.value))
+          ? Number(incoming.value)
+          : legacyValue,
+      };
+    }
+    return {
+      enabled: legacyEnabled ?? true,
+      mode: legacyMode,
+      value: legacyValue,
+    };
+  };
+
+  return {
+    ...DEFAULT_CAB_FARE_SETTINGS,
+    ...raw,
+    outstation_one_way_enabled:
+      raw.outstation_one_way_enabled ??
+      DEFAULT_CAB_FARE_SETTINGS.outstation_one_way_enabled,
+    platform_fee_enabled:
+      raw.platform_fee_enabled ?? DEFAULT_CAB_FARE_SETTINGS.platform_fee_enabled,
+    platform_fee_mode: legacyMode,
+    platform_fee_value: legacyValue,
+    platform_fee_outstation:
+      raw.platform_fee_outstation ??
+      DEFAULT_CAB_FARE_SETTINGS.platform_fee_outstation,
+    platform_fee_local:
+      raw.platform_fee_local ?? DEFAULT_CAB_FARE_SETTINGS.platform_fee_local,
+    platform_fee_airport:
+      raw.platform_fee_airport ?? DEFAULT_CAB_FARE_SETTINGS.platform_fee_airport,
+    platform_fees: {
+      outstation: buildFeeRule("outstation", raw.platform_fee_outstation),
+      local: buildFeeRule("local", raw.platform_fee_local),
+      airport: buildFeeRule("airport", raw.platform_fee_airport),
+    },
+    outstation_rates: mergedOut,
+    local_rates: {
+      ...DEFAULT_CAB_FARE_SETTINGS.local_rates,
+      ...(raw.local_rates ?? {}),
+    },
+    airport_rates: {
+      included_distance_km: Number(
+        raw.airport_rates?.included_distance_km ??
+          DEFAULT_CAB_FARE_SETTINGS.airport_rates.included_distance_km
+      ),
+      pickup_parking_charge: Number(
+        raw.airport_rates?.pickup_parking_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.airport_rates.pickup_parking_charge
+      ),
+      rates: {
+        ...DEFAULT_CAB_FARE_SETTINGS.airport_rates.rates,
+        ...(raw.airport_rates?.rates ?? {}),
+      },
+    },
+    premium_cabs_slider: {
+      autoplay_enabled:
+        raw.premium_cabs_slider?.autoplay_enabled ??
+        DEFAULT_PREMIUM_CABS_SLIDER.autoplay_enabled,
+      autoplay_interval_sec: Math.max(
+        2,
+        Number(
+          raw.premium_cabs_slider?.autoplay_interval_sec ??
+            DEFAULT_PREMIUM_CABS_SLIDER.autoplay_interval_sec
+        )
+      ),
+      show_service_pills:
+        raw.premium_cabs_slider?.show_service_pills ??
+        DEFAULT_PREMIUM_CABS_SLIDER.show_service_pills,
+      show_thumbnails:
+        raw.premium_cabs_slider?.show_thumbnails ??
+        DEFAULT_PREMIUM_CABS_SLIDER.show_thumbnails,
+      slides:
+        Array.isArray(raw.premium_cabs_slider?.slides) &&
+        raw.premium_cabs_slider.slides.length > 0
+          ? raw.premium_cabs_slider.slides.map((s, idx) => ({
+              id: s.id || `slide-${idx + 1}`,
+              enabled: s.enabled ?? true,
+              service:
+                s.service === "outstation" ||
+                s.service === "local" ||
+                s.service === "p2p"
+                  ? s.service
+                  : "airport",
+              pill: s.pill ?? "",
+              imageUrl: s.imageUrl ?? "",
+              alt: s.alt ?? "",
+              headline: s.headline ?? "",
+              subline: s.subline ?? "",
+              description: s.description ?? "",
+              ctaLabel: s.ctaLabel ?? "",
+              ctaLink: s.ctaLink ?? "",
+            }))
+          : DEFAULT_PREMIUM_CABS_SLIDER.slides,
+    },
+  };
+}
+
+export async function fetchCabFareSettings(
+  forceRefresh = false
+): Promise<CabFareSettings> {
+  if (!forceRefresh && cachedSettings && Date.now() - cachedSettingsAt < 60_000) {
+    return cachedSettings;
+  }
+
+  try {
+    const { data, error } = await getUntypedTable("cab_fare_settings")
+      .select("*")
+      .eq("id", CAB_FARE_SETTINGS_ID)
+      .maybeSingle();
+
+    if (!error && data && typeof data === "object") {
+      cachedSettings = mergeFareSettings(data as Partial<CabFareSettings>);
+      cachedSettingsAt = Date.now();
+      return cachedSettings;
+    }
+  } catch {
+    // Fallback to defaults if migration hasn't run yet
+  }
+
+  return DEFAULT_CAB_FARE_SETTINGS;
+}
+
+export async function saveCabFareSettings(
+  settings: Partial<CabFareSettings>
+): Promise<CabFareSettings> {
+  const merged = mergeFareSettings(settings);
+  const payload: Record<string, unknown> = {
+    id: CAB_FARE_SETTINGS_ID,
+    ola_maps_enabled: merged.ola_maps_enabled,
+    prefer_automated_outstation_fares: merged.prefer_automated_outstation_fares,
+    outstation_one_way_enabled: merged.outstation_one_way_enabled,
+    platform_fee_enabled: merged.platform_fee_enabled,
+    platform_fee_mode: merged.platform_fees.outstation.mode,
+    platform_fee_value: merged.platform_fees.outstation.value,
+    platform_fee_outstation: merged.platform_fees.outstation.enabled,
+    platform_fee_local: merged.platform_fees.local.enabled,
+    platform_fee_airport: merged.platform_fees.airport.enabled,
+    platform_fees: merged.platform_fees,
+    min_km_per_day: merged.min_km_per_day,
+    driver_bata_per_day: merged.driver_bata_per_day,
+    night_charge: merged.night_charge,
+    night_start_hour: merged.night_start_hour,
+    night_end_hour: merged.night_end_hour,
+    outstation_buffer_km: merged.outstation_buffer_km,
+    outstation_rates: merged.outstation_rates,
+    local_rates: merged.local_rates,
+    airport_rates: merged.airport_rates,
+    premium_cabs_slider: merged.premium_cabs_slider,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await getUntypedTable("cab_fare_settings").upsert(payload, {
+    onConflict: "id",
+  });
+
+  if (error) {
+    throw new Error(error.message || "Failed to save cab fare settings");
+  }
+
+  cachedSettings = merged;
+  cachedSettingsAt = Date.now();
+  return merged;
+}
+
+export async function saveOlaMapsCredentials(creds: {
+  apiKey: string;
+  clientId: string;
+  clientSecret: string;
+}): Promise<void> {
+  const { error } = await getUntypedTable("ola_maps_credentials").upsert(
+    {
+      id: CAB_FARE_SETTINGS_ID,
+      api_key: creds.apiKey.trim(),
+      client_id: creds.clientId.trim(),
+      client_secret: creds.clientSecret.trim(),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "id" }
+  );
+
+  if (error) {
+    throw new Error(error.message || "Failed to save Ola Maps credentials");
+  }
+}
+
+export async function fetchOlaMapsCredentialsMask(): Promise<{
+  apiKey: string;
+  clientId: string;
+  clientSecret: string;
+}> {
+  const { data, error } = await getUntypedTable("ola_maps_credentials")
+    .select("api_key, client_id, client_secret")
+    .eq("id", CAB_FARE_SETTINGS_ID)
+    .maybeSingle();
+
+  if (error || !data || typeof data !== "object") {
+    return { apiKey: "", clientId: "", clientSecret: "" };
+  }
+
+  const row = data as {
+    api_key?: string;
+    client_id?: string;
+    client_secret?: string;
+  };
+  return {
+    apiKey: row.api_key ?? "",
+    clientId: row.client_id ?? "",
+    clientSecret: row.client_secret ?? "",
+  };
+}
+
+export async function checkOlaMapsStatus(): Promise<OlaMapsStatus> {
+  try {
+    const { data, error } = await supabase.functions.invoke("ola-maps", {
+      body: { action: "status" },
+    });
+    if (error) {
+      return {
+        configured: false,
+        authMode: "none",
+        hasApiKey: false,
+        hasOAuth: false,
+        error: error.message || "Edge function unreachable",
+      };
+    }
+    return data as OlaMapsStatus;
+  } catch (err) {
+    return {
+      configured: false,
+      authMode: "none",
+      hasApiKey: false,
+      hasOAuth: false,
+      error: err instanceof Error ? err.message : "Failed to check Ola Maps status",
+    };
+  }
+}
+
+function getClientOlaApiKey(): string {
+  const env = import.meta.env as Record<string, string | undefined>;
+  return env.VITE_OLA_MAPS_API_KEY?.trim() ?? "";
+}
+
+export async function olaAutocomplete(
+  input: string,
+  biasCity?: string | null
+): Promise<{
+  predictions: OlaPrediction[];
+  unconfigured: boolean;
+}> {
+  const trimmed = input.trim();
+  if (trimmed.length < 2) {
+    return { predictions: [], unconfigured: false };
+  }
+
+  const locationBias = resolveCityBias(biasCity);
+
+  try {
+    const { data, error } = await supabase.functions.invoke("ola-maps", {
+      body: {
+        action: "autocomplete",
+        input: trimmed,
+        location: locationBias,
+      },
+    });
+
+    if (!error && data && typeof data === "object") {
+      const payload = data as {
+        predictions?: OlaPrediction[];
+        unconfigured?: boolean;
+      };
+      if (!payload.unconfigured && Array.isArray(payload.predictions)) {
+        return {
+          predictions: payload.predictions,
+          unconfigured: false,
+        };
+      }
+      if (payload.unconfigured) {
+        const directKey = getClientOlaApiKey();
+        if (!directKey) {
+          return { predictions: [], unconfigured: true };
+        }
+      }
+    }
+  } catch {
+    // Fall through to optional client key fallback
+  }
+
+  const clientKey = getClientOlaApiKey();
+  if (clientKey) {
+    try {
+      const params = new URLSearchParams({
+        input: trimmed,
+        language: "en",
+        api_key: clientKey,
+      });
+      if (locationBias) {
+        params.set("location", `${locationBias.lat},${locationBias.lng}`);
+      }
+      const res = await fetch(
+        `https://api.olamaps.io/places/v1/autocomplete?${params.toString()}`
+      );
+      if (res.ok) {
+        const raw = (await res.json()) as {
+          predictions?: Array<{
+            place_id?: string;
+            description?: string;
+            structured_formatting?: {
+              main_text?: string;
+              secondary_text?: string;
+            };
+            geometry?: { location?: { lat?: number; lng?: number } };
+          }>;
+        };
+        const predictions: OlaPrediction[] = (raw.predictions ?? [])
+          .filter((p) => Boolean(p.place_id && p.description))
+          .slice(0, 7)
+          .map((p) => ({
+            placeId: p.place_id as string,
+            description: p.description as string,
+            mainText: p.structured_formatting?.main_text,
+            secondaryText: p.structured_formatting?.secondary_text,
+            lat: p.geometry?.location?.lat,
+            lng: p.geometry?.location?.lng,
+          }));
+        return { predictions, unconfigured: false };
+      }
+    } catch {
+      // Ignore direct fetch errors
+    }
+  }
+
+  return { predictions: [], unconfigured: true };
+}
+
+export async function olaPlaceDetails(
+  placeId: string
+): Promise<OlaPlaceDetails | null> {
+  if (!placeId) return null;
+
+  try {
+    const { data, error } = await supabase.functions.invoke("ola-maps", {
+      body: { action: "details", placeId },
+    });
+    if (!error && data && typeof data === "object") {
+      const result = data as {
+        unconfigured?: boolean;
+        lat?: number;
+        lng?: number;
+        address?: string;
+        placeId?: string;
+      };
+      if (
+        !result.unconfigured &&
+        typeof result.lat === "number" &&
+        typeof result.lng === "number"
+      ) {
+        return {
+          placeId: result.placeId ?? placeId,
+          address: result.address ?? "",
+          lat: result.lat,
+          lng: result.lng,
+        };
+      }
+    }
+  } catch {
+    // Fall through to optional client key fallback
+  }
+
+  const clientKey = getClientOlaApiKey();
+  if (clientKey) {
+    try {
+      const params = new URLSearchParams({
+        place_id: placeId,
+        api_key: clientKey,
+      });
+      const res = await fetch(
+        `https://api.olamaps.io/places/v1/details?${params.toString()}`
+      );
+      if (res.ok) {
+        const raw = (await res.json()) as {
+          result?: {
+            formatted_address?: string;
+            name?: string;
+            geometry?: { location?: { lat?: number; lng?: number } };
+          };
+        };
+        const loc = raw.result?.geometry?.location;
+        if (typeof loc?.lat === "number" && typeof loc?.lng === "number") {
+          return {
+            placeId,
+            address: raw.result?.formatted_address ?? raw.result?.name ?? "",
+            lat: loc.lat,
+            lng: loc.lng,
+          };
+        }
+      }
+    } catch {
+      // Ignore direct error
+    }
+  }
+
+  return null;
+}
+
+export async function olaReverseGeocode(
+  lat: number,
+  lng: number
+): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke("ola-maps", {
+      body: { action: "reverse-geocode", lat, lng },
+    });
+    if (!error && data && typeof data === "object") {
+      const payload = data as { address?: string; unconfigured?: boolean };
+      if (!payload.unconfigured && payload.address) {
+        return payload.address;
+      }
+    }
+  } catch {
+    // Fall through to client key
+  }
+
+  const clientKey = getClientOlaApiKey();
+  if (clientKey) {
+    try {
+      const params = new URLSearchParams({
+        latlng: `${lat},${lng}`,
+        language: "en",
+        api_key: clientKey,
+      });
+      const res = await fetch(
+        `https://api.olamaps.io/places/v1/reverse-geocode?${params.toString()}`
+      );
+      if (res.ok) {
+        const raw = (await res.json()) as {
+          results?: Array<{ formatted_address?: string }>;
+        };
+        const first = raw.results?.[0]?.formatted_address;
+        if (first) return first;
+      }
+    } catch {
+      // Ignore error
+    }
+  }
+
+  return null;
+}
+
+export async function olaRouteDistance(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  waypoints?: Array<{ lat: number; lng: number }>
+): Promise<OlaRouteDistance> {
+  const cleanWaypoints = (waypoints ?? []).filter(
+    (w) => Number.isFinite(w.lat) && Number.isFinite(w.lng)
+  );
+
+  try {
+    const { data, error } = await supabase.functions.invoke("ola-maps", {
+      body: {
+        action: "distance",
+        origin,
+        destination,
+        waypoints: cleanWaypoints,
+      },
+    });
+
+    if (!error && data && typeof data === "object") {
+      const payload = data as {
+        distanceKm?: number;
+        durationMins?: number;
+        provider?: OlaRouteDistance["provider"];
+        cached?: boolean;
+      };
+      if (
+        typeof payload.distanceKm === "number" &&
+        payload.distanceKm > 0 &&
+        typeof payload.durationMins === "number"
+      ) {
+        return {
+          distanceKm: payload.distanceKm,
+          durationMins: payload.durationMins,
+          provider: payload.provider ?? "ola_maps",
+          cached: Boolean(payload.cached),
+        };
+      }
+    }
+  } catch {
+    // Fall through to client key / Haversine
+  }
+
+  const clientKey = getClientOlaApiKey();
+  if (clientKey && cleanWaypoints.length === 0) {
+    try {
+      const params = new URLSearchParams({
+        origins: `${origin.lat},${origin.lng}`,
+        destinations: `${destination.lat},${destination.lng}`,
+        mode: "driving",
+        api_key: clientKey,
+      });
+      const res = await fetch(
+        `https://api.olamaps.io/routing/v1/distanceMatrix?${params.toString()}`
+      );
+      if (res.ok) {
+        const raw = (await res.json()) as {
+          rows?: Array<{
+            elements?: Array<{
+              distance?: number | { value?: number };
+              duration?: number | { value?: number };
+            }>;
+          }>;
+        };
+        const el = raw.rows?.[0]?.elements?.[0];
+        const distMeters =
+          typeof el?.distance === "number"
+            ? el.distance
+            : el?.distance?.value ?? 0;
+        const durSecs =
+          typeof el?.duration === "number"
+            ? el.duration
+            : el?.duration?.value ?? 0;
+        if (distMeters > 0) {
+          return {
+            distanceKm: Math.max(1, Math.round((distMeters / 1000) * 10) / 10),
+            durationMins: Math.max(5, Math.round(durSecs / 60)),
+            provider: "ola_maps",
+          };
+        }
+      }
+    } catch {
+      // Ignore client error
+    }
+  }
+
+  const chain = [origin, ...cleanWaypoints, destination];
+  let fallbackKm = 0;
+  for (let i = 0; i < chain.length - 1; i++) {
+    fallbackKm += approxDistanceKm(chain[i], chain[i + 1]);
+  }
+  fallbackKm = Math.max(1, Math.round(fallbackKm * 10) / 10);
+  return {
+    distanceKm: fallbackKm,
+    durationMins: Math.max(10, Math.round((fallbackKm / 42) * 60)),
+    provider: "haversine",
+  };
+}
+
+export function calculateCabPlatformFee(
+  baseAmount: number,
+  settings: CabFareSettings,
+  moduleType: PlatformFeeModule
+): number {
+  if (!settings.platform_fee_enabled || baseAmount <= 0) return 0;
+
+  const rule = settings.platform_fees?.[moduleType];
+  if (!rule || !rule.enabled) return 0;
+
+  const val = Math.max(0, Number(rule.value || 0));
+  if (val === 0) return 0;
+  if (rule.mode === "flat") {
+    return Math.round(val);
+  }
+  return Math.round((baseAmount * val) / 100);
+}
+
+export function isVehicleOneWayAllowed(
+  category: OutstationCabCategory,
+  settings: CabFareSettings
+): boolean {
+  if (!settings.outstation_one_way_enabled) return false;
+  const rule = settings.outstation_rates[category];
+  if (!rule) return true;
+  if (typeof rule.one_way_enabled === "boolean") return rule.one_way_enabled;
+  return category !== "Tempo Traveller" && category !== "Urbania";
+}
+
+export interface OutstationFareInput {
+  oneWayDistanceKm: number;
+  tripType: "one_way" | "round_trip";
+  days?: number;
+  pickupTime?: string; // HH:mm
+  category: OutstationCabCategory;
+  settings?: CabFareSettings;
+}
+
+export interface OutstationFareBreakdown {
+  category: OutstationCabCategory;
+  oneWayAllowed: boolean;
+  oneWayDistanceKm: number;
+  effectiveBillableKm: number;
+  days: number;
+  perKmRate: number;
+  distanceCharge: number;
+  driverBataTotal: number;
+  nightCharge: number;
+  totalFare: number;
+  platformFee: number;
+  grandTotal: number;
+  includedKmNote: string;
+}
+
+export function isNightTimeHour(
+  pickupTime: string | undefined,
+  startHour: number,
+  endHour: number
+): boolean {
+  if (!pickupTime) return false;
+  const parts = pickupTime.split(":");
+  const hour = Number(parts[0]);
+  if (Number.isNaN(hour)) return false;
+  if (startHour > endHour) {
+    return hour >= startHour || hour < endHour;
+  }
+  return hour >= startHour && hour < endHour;
+}
+
+export function calculateOutstationFare(
+  input: OutstationFareInput
+): OutstationFareBreakdown {
+  const settings = input.settings ?? DEFAULT_CAB_FARE_SETTINGS;
+  const rule =
+    settings.outstation_rates[input.category] ??
+    DEFAULT_CAB_FARE_SETTINGS.outstation_rates.Sedan;
+
+  const days = Math.max(1, Math.round(input.days ?? 1));
+  const cleanDist = Math.max(1, input.oneWayDistanceKm) + Math.max(0, settings.outstation_buffer_km);
+
+  const isRoundTrip = input.tripType === "round_trip";
+  const actualTripKm = isRoundTrip ? cleanDist * 2 : cleanDist;
+  const minBillableKm = settings.min_km_per_day * days;
+
+  // For one-way trips, charge one_way_per_km on actual one-way km (subject to base_min_fare).
+  // For round trips, standard industry minimum is days * min_km_per_day vs actual 2x km.
+  const effectiveBillableKm = isRoundTrip
+    ? Math.max(actualTripKm, minBillableKm)
+    : cleanDist;
+
+  const perKmRate = isRoundTrip ? rule.round_trip_per_km : rule.one_way_per_km;
+  const rawDistanceCharge = Math.round(effectiveBillableKm * perKmRate);
+  const distanceCharge = Math.max(rawDistanceCharge, rule.base_min_fare);
+
+  const driverBataTotal = Math.round(settings.driver_bata_per_day * days);
+  const nightCharge = isNightTimeHour(
+    input.pickupTime,
+    settings.night_start_hour,
+    settings.night_end_hour
+  )
+    ? settings.night_charge
+    : 0;
+
+  const totalFare = distanceCharge + driverBataTotal + nightCharge;
+  const platformFee = calculateCabPlatformFee(totalFare, settings, "outstation");
+  const oneWayAllowed = isVehicleOneWayAllowed(input.category, settings);
+
+  return {
+    category: input.category,
+    oneWayAllowed,
+    oneWayDistanceKm: Math.round(input.oneWayDistanceKm * 10) / 10,
+    effectiveBillableKm: Math.round(effectiveBillableKm),
+    days,
+    perKmRate,
+    distanceCharge,
+    driverBataTotal,
+    nightCharge,
+    totalFare,
+    platformFee,
+    grandTotal: totalFare + platformFee,
+    includedKmNote: isRoundTrip
+      ? `${Math.round(effectiveBillableKm)} km billed (${days} day${days > 1 ? "s" : ""} min ${settings.min_km_per_day} km/day)`
+      : `${Math.round(cleanDist)} km one-way direct fare`,
+  };
+}
+
+export type LocalPackageKey = "4h_40km" | "8h_80km" | "12h_120km" | "point_to_point";
+
+export interface LocalFareBreakdown {
+  category: LocalCabCategory;
+  packageKey: LocalPackageKey;
+  baseFare: number;
+  extraDistanceKm: number;
+  extraKmCharge: number;
+  nightCharge: number;
+  totalFare: number;
+  platformFee: number;
+  grandTotal: number;
+  label: string;
+}
+
+export function calculateLocalFare(input: {
+  category: LocalCabCategory;
+  packageKey: LocalPackageKey;
+  distanceKm?: number;
+  pickupTime?: string;
+  settings?: CabFareSettings;
+}): LocalFareBreakdown {
+  const settings = input.settings ?? DEFAULT_CAB_FARE_SETTINGS;
+  const rule =
+    settings.local_rates[input.category] ??
+    DEFAULT_CAB_FARE_SETTINGS.local_rates.Sedan;
+
+  let baseFare = rule.pkg_8h_80km;
+  let includedKm = 80;
+  let extraKmRate = rule.extra_km_rate;
+  let label = "8 Hrs / 80 KM";
+
+  if (input.packageKey === "4h_40km") {
+    baseFare = rule.pkg_4h_40km;
+    includedKm = 40;
+    label = "4 Hrs / 40 KM";
+  } else if (input.packageKey === "12h_120km") {
+    baseFare = rule.pkg_12h_120km;
+    includedKm = 120;
+    label = "12 Hrs / 120 KM";
+  } else if (input.packageKey === "point_to_point") {
+    baseFare = rule.p2p_base;
+    includedKm = rule.p2p_included_km;
+    extraKmRate = rule.p2p_per_km;
+    label = `Point-to-Point (${includedKm} km base)`;
+  }
+
+  const distance = Math.max(0, input.distanceKm ?? 0);
+  const extraDistanceKm =
+    distance > includedKm ? Math.round((distance - includedKm) * 10) / 10 : 0;
+  const extraKmCharge = Math.round(extraDistanceKm * extraKmRate);
+  const nightCharge = isNightTimeHour(
+    input.pickupTime,
+    settings.night_start_hour,
+    settings.night_end_hour
+  )
+    ? settings.night_charge
+    : 0;
+
+  const totalFare = baseFare + extraKmCharge + nightCharge;
+  const platformFee = calculateCabPlatformFee(totalFare, settings, "local");
+
+  return {
+    category: input.category,
+    packageKey: input.packageKey,
+    baseFare,
+    extraDistanceKm,
+    extraKmCharge,
+    nightCharge,
+    totalFare,
+    platformFee,
+    grandTotal: totalFare + platformFee,
+    label,
+  };
+}
+
+export interface AirportFareBreakdown {
+  category: LocalCabCategory;
+  tripSubType: "drop" | "pickup";
+  baseFare: number;
+  includedKm: number;
+  actualDistanceKm: number;
+  extraDistanceKm: number;
+  extraKmCharge: number;
+  parkingCharge: number;
+  nightCharge: number;
+  totalFare: number;
+  platformFee: number;
+  grandTotal: number;
+}
+
+export function calculateAirportFare(input: {
+  category: LocalCabCategory;
+  tripSubType: "drop" | "pickup";
+  distanceKm?: number;
+  pickupTime?: string;
+  settings?: CabFareSettings;
+}): AirportFareBreakdown {
+  const settings = input.settings ?? DEFAULT_CAB_FARE_SETTINGS;
+  const airportCfg = settings.airport_rates ?? DEFAULT_CAB_FARE_SETTINGS.airport_rates;
+  const rateRule =
+    airportCfg.rates[input.category] ??
+    DEFAULT_CAB_FARE_SETTINGS.airport_rates.rates.Sedan;
+
+  const baseFare = Math.max(0, Number(rateRule.base_fare || 0));
+  const includedKm = Math.max(1, Number(airportCfg.included_distance_km || 35));
+  const actualDistanceKm = Math.max(0, Number(input.distanceKm ?? 0));
+  const extraDistanceKm =
+    actualDistanceKm > includedKm
+      ? Math.round((actualDistanceKm - includedKm) * 10) / 10
+      : 0;
+  const extraKmCharge = Math.round(extraDistanceKm * Number(rateRule.extra_km_rate || 0));
+  const parkingCharge =
+    input.tripSubType === "pickup"
+      ? Math.max(0, Number(airportCfg.pickup_parking_charge || 0))
+      : 0;
+  const nightCharge = isNightTimeHour(
+    input.pickupTime,
+    settings.night_start_hour,
+    settings.night_end_hour
+  )
+    ? settings.night_charge
+    : 0;
+
+  const totalFare = baseFare + extraKmCharge + parkingCharge + nightCharge;
+  const platformFee = calculateCabPlatformFee(totalFare, settings, "airport");
+
+  return {
+    category: input.category,
+    tripSubType: input.tripSubType,
+    baseFare,
+    includedKm,
+    actualDistanceKm: Math.round(actualDistanceKm * 10) / 10,
+    extraDistanceKm,
+    extraKmCharge,
+    parkingCharge,
+    nightCharge,
+    totalFare,
+    platformFee,
+    grandTotal: totalFare + platformFee,
+  };
+}

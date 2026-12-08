@@ -115,6 +115,12 @@ import AdminMobileOps from "./pages/Admin/AdminMobileOps";
 import AdminExclusiveFeatures from "./pages/Admin/AdminExclusiveFeatures";
 import AdminXplorwingFeed from "./pages/Admin/AdminXplorwingFeed";
 import AdminThemeSettings from "./pages/Admin/AdminThemeSettings";
+import Flocks from "./pages/Flocks";
+import FlockDetail from "./pages/FlockDetail";
+import FlockPropose from "./pages/FlockPropose";
+import FlockTerms from "./pages/FlockTerms";
+import OrganizerFlocks from "./pages/OrganizerFlocks";
+import AdminFlocks from "./pages/Admin/AdminFlocks";
 import { TrafficTracker } from "./components/TrafficTracker";
 
 // Hub Partner Dashboard
@@ -214,6 +220,11 @@ const App = () =>
             <Route path="/experiences" element={<TourPackages />} />
             <Route path="/experiences/:id" element={<TourPackageDetail />} />
             <Route path="/experiences/:id/book" element={<PackageBookingFlow />} />
+            <Route path="/flocks" element={<Flocks />} />
+            <Route path="/flocks/propose" element={<FlockPropose />} />
+            <Route path="/flocks/terms" element={<FlockTerms />} />
+            <Route path="/flocks/:id" element={<FlockDetail />} />
+            <Route path="/organizer/flocks" element={<OrganizerFlocks />} />
             <Route path="/tour-packages/:id" element={<ExperienceDetail />} />
             <Route path="/bikes" element={<Bikes />} />
             <Route path="/bikes/:id" element={<BikeDetail />} />
@@ -338,6 +349,7 @@ const App = () =>
               <Route path="exclusive-features/carousel" element={<AdminExclusiveFeatures />} />
               <Route path="exclusive-features/feed" element={<AdminXplorwingFeed />} />
               <Route path="cities" element={<AdminCities />} />
+              <Route path="flocks" element={<AdminFlocks />} />
               <Route path="feature-requests" element={<AdminFeatureRequests />} />
               <Route path="qr-requests" element={<AdminQRRequests />} />
               <Route path="traveller-kyc" element={<AdminTravellerKYC />} />

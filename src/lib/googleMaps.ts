@@ -1,3 +1,5 @@
+import { olaRouteDistance } from "./olaMaps";
+
 export interface AirportConfig {
   id?: string;
   name: string;
@@ -197,26 +199,43 @@ export function haversineDistance(
 export interface RouteInfo {
   distanceKm: number;
   durationMins: number;
+  provider?: string;
 }
 
 /**
- * Query the Google Distance Matrix API for road distance & duration.
- * Falls back to Haversine * 1.3 approximation if API fails, is blocked, or no key is present.
+ * Query Ola Maps Distance Matrix / Directions first for automated road distance & duration.
+ * Falls back to Google Distance Matrix API or Haversine * 1.3 approximation if unavailable.
  */
-export function getGoogleRouteDistance(
+export async function getGoogleRouteDistance(
   origin: { lat: number; lng: number },
   destination: { lat: number; lng: number }
 ): Promise<RouteInfo> {
+  try {
+    const olaResult = await olaRouteDistance(origin, destination);
+    if (olaResult.distanceKm > 0 && olaResult.provider !== "haversine") {
+      return {
+        distanceKm: olaResult.distanceKm,
+        durationMins: olaResult.durationMins,
+        provider: olaResult.provider,
+      };
+    }
+  } catch {
+    // Fall through to Google / Haversine fallback
+  }
+
   return new Promise((resolve, reject) => {
     const isGoogleLoaded = typeof window !== "undefined" && (window as any).google?.maps?.DistanceMatrixService;
 
     if (!isGoogleLoaded) {
-      // Fallback Mock Mode calculation
+      // Fallback calculation (Haversine * 1.3 road winding multiplier)
       const meters = haversineDistance(origin, destination);
-      const km = (meters / 1000) * 1.3; // Road winding multiplier
-      const duration = Math.max(Math.round(km * 1.4), 5); // 1.4 min/km speed approximation
-      console.log(`[Mock Route] Distance approximation: ${km.toFixed(1)} km, ${duration} mins`);
-      resolve({ distanceKm: Number(km.toFixed(1)), durationMins: duration });
+      const km = (meters / 1000) * 1.3;
+      const duration = Math.max(Math.round(km * 1.4), 5);
+      resolve({
+        distanceKm: Number(km.toFixed(1)),
+        durationMins: duration,
+        provider: "haversine",
+      });
       return;
     }
 
@@ -248,6 +267,7 @@ export function getGoogleRouteDistance(
         resolve({
           distanceKm: Number((distanceMeters / 1000).toFixed(1)),
           durationMins: Math.round(durationSeconds / 60),
+          provider: "google_maps",
         });
       }
     );

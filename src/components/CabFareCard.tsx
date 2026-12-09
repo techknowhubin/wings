@@ -386,6 +386,14 @@ const CabFareCard = ({
   ) => autoBreakdown(cat, trip).totalFare;
 
   // ── Shared pricing variables (needed by both variants and the Dialog) ──
+  // Standard (strike-through) fare is always strictly higher than the displayed discounted fare
+  const computeStandardPrice = (discounted: number, sheetOriginal?: number) => {
+    if (!useAutomatedFares && sheetOriginal && sheetOriginal > discounted) {
+      return sheetOriginal;
+    }
+    return Math.max(discounted + 100, Math.round((discounted * 1.15) / 10) * 10);
+  };
+
   const manualSedanRound =
     sedanDiscountedPrice && sedanDiscountedPrice > 0 && sedanDiscountedPrice < sedanPrice
       ? sedanDiscountedPrice
@@ -393,10 +401,7 @@ const CabFareCard = ({
   const effectiveSedanRound = useAutomatedFares
     ? autoFare("Sedan", "round_trip")
     : manualSedanRound;
-  const displaySedanRoundOriginal =
-    !useAutomatedFares && sedanDiscountedPrice && sedanDiscountedPrice > 0
-      ? sedanPrice
-      : Math.round((effectiveSedanRound * 1.15) / 10) * 10;
+  const displaySedanRoundOriginal = computeStandardPrice(effectiveSedanRound, sedanPrice);
 
   const manualSuvRound =
     suvDiscountedPrice && suvDiscountedPrice > 0 && suvDiscountedPrice < suvPrice
@@ -405,10 +410,7 @@ const CabFareCard = ({
   const effectiveSuvRound = useAutomatedFares
     ? autoFare("SUV", "round_trip")
     : manualSuvRound;
-  const displaySuvRoundOriginal =
-    !useAutomatedFares && suvDiscountedPrice && suvDiscountedPrice > 0
-      ? suvPrice
-      : Math.round((effectiveSuvRound * 1.15) / 10) * 10;
+  const displaySuvRoundOriginal = computeStandardPrice(effectiveSuvRound, suvPrice);
 
   const manualSedanOneWay =
     oneWaySedanDiscountedPrice && oneWaySedanDiscountedPrice > 0
@@ -419,14 +421,7 @@ const CabFareCard = ({
   const effectiveSedanOneWay = useAutomatedFares
     ? autoFare("Sedan", "one_way")
     : manualSedanOneWay;
-  const displaySedanOneWayOriginal =
-    !useAutomatedFares &&
-    oneWaySedanPrice &&
-    oneWaySedanPrice > 0 &&
-    oneWaySedanDiscountedPrice &&
-    oneWaySedanDiscountedPrice > 0
-      ? oneWaySedanPrice
-      : Math.round((displaySedanRoundOriginal * 0.7) / 10) * 10;
+  const displaySedanOneWayOriginal = computeStandardPrice(effectiveSedanOneWay, oneWaySedanPrice);
 
   const manualSuvOneWay =
     oneWaySuvDiscountedPrice && oneWaySuvDiscountedPrice > 0
@@ -437,14 +432,7 @@ const CabFareCard = ({
   const effectiveSuvOneWay = useAutomatedFares
     ? autoFare("SUV", "one_way")
     : manualSuvOneWay;
-  const displaySuvOneWayOriginal =
-    !useAutomatedFares &&
-    oneWaySuvPrice &&
-    oneWaySuvPrice > 0 &&
-    oneWaySuvDiscountedPrice &&
-    oneWaySuvDiscountedPrice > 0
-      ? oneWaySuvPrice
-      : Math.round((displaySuvRoundOriginal * 0.7) / 10) * 10;
+  const displaySuvOneWayOriginal = computeStandardPrice(effectiveSuvOneWay, oneWaySuvPrice);
 
   // MUV pricing — automated on /premium-cabs, else sheet value or Sedan × (16/12) ratio
   const muvRatio = 16 / 12;
@@ -459,8 +447,8 @@ const CabFareCard = ({
   const effectiveMuvOneWay = useAutomatedFares
     ? autoFare("MUV", "one_way")
     : Math.round((effectiveMuvRound * 0.7) / 10) * 10;
-  const displayMuvRoundOrig = Math.round((effectiveMuvRound * 1.15) / 10) * 10;
-  const displayMuvOneWayOrig = Math.round((effectiveMuvOneWay * 1.15) / 10) * 10;
+  const displayMuvRoundOrig = computeStandardPrice(effectiveMuvRound, muvPriceProp);
+  const displayMuvOneWayOrig = computeStandardPrice(effectiveMuvOneWay);
 
   const getFareForType = (type: string, trip: "One Way" | "Round Trip") => {
     if (type === "Sedan") return trip === "One Way" ? effectiveSedanOneWay : effectiveSedanRound;

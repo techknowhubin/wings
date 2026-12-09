@@ -1323,7 +1323,7 @@ export default function PremiumCabsSplitShowcase({
                       >
                         <TransparentCarImg
                           src={meta.img}
-                          fallbackSrc={CAB_MEDIA[cat].img}
+                          fallbackSrc={VEHICLE_TIER_INFO[cat].img}
                           alt={meta.name}
                           className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
                         />

@@ -54,7 +54,19 @@ const OUTSTATION_CATEGORIES: OutstationCabCategory[] = [
 
 const LOCAL_CATEGORIES: LocalCabCategory[] = ["Sedan", "MUV", "SUV"];
 
-export default function CabFareSettingsCard() {
+export type CabFareSettingsSection =
+  | "all"
+  | "outstation"
+  | "airport"
+  | "local"
+  | "fees_api"
+  | "slider";
+
+export default function CabFareSettingsCard({
+  section = "all",
+}: {
+  section?: CabFareSettingsSection;
+} = {}) {
   const [loading, setLoading] = useState(true);
   const [savingRates, setSavingRates] = useState(false);
   const [savingCreds, setSavingCreds] = useState(false);
@@ -248,9 +260,29 @@ export default function CabFareSettingsCard() {
     );
   }
 
+  const showApiCard = section === "all" || section === "fees_api";
+  const showRateCard = section !== "slider";
+  const showGlobalAndFees = section === "all" || section === "fees_api";
+  const showOutstation = section === "all" || section === "outstation";
+  const showLocal = section === "all" || section === "local";
+  const showAirport = section === "all" || section === "airport";
+  const showSlider = section === "all" || section === "slider";
+
+  const rateCardTitle =
+    section === "outstation"
+      ? "Outstation Cab Rates, Rules & Night Allowance"
+      : section === "airport"
+      ? "Airport Transfer Rates & Pickup Parking"
+      : section === "local"
+      ? "Local Hourly & Point-to-Point Taxi Rates"
+      : section === "fees_api"
+      ? "Platform Fees & Automated Engine Toggles"
+      : "Automated Outstation & Local Taxi Rate Card";
+
   return (
     <div className="space-y-6">
       {/* Ola Maps API Credentials Card */}
+      {showApiCard && (
       <Card className="p-5 sm:p-6 space-y-5 border-[#005445]/20">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -361,14 +393,16 @@ export default function CabFareSettingsCard() {
           </Button>
         </div>
       </Card>
+      )}
 
       {/* Automated Cab Fare Engine Card */}
+      {showRateCard && (
       <Card className="p-5 sm:p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h3 className="text-lg font-bold flex items-center gap-2 text-foreground">
               <Settings2 className="h-5 w-5 text-[#005445]" />
-              Automated Outstation & Local Taxi Rate Card
+              {rateCardTitle}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               Configure automated taxi pricing rules used across Outstation Cabs, Local Rentals, and Flock proposals.
@@ -390,6 +424,7 @@ export default function CabFareSettingsCard() {
         </div>
 
         {/* Toggles + Global Pricing Rules */}
+        {showGlobalAndFees && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-2xl bg-muted/40 border border-border">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -442,8 +477,10 @@ export default function CabFareSettingsCard() {
             />
           </div>
         </div>
+        )}
 
         {/* Platform Fee Configuration (Per Trip Type) */}
+        {showGlobalAndFees && (
         <div className="p-4 rounded-2xl border border-[#005445]/20 bg-[#005445]/5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
@@ -547,7 +584,10 @@ export default function CabFareSettingsCard() {
             </div>
           )}
         </div>
+        )}
 
+        {showOutstation && (
+        <>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
           <div className="space-y-1">
             <Label className="text-xs font-semibold">Min KM / Day</Label>
@@ -725,8 +765,11 @@ export default function CabFareSettingsCard() {
             </table>
           </div>
         </div>
+        </>
+        )}
 
         {/* Local Hourly & P2P Rates Table */}
+        {showLocal && (
         <div className="space-y-2">
           <h4 className="text-sm font-bold text-foreground">
             Local Hourly & Point-to-Point Taxi Rates
@@ -843,8 +886,10 @@ export default function CabFareSettingsCard() {
             </table>
           </div>
         </div>
+        )}
 
         {/* Airport Transfer Rates Table */}
+        {showAirport && (
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
             <div>
@@ -927,8 +972,11 @@ export default function CabFareSettingsCard() {
             </table>
           </div>
         </div>
+        )}
       </Card>
+      )}
 
+      {showSlider && (
       <CabSliderSettingsSection
         sliderConfig={settings.premium_cabs_slider}
         onChange={(nextSlider) =>
@@ -937,6 +985,7 @@ export default function CabFareSettingsCard() {
         onSave={handleSaveSettings}
         saving={savingRates}
       />
+      )}
     </div>
   );
 }

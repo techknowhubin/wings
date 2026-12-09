@@ -4,10 +4,19 @@ import CabFareCard from "./CabFareCard";
 import CabFareKPIs from "./CabFareKPIs";
 import AutomatedCabFareCalculator from "./AutomatedCabFareCalculator";
 import { CabFareSettings, DEFAULT_CAB_FARE_SETTINGS, fetchCabFareSettings } from "@/lib/olaMaps";
+import {
+  DESTINATION_IMAGES_UPDATED_EVENT,
+  DestinationImagesMap,
+  fetchDestinationImages,
+  readCachedDestinationImages,
+} from "@/lib/destinationImagesConfig";
+import { OutstationRouteOverride, normalizeRouteKey, useOutstationRoutes } from "@/lib/outstationRoutesConfig";
+import defaultOutstationRoutesJson from "@/lib/defaultOutstationRoutes.json";
+const DEFAULT_OUTSTATION_ROUTES = defaultOutstationRoutesJson as OutstationRouteOverride[];
 import { useCity } from "@/contexts/CityContext";
 
 export type OriginCity = "hyderabad" | "bangalore";
-export type DestinationState = "karnataka" | "andhra" | "telangana" | "tamilnadu" | "goa_maharashtra" | "telangana_andhra" | "kerala";
+export type DestinationState = "karnataka" | "andhra" | "telangana" | "tamilnadu" | "goa" | "maharashtra" | "goa_maharashtra" | "telangana_andhra" | "kerala";
 
 interface FareData {
   fromCode: string;
@@ -29,16 +38,21 @@ interface FareData {
   oneWayBufferKm?: number;
   roundTripBufferKm?: number;
   placeType?: string;
+  dropLat?: number;
+  dropLng?: number;
+  dropPlaceId?: string;
 }
 
 const emptyCityFares: Record<OriginCity, Record<DestinationState, FareData[]>> = {
-  hyderabad: { telangana: [], andhra: [], karnataka: [], tamilnadu: [], goa_maharashtra: [], telangana_andhra: [], kerala: [] },
-  bangalore: { karnataka: [], tamilnadu: [], goa_maharashtra: [], andhra: [], telangana: [], telangana_andhra: [], kerala: [] },
+  hyderabad: { telangana: [], andhra: [], karnataka: [], tamilnadu: [], goa: [], maharashtra: [], goa_maharashtra: [], telangana_andhra: [], kerala: [] },
+  bangalore: { karnataka: [], tamilnadu: [], goa: [], maharashtra: [], goa_maharashtra: [], andhra: [], telangana: [], telangana_andhra: [], kerala: [] },
 };
 
 const stateLabels: Record<DestinationState, string> = {
   karnataka: "Karnataka",
   tamilnadu: "Tamil Nadu",
+  goa: "Goa",
+  maharashtra: "Maharashtra",
   goa_maharashtra: "Goa / Maharashtra",
   andhra: "Andhra Pradesh",
   telangana: "Telangana",
@@ -47,8 +61,8 @@ const stateLabels: Record<DestinationState, string> = {
 };
 
 const cityStateOrder: Record<OriginCity, DestinationState[]> = {
-  hyderabad: ["telangana", "andhra", "karnataka", "tamilnadu", "goa_maharashtra", "kerala"],
-  bangalore: ["karnataka", "telangana_andhra", "tamilnadu", "kerala", "goa_maharashtra"],
+  hyderabad: ["telangana", "andhra", "karnataka", "tamilnadu", "goa", "maharashtra", "kerala"],
+  bangalore: ["karnataka", "telangana", "andhra", "tamilnadu", "kerala", "goa", "maharashtra"],
 };
 
 const sheetUrls: Record<OriginCity, Record<DestinationState, string>> = {
@@ -57,6 +71,8 @@ const sheetUrls: Record<OriginCity, Record<DestinationState, string>> = {
     andhra: (import.meta.env.VITE_SHEET_HYD_ANDHRA || "https://docs.google.com/spreadsheets/d/1z8eXpn_WqChYEx-ZbWWQiPRaYZ3NhkmHYio_d5RF1UA/edit?usp=sharing").trim(),
     karnataka: (import.meta.env.VITE_SHEET_HYD_KARNATAKA || "https://docs.google.com/spreadsheets/d/19QHm9BcPK_DHs6t2bd2znn84TjOv4UtrfUFgQbnHUfc/edit?usp=sharing").trim(),
     tamilnadu: (import.meta.env.VITE_SHEET_HYD_TAMILNADU || "").trim(),
+    goa: (import.meta.env.VITE_SHEET_HYD_GOA || "").trim(),
+    maharashtra: (import.meta.env.VITE_SHEET_HYD_MAH || "").trim(),
     goa_maharashtra: (import.meta.env.VITE_SHEET_HYD_GOA_MAH || "").trim(),
     telangana_andhra: "",
     kerala: "",
@@ -64,6 +80,8 @@ const sheetUrls: Record<OriginCity, Record<DestinationState, string>> = {
   bangalore: {
     karnataka: (import.meta.env.VITE_SHEET_BLR_KARNATAKA || "https://docs.google.com/spreadsheets/d/1brBmhw1XHe7AXNzkMCBEgkpzVrG4u1T6aYLmyhcOODk/edit?usp=sharing").trim(),
     tamilnadu: (import.meta.env.VITE_SHEET_BLR_TAMILNADU || "https://docs.google.com/spreadsheets/d/1Mkptv-TXuk-aMrGoFDEOMx4i5hER0YyvOYsoQDwC7-Y/edit?usp=sharing").trim(),
+    goa: (import.meta.env.VITE_SHEET_BLR_GOA || "").trim(),
+    maharashtra: (import.meta.env.VITE_SHEET_BLR_MAH || "").trim(),
     goa_maharashtra: (import.meta.env.VITE_SHEET_BLR_GOA_MAH || "https://docs.google.com/spreadsheets/d/1mApjh8etcYKDqGfn_mlcpSN2BzyPv6KZzOxS7CsQFxg/edit?usp=sharing").trim(),
     telangana_andhra: (import.meta.env.VITE_SHEET_BLR_TS_AP || "https://docs.google.com/spreadsheets/d/1xzSTaWfswYBRfD8ZpPPTljz6tidaEehkcVBoZat20KA/edit?usp=sharing").trim(),
     andhra: "",
@@ -574,9 +592,19 @@ const CabFareSection = ({
   const [cabFares, setCabFares] = useState<Record<OriginCity, Record<DestinationState, FareData[]>>>(emptyCityFares);
   const [loading, setLoading] = useState(true);
   const [fareSettings, setFareSettings] = useState<CabFareSettings>(DEFAULT_CAB_FARE_SETTINGS);
+  const [destinationImages, setDestinationImages] = useState<DestinationImagesMap>(() =>
+    readCachedDestinationImages()
+  );
 
   useEffect(() => {
     fetchCabFareSettings().then(setFareSettings);
+    fetchDestinationImages().then(({ images }) => setDestinationImages(images));
+    const onImagesUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<DestinationImagesMap>).detail;
+      if (detail) setDestinationImages(detail);
+    };
+    window.addEventListener(DESTINATION_IMAGES_UPDATED_EVENT, onImagesUpdate);
+    return () => window.removeEventListener(DESTINATION_IMAGES_UPDATED_EVENT, onImagesUpdate);
   }, []);
 
   useEffect(() => {
@@ -655,8 +683,93 @@ const CabFareSection = ({
     return () => window.clearInterval(interval);
   }, []);
 
+  const adminRoutes = useOutstationRoutes();
   const currentCityFares = cabFares[currentCity] || emptyCityFares[currentCity];
-  const activeStateFares = currentCityFares[selectedState] || [];
+  const rawStateFares = currentCityFares[selectedState] || [];
+  const activeStateFares: FareData[] = (() => {
+    const goaCodes = new Set(["GOA", "PNJ", "MRG", "CLG", "PLM"]);
+    const tsCodes = new Set(["HYD", "WGL", "NGR", "YDG", "BHC"]);
+    const resolveEffectiveState = (r: OutstationRouteOverride): string => {
+      if (r.state === "goa_maharashtra") {
+        const isGoa =
+          goaCodes.has(r.toCode.toUpperCase()) ||
+          /goa|panaji|margao|calangute|palolem/i.test(r.toCity);
+        return isGoa ? "goa" : "maharashtra";
+      }
+      if (r.state === "telangana_andhra") {
+        const isTs =
+          tsCodes.has(r.toCode.toUpperCase()) ||
+          /hyderabad|warangal|nagarjuna|yadadri|bhadrachalam/i.test(r.toCity);
+        return isTs ? "telangana" : "andhra";
+      }
+      return r.state;
+    };
+    const cityAdminRoutes = adminRoutes.filter(
+      (r) => r.originCity === currentCity && resolveEffectiveState(r) === selectedState
+    );
+    const overrideByCode = new Map(
+      cityAdminRoutes.map((r) => [normalizeRouteKey(r.originCity, r.toCity, r.toCode), r])
+    );
+    const overrideByCity = new Map(
+      cityAdminRoutes.map((r) => [normalizeRouteKey(r.originCity, r.toCity), r])
+    );
+
+    const defaultCoordByCode = new Map(
+      DEFAULT_OUTSTATION_ROUTES.filter(
+        (r) => Number.isFinite(r.dropLat) && Number.isFinite(r.dropLng)
+      ).map((r) => [r.toCode.toUpperCase(), { dropLat: r.dropLat, dropLng: r.dropLng }])
+    );
+
+    const matchedIds = new Set<string>();
+    const merged = rawStateFares
+      .map((fare) => {
+        const ov =
+          overrideByCode.get(normalizeRouteKey(currentCity, fare.toCity, fare.toCode)) ||
+          overrideByCity.get(normalizeRouteKey(currentCity, fare.toCity));
+        const fallbackCoords = defaultCoordByCode.get(fare.toCode.toUpperCase());
+        if (!ov) {
+          return fallbackCoords ? { ...fare, ...fallbackCoords } : fare;
+        }
+        matchedIds.add(ov.id);
+        if (!ov.active) return null;
+        return {
+          ...fare,
+          toCode: ov.toCode || fare.toCode,
+          toCity: ov.toCity || fare.toCity,
+          distance: `${ov.distanceKm} km`,
+          roundTripBufferKm: ov.roundTripBufferKm,
+          oneWayBufferKm: ov.oneWayBufferKm,
+          placeType: ov.placeType ?? fare.placeType,
+          dropLat: ov.dropLat ?? fallbackCoords?.dropLat,
+          dropLng: ov.dropLng ?? fallbackCoords?.dropLng,
+          dropPlaceId: ov.dropPlaceId,
+        };
+      })
+      .filter(Boolean) as FareData[];
+
+    const extras: FareData[] = cityAdminRoutes
+      .filter((r) => r.active && !matchedIds.has(r.id))
+      .map((r) => {
+        const fallbackCoords = defaultCoordByCode.get(r.toCode.toUpperCase());
+        return {
+          fromCode: r.fromCode,
+          fromCity: r.fromCity,
+          toCode: r.toCode,
+          toCity: r.toCity,
+          distance: `${r.distanceKm} km`,
+          sedanPrice: 0,
+          suvPrice: 0,
+          roundTripBufferKm: r.roundTripBufferKm,
+          oneWayBufferKm: r.oneWayBufferKm,
+          placeType: r.placeType,
+          dropLat: r.dropLat ?? fallbackCoords?.dropLat,
+          dropLng: r.dropLng ?? fallbackCoords?.dropLng,
+          dropPlaceId: r.dropPlaceId,
+        };
+      });
+
+    return [...merged, ...extras];
+  })();
   const hasSheetConfigured = Boolean(sheetUrls[currentCity]?.[selectedState]);
   const originCityName = currentCity === 'bangalore' ? 'Bangalore' : 'Hyderabad';
 
@@ -775,6 +888,7 @@ const CabFareSection = ({
                       delay={index * 0.05}
                       variant={variant}
                       fareSettings={fareSettings}
+                      destinationImages={destinationImages}
                     />
                   ))}
               </div>
@@ -789,6 +903,7 @@ const CabFareSection = ({
                       delay={index * 0.05}
                       variant={variant}
                       fareSettings={fareSettings}
+                      destinationImages={destinationImages}
                     />
                   ))}
               </div>
@@ -801,6 +916,7 @@ const CabFareSection = ({
                     delay={index * 0.05}
                     variant={variant}
                     fareSettings={fareSettings}
+                    destinationImages={destinationImages}
                   />
                 ))}
               </div>
@@ -814,7 +930,7 @@ const CabFareSection = ({
               transition={{ duration: 0.3 }}
               className={
                 variant === "split"
-                  ? "grid grid-cols-1 2xl:grid-cols-2 items-start gap-3.5"
+                  ? "grid grid-cols-1 items-stretch gap-3.5 w-full max-w-[660px] mx-auto"
                   : "grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-4"
               }
             >
@@ -825,6 +941,7 @@ const CabFareSection = ({
                   delay={index * 0.05}
                   variant={variant}
                   fareSettings={fareSettings}
+                  destinationImages={destinationImages}
                 />
               ))}
             </motion.div>

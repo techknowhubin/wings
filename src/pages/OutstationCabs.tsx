@@ -18,17 +18,14 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { ChevronRight, ChevronLeft, Calendar, User } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import heroImage from "@/assets/hero-travel.jpg";
-import heroXplorwing from "@/assets/hero-xplorwing.jpg";
-import heroTajmahal from "@/assets/hero-tajmahal.jpg";
+import heroBannerXplorwing from "@/assets/xplorwing-hero-banner-23535.jpg";
+import heroBannerAdiyogi from "@/assets/xplorwing-hero-banner-344652.jpg";
+import heroBannerBangalore from "@/assets/xplorwing-hero-banner-3464565.jpg";
+import heroBannerFourth from "@/assets/xplorwing-hero-banner-346456239.jpg";
 import { format } from "date-fns";
 import { BookOpen } from "lucide-react";
+import { Helmet } from "react-helmet-async";
 import SEOHead from "@/components/SEOHead";
-
-import heroOutstationCabs from "@/assets/hero-outstation-cabs.jpg";
-import heroOutstationCabs1 from "@/assets/hero-outstation-cabs-1.jpg";
-import heroPlaces from "@/assets/hero-places-235345345.jpg";
-import heroAirportCabs from "@/assets/airport-cabs.jpeg";
 import homestaysIcon from "@/assets/categories/homestays-icon.png";
 import bikesIcon from "@/assets/categories/bikes-icon.png";
 import carsIcon from "@/assets/categories/cars-icon.png";
@@ -46,6 +43,7 @@ import jaipurDestImage from "@/assets/destinations/jaipur.jpg";
 import udaipurDestImage from "@/assets/destinations/udaipur.jpg";
 import munnarDestImage from "@/assets/destinations/munnar.jpg";
 import rishikeshDestImage from "@/assets/destinations/rishikesh.jpg";
+import { resolveDestinationImage, useDestinationImages } from "@/lib/destinationImagesConfig";
 
 const categories = [
   {
@@ -120,6 +118,7 @@ const destinations = [
 ];
 
 const OutstationCabs = () => {
+  const destinationImages = useDestinationImages();
   const [stays, setStays] = useState<any[]>([]);
   const [bikes, setBikes] = useState<any[]>([]);
   const [cars, setCars] = useState<any[]>([]);
@@ -130,7 +129,28 @@ const OutstationCabs = () => {
   const navigate = useNavigate();
   const [categoryPage, setCategoryPage] = useState(0);
   const [heroSlide, setHeroSlide] = useState(0);
-  const heroImages = [heroXplorwing, heroOutstationCabs1, heroPlaces];
+  const heroSlides = useMemo(
+    () => [
+      {
+        src: heroBannerXplorwing,
+        alt: "Xplorwing HSR Layout Bangalore – Airport, Local/Tourist & Outstation Cabs",
+      },
+      {
+        src: heroBannerAdiyogi,
+        alt: "Experience Adiyogi – Cabs Available 24/7",
+      },
+      {
+        src: heroBannerBangalore,
+        alt: "Bangalore – One City. Many Destinations.",
+      },
+      {
+        src: heroBannerFourth,
+        alt: "Xplorwing – Featured Travel & Cab Offers",
+      },
+    ],
+    []
+  );
+  const heroImages = heroSlides.map((s) => s.src);
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
 
@@ -155,6 +175,14 @@ const OutstationCabs = () => {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, [getCardsPerPage]);
+
+  // Preload all hero banner images for instant, flicker-free transitions
+  useEffect(() => {
+    heroSlides.forEach(({ src }) => {
+      const img = new Image();
+      img.src = src;
+    });
+  }, [heroSlides]);
 
   // Auto-slide for hero banner
   useEffect(() => {
@@ -278,11 +306,12 @@ const OutstationCabs = () => {
 
       return {
         ...dest,
+        image: resolveDestinationImage(dest.title, "", dest.image, destinationImages) || dest.image,
         subtitle: `Over ${destListings.length} stays and vehicles`,
         priceRange: minPrice > 0 ? `Starting ₹${minPrice.toLocaleString()}/night` : dest.priceRange
       };
     }).filter(Boolean);
-  }, [stays, bikes, cars, hotels, resorts]);
+  }, [stays, bikes, cars, hotels, resorts, destinationImages]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -291,6 +320,17 @@ const OutstationCabs = () => {
         description="Book curated experiences, airport, local hourly and outstation cabs on Xplorwing. Handpicked group trips and reliable rides, all in one place."
         canonicalPath="/outstation-cabs"
       />
+      <Helmet>
+        {heroSlides.map((slide, idx) => (
+          <link
+            key={slide.src}
+            rel="preload"
+            as="image"
+            href={slide.src}
+            fetchPriority={idx === 0 ? "high" : "auto"}
+          />
+        ))}
+      </Helmet>
       <Marquee />
       <Header />
       <BackButton />
@@ -299,21 +339,28 @@ const OutstationCabs = () => {
       <MobileExclusiveCarousel />
 
       {/* Hero Section with Slider — desktop only */}
-      <section className="hidden md:block w-full max-w-[1440px] mx-auto pt-4 px-4">
-        <div className="relative w-full rounded-2xl overflow-hidden">
-          {/* Invisible anchor image — sets the natural height based on actual image ratio */}
-          <img src={heroImages[0]} alt="" className="w-full block opacity-0 pointer-events-none" />
-
-          {/* Slides — stacked absolutely over the anchor */}
-          {heroImages.map((img, i) => (
+      <section
+        className="hidden md:block w-full mx-auto pt-4 px-4"
+        style={{ maxWidth: "min(1440px, calc((100dvh - 140px) * 2))" }}
+      >
+        <div className="relative w-full aspect-[2/1] rounded-2xl overflow-hidden">
+          {/* Slides — stacked absolutely inside exact 2:1 viewport-fitted frame */}
+          {heroSlides.map((slide, i) => (
             <motion.div
-              key={i}
+              key={slide.src}
               initial={false}
               animate={{ opacity: i === heroSlide ? 1 : 0 }}
               transition={{ duration: 1.2, ease: "easeInOut" }}
               className="absolute inset-0"
             >
-              <img src={img} alt={`Slide ${i + 1}`} className="w-full h-full object-fill" />
+              <img
+                src={slide.src}
+                alt={slide.alt}
+                loading="eager"
+                decoding="async"
+                fetchPriority={i === 0 ? "high" : "auto"}
+                className="w-full h-full object-contain"
+              />
             </motion.div>
           ))}
 

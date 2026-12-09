@@ -15,17 +15,6 @@ export interface AirportConfig {
 
 export const DEFAULT_AIRPORTS: AirportConfig[] = [
   {
-    name: "Rajiv Gandhi International Airport (HYD)",
-    code: "HYD",
-    latitude: 17.2403,
-    longitude: 78.4294,
-    place_id: "ChIJ76h6xLKTyzsR27R742b78gA",
-    geofence_radius_meters: 3000,
-    included_distance_km: 35,
-    base_fares: { Sedan: 1099, MUV: 1699, SUV: 2299 },
-    extra_km_rates: { Sedan: 14, MUV: 18, SUV: 24 },
-  },
-  {
     name: "Kempegowda International Airport (BLR)",
     code: "BLR",
     latitude: 13.1986,
@@ -36,39 +25,6 @@ export const DEFAULT_AIRPORTS: AirportConfig[] = [
     base_fares: { Sedan: 1299, MUV: 1899, SUV: 2499 },
     extra_km_rates: { Sedan: 14, MUV: 18, SUV: 24 },
   },
-  {
-    name: "Indira Gandhi International Airport (DEL)",
-    code: "DEL",
-    latitude: 28.5562,
-    longitude: 77.1000,
-    place_id: "ChIJj83p92QBDTQR4zQj6sM_B4o",
-    geofence_radius_meters: 3000,
-    included_distance_km: 35,
-    base_fares: { Sedan: 1199, MUV: 1799, SUV: 2399 },
-    extra_km_rates: { Sedan: 14, MUV: 18, SUV: 24 },
-  },
-  {
-    name: "Chennai International Airport (MAA)",
-    code: "MAA",
-    latitude: 12.9941,
-    longitude: 80.1709,
-    place_id: "ChIJd_6R8FBUUjoRyRxeAEv-B4g",
-    geofence_radius_meters: 3000,
-    included_distance_km: 35,
-    base_fares: { Sedan: 1099, MUV: 1699, SUV: 2299 },
-    extra_km_rates: { Sedan: 14, MUV: 18, SUV: 24 },
-  },
-  {
-    name: "Chhatrapati Shivaji Maharaj International Airport (BOM)",
-    code: "BOM",
-    latitude: 19.0896,
-    longitude: 72.8656,
-    place_id: "ChIJ_yS8lXv55zsR2RxeAEv-B4g",
-    geofence_radius_meters: 3000,
-    included_distance_km: 35,
-    base_fares: { Sedan: 1299, MUV: 1899, SUV: 2499 },
-    extra_km_rates: { Sedan: 14, MUV: 18, SUV: 24 },
-  }
 ];
 
 // Approximate Hyderabad bounding box

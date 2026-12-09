@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { addDays, differenceInCalendarDays, format } from "date-fns";
 import {
   ArrowRight,
+  ArrowUpDown,
+  Calendar,
   Car,
   CheckCircle2,
   Clock,
@@ -10,10 +12,12 @@ import {
   MapPin,
   MessageCircle,
   Navigation,
+  Phone,
   Plane,
   Plus,
   Route,
   Sparkles,
+  User,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -48,6 +52,13 @@ import {
 } from "@/lib/cabTiming";
 import { useCity } from "@/contexts/CityContext";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  CabFleetConfig,
+  CAB_FLEET_UPDATED_EVENT,
+  fetchCabFleetConfig,
+  getCategoryModelMeta,
+  readCachedCabFleetConfig,
+} from "@/lib/cabFleetConfig";
 import sedanImg from "@/assets/sedan.png";
 import muvImg from "@/assets/muv.png";
 import suvImg from "@/assets/suv.png";
@@ -137,6 +148,9 @@ export default function AutomatedCabFareCalculator({
   const [fareSettings, setFareSettings] = useState<CabFareSettings>(
     DEFAULT_CAB_FARE_SETTINGS
   );
+  const [cabFleetConfig, setCabFleetConfig] = useState<CabFleetConfig>(() =>
+    readCachedCabFleetConfig()
+  );
   const [timingSettings, setTimingSettings] = useState<CabTimingSettings>(
     DEFAULT_CAB_TIMING_SETTINGS
   );
@@ -224,6 +238,42 @@ export default function AutomatedCabFareCalculator({
     setTravelDate((prev) => (prev < minDate ? minDate : prev));
     setReturnDate((prev) => (prev < minDate ? minDate : prev));
   }, [minDate]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchCabFleetConfig().then(({ config }) => {
+      if (mounted) setCabFleetConfig(config);
+    });
+    const onFleetUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<CabFleetConfig>).detail;
+      if (detail) setCabFleetConfig(detail);
+    };
+    window.addEventListener(CAB_FLEET_UPDATED_EVENT, onFleetUpdate);
+    return () => {
+      mounted = false;
+      window.removeEventListener(CAB_FLEET_UPDATED_EVENT, onFleetUpdate);
+    };
+  }, []);
+
+  const visibleLocalPackages = useMemo(() => {
+    const bc = cabFleetConfig.bookingCard;
+    return LOCAL_PACKAGES.filter((pkg) => {
+      if (pkg.key === "point_to_point") return bc.enableP2P;
+      if (pkg.key === "4h_40km") return bc.enableLocal4h;
+      if (pkg.key === "8h_80km") return bc.enableLocal8h;
+      if (pkg.key === "12h_120km") return bc.enableLocal12h;
+      return true;
+    });
+  }, [cabFleetConfig]);
+
+  useEffect(() => {
+    if (
+      visibleLocalPackages.length > 0 &&
+      !visibleLocalPackages.some((p) => p.key === localPkg)
+    ) {
+      setLocalPkg(visibleLocalPackages[0].key);
+    }
+  }, [visibleLocalPackages, localPkg]);
 
   useEffect(() => {
     let mounted = true;
@@ -657,67 +707,71 @@ export default function AutomatedCabFareCalculator({
     );
   };
 
+  const allowAirportMode =
+    allowedModes.includes("airport") && cabFleetConfig.bookingCard.enableAirportTransfer;
+
   return (
     <Card
       id={id}
-      className="p-4 sm:p-6 md:p-7 rounded-3xl border border-[#005445]/15 bg-card shadow-lg mb-8 text-left scroll-mt-24"
+      className="overflow-hidden rounded-[28px] border border-[#005445]/15 bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-3 sm:p-5 md:p-6 shadow-2xl mb-8 text-left scroll-mt-24"
     >
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
+      {/* Top Header + Segmented Pill Switcher (Inspired by modern travel search UI) */}
+      <div className="flex flex-col items-center text-center gap-3 mb-4 sm:mb-5 px-1">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-[#E5F76D] text-[11px] font-bold backdrop-blur-sm">
+          <Sparkles className="h-3.5 w-3.5" />
+          Xplorwing Instant Fare Engine
+        </div>
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#005445]/10 text-[#005445] dark:bg-[#E5F76D]/15 dark:text-[#E5F76D] text-[11px] font-bold mb-2">
-            <Sparkles className="h-3.5 w-3.5" />
-            Xplorwing Instant Fare Engine
-          </div>
-          <h3 className="text-xl md:text-2xl font-bold text-foreground">
-            {title ||
+          <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+            {title || cabFleetConfig.bookingCard.cardTitle ||
               (mode === "outstation"
                 ? "Instant Outstation Taxi Fare Calculator"
                 : mode === "airport"
-                ? "Instant Airport Transfer Calculator"
-                : "Instant Local & Point-to-Point Taxi Calculator")}
+                ? "Book Your Airport Transfer"
+                : "Book Your Local Hourly Cab")}
           </h3>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            {subtitle ||
-              "Search any pickup & drop location to get transparent automated taxi pricing."}
+          <p className="text-xs sm:text-sm text-white/80 mt-0.5 max-w-xl mx-auto">
+            {subtitle || cabFleetConfig.bookingCard.cardSubtitle ||
+              "Transparent automated fares with verified chauffeurs."}
           </p>
         </div>
 
         {allowModeSwitch && allowedModes.length > 1 && (
-          <div className="inline-flex p-1 rounded-xl bg-muted border border-border self-start">
+          <div className="w-full max-w-md mx-auto rounded-full bg-white/15 p-1 backdrop-blur-md border border-white/15 flex items-center gap-1">
             {allowedModes.includes("outstation") && (
               <button
                 type="button"
                 onClick={() => setMode("outstation")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`flex-1 py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-all ${
                   mode === "outstation"
-                    ? "bg-[#005445] text-white shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#E5F76D] text-[#005445] shadow-sm"
+                    : "text-white/85 hover:text-white"
                 }`}
               >
                 Outstation
               </button>
             )}
-            {allowedModes.includes("local") && (
+            {allowedModes.includes("local") && visibleLocalPackages.length > 0 && (
               <button
                 type="button"
                 onClick={() => setMode("local")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`flex-1 py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-all ${
                   mode === "local"
-                    ? "bg-[#005445] text-white shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#E5F76D] text-[#005445] shadow-sm"
+                    : "text-white/85 hover:text-white"
                 }`}
               >
-                Local / Hourly
+                Local Hourly
               </button>
             )}
-            {allowedModes.includes("airport") && (
+            {allowAirportMode && (
               <button
                 type="button"
                 onClick={() => setMode("airport")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`flex-1 py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-all ${
                   mode === "airport"
-                    ? "bg-[#005445] text-white shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#E5F76D] text-[#005445] shadow-sm"
+                    : "text-white/85 hover:text-white"
                 }`}
               >
                 Airport Transfer
@@ -727,639 +781,669 @@ export default function AutomatedCabFareCalculator({
         )}
       </div>
 
-      {/* Mode Sub-options */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        {mode === "outstation" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTripType("round_trip")}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                effectiveTripType === "round_trip"
-                  ? "bg-[#005445] text-white border-[#005445]"
-                  : "bg-background text-foreground border-border hover:bg-muted"
-              }`}
-            >
-              Round Trip
-            </button>
-            {fareSettings.outstation_one_way_enabled ? (
+      {/* Inner White/Card Search Surface */}
+      <div className="rounded-[24px] bg-card text-foreground p-4 sm:p-6 shadow-xl border border-white/20 space-y-5">
+        {/* Mode Sub-options */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {mode === "outstation" ? (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setTripType("one_way");
-                  if (!isVehicleOneWayAllowed(selectedCategory, fareSettings)) {
-                    setSelectedCategory("Sedan");
-                    toast.info(
-                      `${selectedCategory} is Round Trip only. Switched vehicle selection to Sedan for One-Way.`
-                    );
-                  }
-                }}
+                onClick={() => setTripType("round_trip")}
                 className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                  effectiveTripType === "one_way"
+                  effectiveTripType === "round_trip"
                     ? "bg-[#005445] text-white border-[#005445]"
                     : "bg-background text-foreground border-border hover:bg-muted"
                 }`}
               >
-                One Way Drop
+                Round Trip
               </button>
-            ) : (
-              <Badge variant="outline" className="text-[11px] font-semibold">
-                Round Trip Only (One-Way disabled)
-              </Badge>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowGroupVans((prev) => !prev)}
-              className="px-3 py-1.5 rounded-full text-xs font-semibold border border-dashed border-[#005445]/40 text-[#005445] dark:text-[#E5F76D] hover:bg-[#005445]/5"
-            >
-              {showGroupVans ? "Hide Group Vans" : "+ Tempo / Urbania"}
-            </button>
-            {stops.length < 5 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setStops((prev) => [
-                    ...prev,
-                    { id: `stop-${Date.now()}-${prev.length}`, text: "", data: null },
-                  ])
-                }
-                className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#005445]/30 text-[#005445] dark:text-[#E5F76D] hover:bg-[#005445]/5 inline-flex items-center gap-1"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Stop In Between
-              </button>
-            )}
-          </div>
-        ) : mode === "airport" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAirportSubType("drop")}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                airportSubType === "drop"
-                  ? "bg-[#005445] text-white border-[#005445]"
-                  : "bg-background text-foreground border-border hover:bg-muted"
-              }`}
-            >
-              ✈ Airport Drop
-            </button>
-            <button
-              type="button"
-              onClick={() => setAirportSubType("pickup")}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                airportSubType === "pickup"
-                  ? "bg-[#005445] text-white border-[#005445]"
-                  : "bg-background text-foreground border-border hover:bg-muted"
-              }`}
-            >
-              🛬 Airport Pickup
-            </button>
-            <select
-              value={airportCode}
-              onChange={(e) => setAirportCode(e.target.value)}
-              className="h-8 rounded-full border border-border bg-background px-3 text-xs font-semibold text-foreground"
-            >
-              {DEFAULT_AIRPORTS.map((a) => (
-                <option key={a.code} value={a.code}>
-                  {a.code} — {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {LOCAL_PACKAGES.map((pkg) => (
-              <button
-                key={pkg.key}
-                type="button"
-                onClick={() => setLocalPkg(pkg.key)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                  localPkg === pkg.key
-                    ? "bg-[#005445] text-white border-[#005445]"
-                    : "bg-background text-foreground border-border hover:bg-muted"
-                }`}
-              >
-                {pkg.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {routeInfo && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <Badge
-              variant="secondary"
-              className="bg-emerald-50 text-[#005445] border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 gap-1.5 py-1 px-2.5"
-            >
-              <Route className="h-3.5 w-3.5" />
-              {routeInfo.distanceKm} km one-way • {formatDuration(routeInfo.durationMins)}
-            </Badge>
-            <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-              <Navigation className="h-3 w-3 text-[#005445]" />
-              {routeInfo.provider === "ola_maps" || routeInfo.provider === "ola_cache"
-                ? "Verified Road Route"
-                : routeInfo.provider === "osrm"
-                ? "Road Route (Fallback)"
-                : "Estimated Route"}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Location + Date/Time Form Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
-        {mode === "airport" && airportSubType === "pickup" ? (
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-[#005445]">
-              ✈ Airport Pickup Terminal *
-            </Label>
-            <div className="flex items-center gap-2 px-3 h-10 rounded-xl border border-[#e2e8f0] bg-muted/50 text-sm text-muted-foreground font-medium">
-              <Plane className="h-4 w-4 text-[#005445] shrink-0" />
-              <span className="truncate">{selectedAirport.name}</span>
-            </div>
-          </div>
-        ) : (
-          <LocationAutocomplete
-            label={mode === "outstation" ? "Pickup Location (Bangalore) *" : "Pickup Location *"}
-            value={pickupText}
-            placeholder={
-              mode === "outstation"
-                ? "Search Bangalore pickup address..."
-                : "Search pickup city, landmark, or address..."
-            }
-            restrictToCity={mode === "outstation" ? "bangalore" : selectedCity}
-            showMap={false}
-            onClear={() => {
-              setPickup(null);
-              setPickupText("");
-            }}
-            onChange={(loc) => {
-              setPickup(loc);
-              setPickupText(loc.address);
-            }}
-          />
-        )}
-
-        {mode === "airport" && airportSubType === "drop" ? (
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-[#005445]">
-              ✈ Airport Drop Terminal *
-            </Label>
-            <div className="flex items-center gap-2 px-3 h-10 rounded-xl border border-[#e2e8f0] bg-muted/50 text-sm text-muted-foreground font-medium">
-              <Plane className="h-4 w-4 text-[#005445] shrink-0" />
-              <span className="truncate">{selectedAirport.name}</span>
-            </div>
-          </div>
-        ) : (
-          <LocationAutocomplete
-            label={
-              mode === "local" && localPkg !== "point_to_point"
-                ? "Primary Drop / Area (Optional for Hourly)"
-                : "Drop Destination *"
-            }
-            value={dropText}
-            placeholder="Search drop city, address, or landmark..."
-            restrictToCity={mode === "outstation" ? null : selectedCity}
-            showMap={false}
-            onClear={() => {
-              setDrop(null);
-              setDropText("");
-            }}
-            onChange={(loc) => {
-              setDrop(loc);
-              setDropText(loc.address);
-            }}
-          />
-        )}
-      </div>
-
-      {/* Intermediate Stops (Outstation) */}
-      {mode === "outstation" && stops.length > 0 && (
-        <div className="space-y-3 mb-5 p-3.5 rounded-2xl bg-muted/30 border border-dashed border-[#005445]/25">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#005445] uppercase tracking-wider">
-              Intermediate Stops ({stops.length}/5)
-            </span>
-            {stops.length < 5 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setStops((prev) => [
-                    ...prev,
-                    { id: `stop-${Date.now()}-${prev.length}`, text: "", data: null },
-                  ])
-                }
-                className="text-xs font-semibold text-[#005445] hover:underline inline-flex items-center gap-1"
-              >
-                <Plus className="h-3 w-3" /> Add Another Stop
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {stops.map((stop, idx) => (
-              <div key={stop.id} className="relative flex items-end gap-2">
-                <div className="flex-1 min-w-0">
-                  <LocationAutocomplete
-                    label={`Stop ${idx + 1}`}
-                    value={stop.text}
-                    placeholder={`Search stopover ${idx + 1}...`}
-                    restrictToCity={null}
-                    showMap={false}
-                    onQueryChange={(text) =>
-                      setStops((prev) =>
-                        prev.map((s) => (s.id === stop.id ? { ...s, text } : s))
-                      )
-                    }
-                    onChange={(loc) =>
-                      setStops((prev) =>
-                        prev.map((s) =>
-                          s.id === stop.id
-                            ? { ...s, text: loc.address, data: loc }
-                            : s
-                        )
-                      )
-                    }
-                  />
-                </div>
-                <Button
+              {fareSettings.outstation_one_way_enabled ? (
+                <button
                   type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive"
-                  title="Remove stop"
-                  onClick={() =>
-                    setStops((prev) => prev.filter((s) => s.id !== stop.id))
-                  }
+                  onClick={() => {
+                    setTripType("one_way");
+                    if (!isVehicleOneWayAllowed(selectedCategory, fareSettings)) {
+                      setSelectedCategory("Sedan");
+                      toast.info(
+                        `${selectedCategory} is Round Trip only. Switched vehicle selection to Sedan for One-Way.`
+                      );
+                    }
+                  }}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                    effectiveTripType === "one_way"
+                      ? "bg-[#005445] text-white border-[#005445]"
+                      : "bg-background text-foreground border-border hover:bg-muted"
+                  }`}
                 >
-                  <X className="h-4 w-4" />
-                </Button>
+                  One Way Drop
+                </button>
+              ) : (
+                <Badge variant="outline" className="text-[11px] font-semibold">
+                  Round Trip Only (One-Way disabled)
+                </Badge>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowGroupVans((prev) => !prev)}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold border border-dashed border-[#005445]/40 text-[#005445] dark:text-[#E5F76D] hover:bg-[#005445]/5"
+              >
+                {showGroupVans ? "Hide Group Vans" : "+ Tempo / Urbania"}
+              </button>
+              {stops.length < 5 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStops((prev) => [
+                      ...prev,
+                      { id: `stop-${Date.now()}-${prev.length}`, text: "", data: null },
+                    ])
+                  }
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#005445]/30 text-[#005445] dark:text-[#E5F76D] hover:bg-[#005445]/5 inline-flex items-center gap-1"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Stop
+                </button>
+              )}
+            </div>
+          ) : mode === "airport" ? (
+            <div className="flex flex-wrap items-center gap-2 w-full justify-between">
+              <div className="inline-flex rounded-full bg-muted p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAirportSubType("drop")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                    airportSubType === "drop"
+                      ? "bg-[#005445] text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  ✈ Airport Drop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAirportSubType("pickup")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                    airportSubType === "pickup"
+                      ? "bg-[#005445] text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  🛬 Airport Pickup
+                </button>
               </div>
-            ))}
+              <select
+                value={airportCode}
+                onChange={(e) => setAirportCode(e.target.value)}
+                className="h-9 rounded-full border border-border bg-background px-3.5 text-xs font-semibold text-foreground"
+              >
+                {DEFAULT_AIRPORTS.map((a) => (
+                  <option key={a.code} value={a.code}>
+                    {a.code} — {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {visibleLocalPackages.map((pkg) => (
+                <button
+                  key={pkg.key}
+                  type="button"
+                  onClick={() => setLocalPkg(pkg.key)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                    localPkg === pkg.key
+                      ? "bg-[#005445] text-white border-[#005445] shadow-sm"
+                      : "bg-background text-foreground border-border hover:bg-muted"
+                  }`}
+                >
+                  {pkg.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {routeInfo && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge
+                variant="secondary"
+                className="bg-emerald-50 text-[#005445] border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 gap-1.5 py-1 px-2.5 rounded-full"
+              >
+                <Route className="h-3.5 w-3.5" />
+                {routeInfo.distanceKm} km one-way • {formatDuration(routeInfo.durationMins)}
+              </Badge>
+              <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+                <Navigation className="h-3 w-3 text-[#005445]" />
+                {routeInfo.provider === "ola_maps" || routeInfo.provider === "ola_cache"
+                  ? "Verified Road Route"
+                  : routeInfo.provider === "osrm"
+                  ? "Road Route (Fallback)"
+                  : "Estimated Route"}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Stacked From / To Cards with Floating Swap Button (like reference UI) */}
+        <div className="relative space-y-2.5">
+          <div className="rounded-2xl border border-border/80 bg-background/70 px-3.5 py-2.5">
+            {mode === "airport" && airportSubType === "pickup" ? (
+              <div className="space-y-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                  From
+                </span>
+                <div className="flex items-center gap-2.5 h-9 text-sm font-semibold text-foreground">
+                  <Plane className="h-4 w-4 text-[#005445] shrink-0" />
+                  <span className="truncate">{selectedAirport.name}</span>
+                </div>
+              </div>
+            ) : (
+              <LocationAutocomplete
+                label={mode === "outstation" ? "From (Bangalore Pickup) *" : "From (Pickup Location) *"}
+                value={pickupText}
+                placeholder={
+                  mode === "outstation"
+                    ? "Search Bangalore pickup address..."
+                    : "Search pickup city, landmark, or address..."
+                }
+                restrictToCity={mode === "outstation" ? "bangalore" : selectedCity}
+                showMap={false}
+                onClear={() => {
+                  setPickup(null);
+                  setPickupText("");
+                }}
+                onChange={(loc) => {
+                  setPickup(loc);
+                  setPickupText(loc.address);
+                }}
+              />
+            )}
+          </div>
+
+          {mode === "airport" && (
+            <button
+              type="button"
+              onClick={() => setAirportSubType((prev) => (prev === "drop" ? "pickup" : "drop"))}
+              title="Swap Airport Pickup / Drop"
+              aria-label="Swap Airport Pickup and Drop"
+              className="absolute right-4 top-1/2 -translate-y-1/2 z-10 h-10 w-10 rounded-full bg-[#005445] text-white shadow-lg border-2 border-card flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
+            >
+              <ArrowUpDown className="h-4 w-4" />
+            </button>
+          )}
+
+          <div className="rounded-2xl border border-border/80 bg-background/70 px-3.5 py-2.5">
+            {mode === "airport" && airportSubType === "drop" ? (
+              <div className="space-y-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                  To
+                </span>
+                <div className="flex items-center gap-2.5 h-9 text-sm font-semibold text-foreground">
+                  <Plane className="h-4 w-4 text-[#005445] shrink-0" />
+                  <span className="truncate">{selectedAirport.name}</span>
+                </div>
+              </div>
+            ) : (
+              <LocationAutocomplete
+                label={
+                  mode === "local" && localPkg !== "point_to_point"
+                    ? "To (Primary Area — Optional for Hourly)"
+                    : "To (Drop Destination) *"
+                }
+                value={dropText}
+                placeholder="Search drop city, address, or landmark..."
+                restrictToCity={mode === "outstation" ? null : selectedCity}
+                showMap={false}
+                onClear={() => {
+                  setDrop(null);
+                  setDropText("");
+                }}
+                onChange={(loc) => {
+                  setDrop(loc);
+                  setDropText(loc.address);
+                }}
+              />
+            )}
           </div>
         </div>
-      )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-[#005445]">Pickup Date *</Label>
-          <DatePickerPopover
-            value={travelDate}
-            onChange={(next) => {
-              setTravelDate(next);
-              if (returnDate < next) setReturnDate(next);
-            }}
-            minDate={new Date(minDate + "T00:00:00")}
-            placeholder="Select pickup date"
-          />
-        </div>
+        {/* Intermediate Stops (Outstation) */}
+        {mode === "outstation" && stops.length > 0 && (
+          <div className="space-y-3 p-3.5 rounded-2xl bg-muted/30 border border-dashed border-[#005445]/25">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#005445] uppercase tracking-wider">
+                Intermediate Stops ({stops.length}/5)
+              </span>
+              {stops.length < 5 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStops((prev) => [
+                      ...prev,
+                      { id: `stop-${Date.now()}-${prev.length}`, text: "", data: null },
+                    ])
+                  }
+                  className="text-xs font-semibold text-[#005445] hover:underline inline-flex items-center gap-1"
+                >
+                  <Plus className="h-3 w-3" /> Add Another Stop
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {stops.map((stop, idx) => (
+                <div key={stop.id} className="relative flex items-end gap-2">
+                  <div className="flex-1 min-w-0">
+                    <LocationAutocomplete
+                      label={`Stop ${idx + 1}`}
+                      value={stop.text}
+                      placeholder={`Search stopover ${idx + 1}...`}
+                      restrictToCity={null}
+                      showMap={false}
+                      onQueryChange={(text) =>
+                        setStops((prev) =>
+                          prev.map((s) => (s.id === stop.id ? { ...s, text } : s))
+                        )
+                      }
+                      onChange={(loc) =>
+                        setStops((prev) =>
+                          prev.map((s) =>
+                            s.id === stop.id
+                              ? { ...s, text: loc.address, data: loc }
+                              : s
+                          )
+                        )
+                      }
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive"
+                    title="Remove stop"
+                    onClick={() =>
+                      setStops((prev) => prev.filter((s) => s.id !== stop.id))
+                    }
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
-        <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-[#005445]">Pickup Time *</Label>
-          <CabTimeSlotPicker
-            value={pickupTime}
-            onChange={setPickupTime}
-            slots={timeSlots}
-            placeholder="Select pickup time"
-          />
-        </div>
-
-        {mode === "outstation" && tripType === "round_trip" ? (
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-[#005445]">
-              Return Date ({tripDays} day{tripDays > 1 ? "s" : ""})
+        {/* Pickup Date, Pickup Time & Traveller Info Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="rounded-2xl border border-border/80 bg-background/70 px-3.5 py-2.5 space-y-1">
+            <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+              <Calendar className="h-3 w-3 text-[#005445]" />
+              Pickup Date *
             </Label>
             <DatePickerPopover
-              value={returnDate}
-              onChange={setReturnDate}
-              minDate={new Date(travelDate + "T00:00:00")}
-              placeholder="Select return date"
+              value={travelDate}
+              onChange={(next) => {
+                setTravelDate(next);
+                if (returnDate < next) setReturnDate(next);
+              }}
+              minDate={new Date(minDate + "T00:00:00")}
+              placeholder="Select pickup date"
             />
           </div>
-        ) : (
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-[#005445]">
-              Traveller Name
+
+          <div className="rounded-2xl border border-border/80 bg-background/70 px-3.5 py-2.5 space-y-1">
+            <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+              <Clock className="h-3 w-3 text-[#005445]" />
+              Pickup Time *
+            </Label>
+            <CabTimeSlotPicker
+              value={pickupTime}
+              onChange={setPickupTime}
+              slots={timeSlots}
+              placeholder="Select pickup time"
+            />
+          </div>
+
+          {mode === "outstation" && tripType === "round_trip" ? (
+            <div className="rounded-2xl border border-border/80 bg-background/70 px-3.5 py-2.5 space-y-1">
+              <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <Calendar className="h-3 w-3 text-[#005445]" />
+                Return ({tripDays}d)
+              </Label>
+              <DatePickerPopover
+                value={returnDate}
+                onChange={setReturnDate}
+                minDate={new Date(travelDate + "T00:00:00")}
+                placeholder="Select return date"
+              />
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-border/80 bg-background/70 px-3.5 py-2.5 space-y-1">
+              <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <User className="h-3 w-3 text-[#005445]" />
+                Traveller Name
+              </Label>
+              <Input
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Your name"
+                className="h-9 rounded-xl border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+              />
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-border/80 bg-background/70 px-3.5 py-2.5 space-y-1">
+            <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+              <Phone className="h-3 w-3 text-[#005445]" />
+              Mobile Number
             </Label>
             <Input
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Your name"
-              className="h-10 rounded-xl"
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              placeholder="10-digit WhatsApp number"
+              className="h-9 rounded-xl border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
             />
+          </div>
+        </div>
+
+        {/* Live Quotes + Visual Cab Model Cards */}
+        {calculatingRoute && (
+          <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-[#005445]" />
+            Calculating live route distance &amp; fares...
           </div>
         )}
 
-        <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-[#005445]">Mobile Number</Label>
-          <Input
-            value={customerPhone}
-            onChange={(e) => setCustomerPhone(e.target.value)}
-            placeholder="10-digit WhatsApp number"
-            className="h-10 rounded-xl"
-          />
-        </div>
-      </div>
+        {!calculatingRoute && (mode === "outstation" || mode === "airport") && !routeInfo && (
+          <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-5 text-center text-xs sm:text-sm text-muted-foreground">
+            <MapPin className="h-5 w-5 mx-auto mb-1.5 text-[#005445]" />
+            {mode === "airport"
+              ? "Select your city location above to calculate exact airport transfer distance and total fare."
+              : "Select both Pickup and Drop locations above to generate instant automated fares."}
+          </div>
+        )}
 
-      {/* Live Quotes */}
-      {calculatingRoute && (
-        <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin text-[#005445]" />
-          Calculating live route distance & fares...
-        </div>
-      )}
-
-      {!calculatingRoute && (mode === "outstation" || mode === "airport") && !routeInfo && (
-        <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-5 text-center text-xs sm:text-sm text-muted-foreground">
-          <MapPin className="h-5 w-5 mx-auto mb-1.5 text-[#005445]" />
-          {mode === "airport"
-            ? "Select your city location above to calculate exact airport transfer distance and total fare."
-            : "Select both Pickup and Drop locations above to generate instant automated fares."}
-        </div>
-      )}
-
-      {!calculatingRoute && (mode === "local" || routeInfo) && (
-        <div className="space-y-4">
-          <div
-            className={`grid gap-3 ${
-              mode === "outstation" && showGroupVans
-                ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"
-                : "grid-cols-1 sm:grid-cols-3"
-            }`}
-          >
-            {mode === "outstation"
-              ? outstationQuotes.map((quote) => {
-                  const meta = VEHICLE_META[quote.category];
-                  const selected = selectedCategory === quote.category;
-                  const oneWayBlocked =
-                    effectiveTripType === "one_way" && !quote.oneWayAllowed;
-                  return (
-                    <button
-                      key={quote.category}
-                      type="button"
-                      onClick={() => {
-                        if (oneWayBlocked) {
-                          setTripType("round_trip");
+        {!calculatingRoute && (mode === "local" || routeInfo) && (
+          <div className="space-y-4">
+            <div
+              className={`grid gap-3 ${
+                mode === "outstation" && showGroupVans
+                  ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"
+                  : "grid-cols-1 sm:grid-cols-3"
+              }`}
+            >
+              {mode === "outstation"
+                ? outstationQuotes.map((quote) => {
+                    const meta = getCategoryModelMeta(cabFleetConfig, quote.category);
+                    const selected = selectedCategory === quote.category;
+                    const oneWayBlocked =
+                      effectiveTripType === "one_way" && !quote.oneWayAllowed;
+                    return (
+                      <button
+                        key={quote.category}
+                        type="button"
+                        onClick={() => {
+                          if (oneWayBlocked) {
+                            setTripType("round_trip");
+                            setSelectedCategory(quote.category);
+                            toast.info(
+                              `${quote.category} is available for Round Trip only. Switched to Round Trip.`
+                            );
+                            return;
+                          }
                           setSelectedCategory(quote.category);
-                          toast.info(
-                            `${quote.category} is available for Round Trip only. Switched to Round Trip.`
-                          );
-                          return;
-                        }
-                        setSelectedCategory(quote.category);
-                      }}
-                      className={`text-left rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
-                        oneWayBlocked
-                          ? "border-dashed border-amber-300 bg-amber-50/40 dark:bg-amber-950/20 opacity-85"
-                          : selected
-                          ? "border-[#005445] bg-[#005445]/5 shadow-md"
-                          : "border-border bg-background hover:border-[#005445]/40"
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div>
+                        }}
+                        className={`text-left rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
+                          oneWayBlocked
+                            ? "border-dashed border-amber-300 bg-amber-50/40 dark:bg-amber-950/20 opacity-85"
+                            : selected
+                            ? "border-[#005445] bg-[#005445]/5 shadow-md ring-1 ring-[#005445]/20"
+                            : "border-border bg-background hover:border-[#005445]/40"
+                        }`}
+                      >
+                        <div>
+                          <div className="rounded-xl bg-gradient-to-b from-white to-slate-50 p-2 mb-2.5 flex items-center justify-center relative border border-border/40">
+                            <img
+                              src={meta.img}
+                              alt={meta.name}
+                              className="h-14 w-auto object-contain"
+                            />
+                            {selected && !oneWayBlocked && (
+                              <CheckCircle2 className="h-4 w-4 text-[#005445] absolute top-2 right-2" />
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
                             <p className="font-bold text-sm text-foreground flex items-center gap-1.5 flex-wrap">
                               {quote.category}
-                              {selected && !oneWayBlocked && (
-                                <CheckCircle2 className="h-4 w-4 text-[#005445]" />
-                              )}
                               {oneWayBlocked && (
                                 <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-700">
                                   Round Trip Only
                                 </Badge>
                               )}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              {meta.seats} • {meta.desc}
-                            </p>
+                            <span className="text-lg font-black text-[#005445] dark:text-[#E5F76D]">
+                              ₹{quote.grandTotal.toLocaleString("en-IN")}
+                            </span>
                           </div>
-                          <img
-                            src={meta.img}
-                            alt={quote.category}
-                            className="h-10 w-14 object-contain"
-                          />
+                          <p className="text-[11px] text-muted-foreground mb-2">
+                            {meta.seats} • {meta.desc}
+                          </p>
                         </div>
 
-                        <div className="text-xl font-black text-[#005445] dark:text-[#E5F76D] mb-2">
-                          ₹{quote.grandTotal.toLocaleString("en-IN")}
-                        </div>
-                      </div>
-
-                      <div className="text-[11px] text-muted-foreground space-y-0.5 border-t border-border pt-2">
-                        <div className="flex justify-between">
-                          <span>
-                            Cab ({quote.effectiveBillableKm} km × ₹{quote.perKmRate})
-                          </span>
-                          <span>₹{quote.distanceCharge.toLocaleString("en-IN")}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Driver Bata ({quote.days}d)</span>
-                          <span>₹{quote.driverBataTotal.toLocaleString("en-IN")}</span>
-                        </div>
-                        {quote.nightCharge > 0 && (
-                          <div className="flex justify-between text-amber-600 font-medium">
-                            <span>Night Allowance</span>
-                            <span>₹{quote.nightCharge.toLocaleString("en-IN")}</span>
+                        <div className="text-[11px] text-muted-foreground space-y-0.5 border-t border-border pt-2">
+                          <div className="flex justify-between">
+                            <span>
+                              Cab ({quote.effectiveBillableKm} km × ₹{quote.perKmRate})
+                            </span>
+                            <span>₹{quote.distanceCharge.toLocaleString("en-IN")}</span>
                           </div>
-                        )}
-                        {quote.platformFee > 0 && (
-                          <div className="flex justify-between font-medium text-foreground">
-                            <span>Platform Fee</span>
-                            <span>₹{quote.platformFee.toLocaleString("en-IN")}</span>
+                          <div className="flex justify-between">
+                            <span>Driver Bata ({quote.days}d)</span>
+                            <span>₹{quote.driverBataTotal.toLocaleString("en-IN")}</span>
                           </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })
-              : mode === "airport"
-              ? airportQuotes.map((quote) => {
-                  const meta = VEHICLE_META[quote.category];
-                  const selected = activeLocalCategory === quote.category;
-                  return (
-                    <button
-                      key={`airport-quote-${quote.category}`}
-                      type="button"
-                      onClick={() => setSelectedCategory(quote.category)}
-                      className={`text-left rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
-                        selected
-                          ? "border-[#005445] bg-[#005445]/5 shadow-md"
-                          : "border-border bg-background hover:border-[#005445]/40"
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div>
-                            <p className="font-bold text-sm text-foreground flex items-center gap-1.5">
+                          {quote.nightCharge > 0 && (
+                            <div className="flex justify-between text-amber-600 font-medium">
+                              <span>Night Allowance</span>
+                              <span>₹{quote.nightCharge.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                          {quote.platformFee > 0 && (
+                            <div className="flex justify-between font-medium text-foreground">
+                              <span>Platform Fee</span>
+                              <span>₹{quote.platformFee.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                : mode === "airport"
+                ? airportQuotes.map((quote) => {
+                    const meta = getCategoryModelMeta(cabFleetConfig, quote.category);
+                    const selected = activeLocalCategory === quote.category;
+                    return (
+                      <button
+                        key={`airport-quote-${quote.category}`}
+                        type="button"
+                        onClick={() => setSelectedCategory(quote.category)}
+                        className={`text-left rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
+                          selected
+                            ? "border-[#005445] bg-[#005445]/5 shadow-md ring-1 ring-[#005445]/20"
+                            : "border-border bg-background hover:border-[#005445]/40"
+                        }`}
+                      >
+                        <div>
+                          <div className="rounded-xl bg-gradient-to-b from-white to-slate-50 p-2 mb-2.5 flex items-center justify-center relative border border-border/40">
+                            <img
+                              src={meta.img}
+                              alt={meta.name}
+                              className="h-14 w-auto object-contain"
+                            />
+                            {selected && (
+                              <CheckCircle2 className="h-4 w-4 text-[#005445] absolute top-2 right-2" />
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <p className="font-bold text-sm text-foreground">
                               {quote.category}
-                              {selected && (
-                                <CheckCircle2 className="h-4 w-4 text-[#005445]" />
-                              )}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              {meta.seats} • {meta.desc}
-                            </p>
+                            <span className="text-lg font-black text-[#005445] dark:text-[#E5F76D]">
+                              ₹{quote.grandTotal.toLocaleString("en-IN")}
+                            </span>
                           </div>
-                          <img
-                            src={meta.img}
-                            alt={quote.category}
-                            className="h-10 w-14 object-contain"
-                          />
+                          <p className="text-[11px] text-muted-foreground mb-2">
+                            {meta.seats} • {meta.desc}
+                          </p>
                         </div>
 
-                        <div className="text-xl font-black text-[#005445] dark:text-[#E5F76D] mb-2">
-                          ₹{quote.grandTotal.toLocaleString("en-IN")}
-                        </div>
-                      </div>
-
-                      <div className="text-[11px] text-muted-foreground space-y-0.5 border-t border-border pt-2">
-                        <div className="flex justify-between">
-                          <span>Base Transfer ({quote.includedKm} km)</span>
-                          <span>₹{quote.baseFare.toLocaleString("en-IN")}</span>
-                        </div>
-                        {quote.extraKmCharge > 0 && (
+                        <div className="text-[11px] text-muted-foreground space-y-0.5 border-t border-border pt-2">
                           <div className="flex justify-between">
-                            <span>Extra {quote.extraDistanceKm} km</span>
-                            <span>₹{quote.extraKmCharge.toLocaleString("en-IN")}</span>
+                            <span>Base Transfer ({quote.includedKm} km)</span>
+                            <span>₹{quote.baseFare.toLocaleString("en-IN")}</span>
                           </div>
-                        )}
-                        {quote.parkingCharge > 0 && (
-                          <div className="flex justify-between">
-                            <span>Airport Pickup Parking</span>
-                            <span>₹{quote.parkingCharge.toLocaleString("en-IN")}</span>
+                          {quote.extraKmCharge > 0 && (
+                            <div className="flex justify-between">
+                              <span>Extra {quote.extraDistanceKm} km</span>
+                              <span>₹{quote.extraKmCharge.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                          {quote.parkingCharge > 0 && (
+                            <div className="flex justify-between">
+                              <span>Airport Pickup Parking</span>
+                              <span>₹{quote.parkingCharge.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                          {quote.nightCharge > 0 && (
+                            <div className="flex justify-between text-amber-600 font-medium">
+                              <span>Night Allowance</span>
+                              <span>₹{quote.nightCharge.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                          {quote.platformFee > 0 && (
+                            <div className="flex justify-between font-medium text-foreground">
+                              <span>Platform Fee</span>
+                              <span>₹{quote.platformFee.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                : localQuotes.map((quote) => {
+                    const meta = getCategoryModelMeta(cabFleetConfig, quote.category);
+                    const selected = activeLocalCategory === quote.category;
+                    return (
+                      <button
+                        key={quote.category}
+                        type="button"
+                        onClick={() => setSelectedCategory(quote.category)}
+                        className={`text-left rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
+                          selected
+                            ? "border-[#005445] bg-[#005445]/5 shadow-md ring-1 ring-[#005445]/20"
+                            : "border-border bg-background hover:border-[#005445]/40"
+                        }`}
+                      >
+                        <div>
+                          <div className="rounded-xl bg-gradient-to-b from-white to-slate-50 p-2 mb-2.5 flex items-center justify-center relative border border-border/40">
+                            <img
+                              src={meta.img}
+                              alt={meta.name}
+                              className="h-14 w-auto object-contain"
+                            />
+                            {selected && (
+                              <CheckCircle2 className="h-4 w-4 text-[#005445] absolute top-2 right-2" />
+                            )}
                           </div>
-                        )}
-                        {quote.nightCharge > 0 && (
-                          <div className="flex justify-between text-amber-600 font-medium">
-                            <span>Night Allowance</span>
-                            <span>₹{quote.nightCharge.toLocaleString("en-IN")}</span>
-                          </div>
-                        )}
-                        {quote.platformFee > 0 && (
-                          <div className="flex justify-between font-medium text-foreground">
-                            <span>Platform Fee</span>
-                            <span>₹{quote.platformFee.toLocaleString("en-IN")}</span>
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })
-              : localQuotes.map((quote) => {
-                  const meta = VEHICLE_META[quote.category];
-                  const selected = activeLocalCategory === quote.category;
-                  return (
-                    <button
-                      key={quote.category}
-                      type="button"
-                      onClick={() => setSelectedCategory(quote.category)}
-                      className={`text-left rounded-2xl border-2 p-3.5 transition-all flex flex-col justify-between ${
-                        selected
-                          ? "border-[#005445] bg-[#005445]/5 shadow-md"
-                          : "border-border bg-background hover:border-[#005445]/40"
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div>
-                            <p className="font-bold text-sm text-foreground flex items-center gap-1.5">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <p className="font-bold text-sm text-foreground">
                               {quote.category}
-                              {selected && (
-                                <CheckCircle2 className="h-4 w-4 text-[#005445]" />
-                              )}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              {meta.seats} • {meta.desc}
-                            </p>
+                            <span className="text-lg font-black text-[#005445] dark:text-[#E5F76D]">
+                              ₹{quote.grandTotal.toLocaleString("en-IN")}
+                            </span>
                           </div>
-                          <img
-                            src={meta.img}
-                            alt={quote.category}
-                            className="h-10 w-14 object-contain"
-                          />
+                          <p className="text-[11px] text-muted-foreground mb-2">
+                            {meta.seats} • {meta.desc}
+                          </p>
                         </div>
 
-                        <div className="text-xl font-black text-[#005445] dark:text-[#E5F76D] mb-2">
-                          ₹{quote.grandTotal.toLocaleString("en-IN")}
-                        </div>
-                      </div>
-
-                      <div className="text-[11px] text-muted-foreground space-y-0.5 border-t border-border pt-2">
-                        <div className="flex justify-between">
-                          <span>{quote.label}</span>
-                          <span>₹{quote.baseFare.toLocaleString("en-IN")}</span>
-                        </div>
-                        {quote.extraKmCharge > 0 && (
+                        <div className="text-[11px] text-muted-foreground space-y-0.5 border-t border-border pt-2">
                           <div className="flex justify-between">
-                            <span>Extra {quote.extraDistanceKm} km</span>
-                            <span>₹{quote.extraKmCharge.toLocaleString("en-IN")}</span>
+                            <span>{quote.label}</span>
+                            <span>₹{quote.baseFare.toLocaleString("en-IN")}</span>
                           </div>
-                        )}
-                        {quote.nightCharge > 0 && (
-                          <div className="flex justify-between text-amber-600 font-medium">
-                            <span>Night Allowance</span>
-                            <span>₹{quote.nightCharge.toLocaleString("en-IN")}</span>
-                          </div>
-                        )}
-                        {quote.platformFee > 0 && (
-                          <div className="flex justify-between font-medium text-foreground">
-                            <span>Platform Fee</span>
-                            <span>₹{quote.platformFee.toLocaleString("en-IN")}</span>
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-border">
-            <div className="text-xs text-muted-foreground flex items-center gap-2">
-              <Clock className="h-3.5 w-3.5 text-[#005445]" />
-              <span>
-                {mode === "outstation" && activeOutstationBreakdown
-                  ? `${activeOutstationBreakdown.includedKmNote}. Tolls, state permit & parking extra at actuals.`
-                  : "Tolls & parking extra at actuals. Transparent automated distance calculation."}
-              </span>
+                          {quote.extraKmCharge > 0 && (
+                            <div className="flex justify-between">
+                              <span>Extra {quote.extraDistanceKm} km</span>
+                              <span>₹{quote.extraKmCharge.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                          {quote.nightCharge > 0 && (
+                            <div className="flex justify-between text-amber-600 font-medium">
+                              <span>Night Allowance</span>
+                              <span>₹{quote.nightCharge.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                          {quote.platformFee > 0 && (
+                            <div className="flex justify-between font-medium text-foreground">
+                              <span>Platform Fee</span>
+                              <span>₹{quote.platformFee.toLocaleString("en-IN")}</span>
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
             </div>
 
-            <div className="flex flex-wrap gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleBookWhatsApp}
-                disabled={
-                  mode === "outstation"
-                    ? !canBookOutstation
-                    : mode === "airport"
-                    ? !canBookAirport
-                    : !canBookLocal
-                }
-                className="rounded-xl border-[#005445]/30 text-[#005445] dark:text-[#E5F76D]"
-              >
-                <MessageCircle className="h-4 w-4 mr-1.5" />
-                WhatsApp Quote
-              </Button>
-              <Button
-                type="button"
-                onClick={handleBookOnline}
-                disabled={
-                  mode === "outstation"
-                    ? !canBookOutstation
-                    : mode === "airport"
-                    ? !canBookAirport
-                    : !canBookLocal
-                }
-                className="rounded-xl bg-[#005445] hover:bg-[#004438] text-white font-bold"
-              >
-                <Car className="h-4 w-4 mr-1.5" />
-                Pay & Book {mode === "outstation" ? selectedCategory : activeLocalCategory}
-                <ArrowRight className="h-4 w-4 ml-1.5" />
-              </Button>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-border">
+              <div className="text-xs text-muted-foreground flex items-center gap-2">
+                <Clock className="h-3.5 w-3.5 text-[#005445] shrink-0" />
+                <span>
+                  {mode === "outstation" && activeOutstationBreakdown
+                    ? `${activeOutstationBreakdown.includedKmNote}. Tolls, state permit & parking extra at actuals.`
+                    : "Tolls & parking extra at actuals. Transparent automated distance calculation."}
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleBookWhatsApp}
+                  disabled={
+                    mode === "outstation"
+                      ? !canBookOutstation
+                      : mode === "airport"
+                      ? !canBookAirport
+                      : !canBookLocal
+                  }
+                  className="rounded-full h-11 px-5 border-[#005445]/30 text-[#005445] dark:text-[#E5F76D]"
+                >
+                  <MessageCircle className="h-4 w-4 mr-1.5" />
+                  WhatsApp Quote
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleBookOnline}
+                  disabled={
+                    mode === "outstation"
+                      ? !canBookOutstation
+                      : mode === "airport"
+                      ? !canBookAirport
+                      : !canBookLocal
+                  }
+                  className="rounded-full h-11 px-6 bg-[#005445] hover:bg-[#004438] text-white font-bold shadow-md"
+                >
+                  <Car className="h-4 w-4 mr-1.5" />
+                  Pay &amp; Book {mode === "outstation" ? selectedCategory : activeLocalCategory}
+                  <ArrowRight className="h-4 w-4 ml-1.5" />
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </Card>
   );
 }

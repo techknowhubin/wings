@@ -891,18 +891,28 @@ export async function olaRouteDistance(
   }
 
   const clientKey = getClientOlaApiKey();
-  if (clientKey && cleanWaypoints.length === 0) {
+  if (clientKey) {
     try {
-      const params = new URLSearchParams({
-        origins: `${origin.lat},${origin.lng}`,
-        destinations: `${destination.lat},${destination.lng}`,
-        mode: "driving",
-        api_key: clientKey,
-      });
-      const res = await fetch(
-        `https://api.olamaps.io/routing/v1/distanceMatrix?${params.toString()}`
-      );
-      if (res.ok) {
+      const chain = [origin, ...cleanWaypoints, destination];
+      let totalMeters = 0;
+      let totalSecs = 0;
+      let allLegsOk = true;
+      for (let i = 0; i < chain.length - 1; i++) {
+        const p1 = chain[i];
+        const p2 = chain[i + 1];
+        const params = new URLSearchParams({
+          origins: `${p1.lat},${p1.lng}`,
+          destinations: `${p2.lat},${p2.lng}`,
+          mode: "driving",
+          api_key: clientKey,
+        });
+        const res = await fetch(
+          `https://api.olamaps.io/routing/v1/distanceMatrix?${params.toString()}`
+        );
+        if (!res.ok) {
+          allLegsOk = false;
+          break;
+        }
         const raw = (await res.json()) as {
           rows?: Array<{
             elements?: Array<{
@@ -921,12 +931,19 @@ export async function olaRouteDistance(
             ? el.duration
             : el?.duration?.value ?? 0;
         if (distMeters > 0) {
-          return {
-            distanceKm: Math.max(1, Math.round((distMeters / 1000) * 10) / 10),
-            durationMins: Math.max(5, Math.round(durSecs / 60)),
-            provider: "ola_maps",
-          };
+          totalMeters += distMeters;
+          totalSecs += durSecs;
+        } else {
+          allLegsOk = false;
+          break;
         }
+      }
+      if (allLegsOk && totalMeters > 0) {
+        return {
+          distanceKm: Math.max(1, Math.round((totalMeters / 1000) * 10) / 10),
+          durationMins: Math.max(5, Math.round(totalSecs / 60)),
+          provider: "ola_maps",
+        };
       }
     } catch {
       // Ignore client error

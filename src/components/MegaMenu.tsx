@@ -23,6 +23,7 @@ import jaipurImg from "@/assets/destinations/jaipur.jpg";
 import munnarImg from "@/assets/destinations/munnar.jpg";
 import udaipurImg from "@/assets/destinations/udaipur.jpg";
 import rishikeshImg from "@/assets/destinations/rishikesh.jpg";
+import { resolveDestinationImage, useDestinationImages } from "@/lib/destinationImagesConfig";
 
 const categories = [
   {
@@ -77,6 +78,7 @@ const destinations = [
 ];
 
 const MegaMenu = () => {
+  const destinationImages = useDestinationImages();
   const [isOpen, setIsOpen] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -193,7 +195,7 @@ const MegaMenu = () => {
                         <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-border bg-background hover:border-primary/30 hover:bg-primary/5 transition-all duration-200">
                           <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0">
                             <img
-                              src={dest.image}
+                              src={resolveDestinationImage(dest.name, "", dest.image, destinationImages) || dest.image}
                               alt={dest.name}
                               className="w-full h-full object-cover"
                             />

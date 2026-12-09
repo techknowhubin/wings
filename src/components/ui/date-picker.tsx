@@ -12,6 +12,7 @@ interface DatePickerPopoverProps {
   placeholder?: string;
   className?: string;
   portalled?: boolean;
+  compact?: boolean;
 }
 
 export function formatLocalYMD(d: Date): string {
@@ -28,6 +29,7 @@ export function DatePickerPopover({
   placeholder = "Select date",
   className,
   portalled = true,
+  compact = false,
 }: DatePickerPopoverProps) {
   const [open, setOpen] = useState(false);
 
@@ -40,14 +42,16 @@ export function DatePickerPopover({
         <button
           type="button"
           className={cn(
-            "flex items-center gap-2.5 h-10 w-full rounded-xl border border-[#e2e8f0] dark:border-border bg-white dark:bg-card px-3.5 py-2 text-sm text-foreground text-left hover:border-[#005445]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005445]/30",
+            compact
+              ? "flex items-center gap-1 min-w-0 text-[11px] font-medium text-foreground text-left focus-visible:outline-none"
+              : "flex items-center gap-2.5 h-10 w-full rounded-xl border border-[#e2e8f0] dark:border-border bg-white dark:bg-card px-3.5 py-2 text-sm text-foreground text-left hover:border-[#005445]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005445]/30",
             !isValidDate && "text-muted-foreground",
             className
           )}
         >
-          <CalendarIcon className="h-4 w-4 text-[#005445] dark:text-primary shrink-0" />
+          <CalendarIcon className={cn(compact ? "h-3 w-3" : "h-4 w-4", "text-[#005445] dark:text-primary shrink-0")} />
           <span className="truncate font-medium">
-            {isValidDate ? format(selectedDate, "dd MMM yyyy") : placeholder}
+            {isValidDate ? format(selectedDate, compact ? "dd MMM" : "dd MMM yyyy") : placeholder}
           </span>
         </button>
       </PopoverTrigger>

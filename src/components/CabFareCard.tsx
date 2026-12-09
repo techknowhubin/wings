@@ -21,7 +21,17 @@ import {
 } from "@/lib/cabTiming";
 import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
-import { CabFareSettings, DEFAULT_CAB_FARE_SETTINGS, calculateCabPlatformFee } from "@/lib/olaMaps";
+import {
+  CabFareSettings,
+  DEFAULT_CAB_FARE_SETTINGS,
+  calculateCabPlatformFee,
+  calculateOutstationFare,
+  olaAutocomplete,
+  olaRouteDistance,
+} from "@/lib/olaMaps";
+import { MapPin } from "lucide-react";
+import { DestinationImagesMap, resolveDestinationImage } from "@/lib/destinationImagesConfig";
+import OutstationBookingModalCard from "./OutstationBookingModalCard";
 import "./CabFareCard.css";
 
 // Import local destination images for the ticket design
@@ -65,7 +75,11 @@ interface CabFareCardProps {
   oneWayBufferKm?: number;
   roundTripBufferKm?: number;
   placeType?: string;
+  dropLat?: number;
+  dropLng?: number;
+  dropPlaceId?: string;
   fareSettings?: CabFareSettings;
+  destinationImages?: DestinationImagesMap;
 }
 
 // Map destination codes to high-quality images for the ticket layout
@@ -149,7 +163,11 @@ const CabFareCard = ({
   oneWayBufferKm,
   roundTripBufferKm,
   placeType,
+  dropLat,
+  dropLng,
+  dropPlaceId,
   fareSettings: fareSettingsProp,
+  destinationImages,
 }: CabFareCardProps) => {
   const effectiveFareSettings = fareSettingsProp ?? DEFAULT_CAB_FARE_SETTINGS;
   const oneWayAllowed = effectiveFareSettings.outstation_one_way_enabled;
@@ -157,6 +175,7 @@ const CabFareCard = ({
   const { user } = useAuth();
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [isVehicleSelectOpen, setIsVehicleSelectOpen] = useState(false);
+  const [isSplitBookingOpen, setIsSplitBookingOpen] = useState(false);
   const [selectedCabType, setSelectedCabType] = useState<"Sedan" | "MUV" | "SUV">("Sedan");
   const [pickedVehicle, setPickedVehicle] = useState<"Sedan" | "MUV" | "SUV" | null>(null);
   const [travelTime, setTravelTime] = useState("06:00");
@@ -175,6 +194,7 @@ const CabFareCard = ({
   const [customerPhone, setCustomerPhone] = useState("");
   const [adminHostId, setAdminHostId] = useState<string>("");
   const [isOpen, setIsOpen] = useState(false);
+  const [autoDistanceKm, setAutoDistanceKm] = useState<number | null>(null);
 
   const [timeSettings, setTimeSettings] = useState<CabTimingSettings>(DEFAULT_CAB_TIMING_SETTINGS);
   const minBookingDate = getMinCabBookingDate(timeSettings);
@@ -267,61 +287,73 @@ const CabFareCard = ({
     }
   }, [travelDate, timeSettings, minBookingDate]);
 
-  // ── Shared pricing variables (needed by both variants and the Dialog) ──
-  const effectiveSedanRound =
-    sedanDiscountedPrice && sedanDiscountedPrice > 0 && sedanDiscountedPrice < sedanPrice
-      ? sedanDiscountedPrice
-      : sedanPrice;
-  const displaySedanRoundOriginal =
-    sedanDiscountedPrice && sedanDiscountedPrice > 0
-      ? sedanPrice
-      : Math.round(effectiveSedanRound * 1.15 / 10) * 10;
+  useEffect(() => {
+    if (variant !== "split" || !fromCity || !toCity) {
+      return;
+    }
+    const hasCoords = Number.isFinite(dropLat) && Number.isFinite(dropLng);
+    const cacheKey = hasCoords
+      ? `wings_route_dist_v2_${fromCity.toLowerCase().trim()}_${toCity.toLowerCase().trim()}_${dropLat}_${dropLng}`
+      : `wings_route_dist_v2_${fromCity.toLowerCase().trim()}_${toCity.toLowerCase().trim()}`;
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.km > 0 && Date.now() - (parsed.ts || 0) < 7 * 24 * 60 * 60 * 1000) {
+          setAutoDistanceKm(Math.round(parsed.km));
+          return;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
 
-  const effectiveSuvRound =
-    suvDiscountedPrice && suvDiscountedPrice > 0 && suvDiscountedPrice < suvPrice
-      ? suvDiscountedPrice
-      : suvPrice;
-  const displaySuvRoundOriginal =
-    suvDiscountedPrice && suvDiscountedPrice > 0
-      ? suvPrice
-      : Math.round(effectiveSuvRound * 1.15 / 10) * 10;
+    let active = true;
+    (async () => {
+      try {
+        const originFallback: Record<string, { lat: number; lng: number }> = {
+          bangalore: { lat: 12.9716, lng: 77.5946 },
+          bengaluru: { lat: 12.9716, lng: 77.5946 },
+          hyderabad: { lat: 17.385, lng: 78.4867 },
+        };
+        let origCoords = originFallback[fromCity.toLowerCase().trim()] ?? null;
+        if (!origCoords) {
+          const fromMatches = await olaAutocomplete(fromCity);
+          const orig = fromMatches.find((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
+          if (orig) origCoords = { lat: orig.lat!, lng: orig.lng! };
+        }
 
-  const effectiveSedanOneWay =
-    oneWaySedanDiscountedPrice && oneWaySedanDiscountedPrice > 0
-      ? oneWaySedanDiscountedPrice
-      : oneWaySedanPrice && oneWaySedanPrice > 0
-        ? oneWaySedanPrice
-        : Math.round((effectiveSedanRound * 0.7) / 10) * 10;
-  const displaySedanOneWayOriginal =
-    oneWaySedanPrice && oneWaySedanPrice > 0 && oneWaySedanDiscountedPrice && oneWaySedanDiscountedPrice > 0
-      ? oneWaySedanPrice
-      : Math.round((displaySedanRoundOriginal * 0.7) / 10) * 10;
+        let destCoords = hasCoords ? { lat: dropLat as number, lng: dropLng as number } : null;
+        if (!destCoords) {
+          const normalizedTo = toCity.split("/")[0]?.split("&")[0]?.trim() || toCity;
+          const toMatches = await olaAutocomplete(normalizedTo);
+          const dest = toMatches.find((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
+          if (dest) destCoords = { lat: dest.lat!, lng: dest.lng! };
+        }
 
-  const effectiveSuvOneWay =
-    oneWaySuvDiscountedPrice && oneWaySuvDiscountedPrice > 0
-      ? oneWaySuvDiscountedPrice
-      : oneWaySuvPrice && oneWaySuvPrice > 0
-        ? oneWaySuvPrice
-        : Math.round((effectiveSuvRound * 0.7) / 10) * 10;
-  const displaySuvOneWayOriginal =
-    oneWaySuvPrice && oneWaySuvPrice > 0 && oneWaySuvDiscountedPrice && oneWaySuvDiscountedPrice > 0
-      ? oneWaySuvPrice
-      : Math.round((displaySuvRoundOriginal * 0.7) / 10) * 10;
+        if (!origCoords || !destCoords || !active) return;
+        const route = await olaRouteDistance(origCoords, destCoords);
+        if (active && route.distanceKm > 0) {
+          const roundedKm = Math.round(route.distanceKm);
+          setAutoDistanceKm(roundedKm);
+          try {
+            localStorage.setItem(cacheKey, JSON.stringify({ km: roundedKm, ts: Date.now() }));
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // fall back to sheet distance
+      }
+    })();
 
-  // MUV pricing — use sheet value when available, else fall back to Sedan × (16/12) ratio
-  const muvRatio = 16 / 12;
-  const sheetMuvRound = muvPriceProp && muvPriceProp > 0 ? muvPriceProp
-    : muvDiscountedPriceProp && muvDiscountedPriceProp > 0 ? muvDiscountedPriceProp
-      : 0;
-  const effectiveMuvRound = sheetMuvRound > 0
-    ? sheetMuvRound
-    : Math.round(effectiveSedanRound * muvRatio / 10) * 10;
-  const effectiveMuvOneWay = Math.round(effectiveMuvRound * 0.7 / 10) * 10;
-  const displayMuvRoundOrig = Math.round(effectiveMuvRound * 1.15 / 10) * 10;
-  const displayMuvOneWayOrig = Math.round(effectiveMuvOneWay * 1.15 / 10) * 10;
+    return () => {
+      active = false;
+    };
+  }, [variant, fromCity, toCity, dropLat, dropLng]);
 
-  // Distance values — sheet KM column stores ONE-WAY distance
-  const numericDistance = parseInt(distance) || 300;        // one-way km from sheet
+  // Distance values — auto-calculated live road distance on split cards, falling back to sheet KM
+  const numericDistance = autoDistanceKm ?? (parseInt(distance) || 300);
   const roundTripDistance = numericDistance * 2;             // round trip = one-way × 2
   const oneWayDistance = numericDistance;                    // one-way = as-is from sheet
   const bufferDistance = roundTripBufferKm && roundTripBufferKm > 0 ? roundTripBufferKm : 50;
@@ -329,6 +361,105 @@ const CabFareCard = ({
   const totalCovered = roundTripDistance + bufferDistance;
   const minToll = Math.max(150, Math.round((numericDistance * 0.5) / 50) * 50);
   const maxToll = minToll + 150;
+
+  // Use real-time automated fare calculation on /premium-cabs (split) or whenever automated fares are primary
+  const useAutomatedFares =
+    variant === "split" || effectiveFareSettings.prefer_automated_outstation_fares;
+
+  const autoBreakdown = (
+    cat: "Sedan" | "MUV" | "SUV",
+    trip: "round_trip" | "one_way"
+  ) =>
+    calculateOutstationFare({
+      oneWayDistanceKm: numericDistance,
+      tripType: trip,
+      days: 1,
+      pickupTime: travelTime || "08:00",
+      category: cat,
+      settings: effectiveFareSettings,
+    });
+
+  const autoFare = (
+    cat: "Sedan" | "MUV" | "SUV",
+    trip: "round_trip" | "one_way"
+  ) => autoBreakdown(cat, trip).totalFare;
+
+  // ── Shared pricing variables (needed by both variants and the Dialog) ──
+  const manualSedanRound =
+    sedanDiscountedPrice && sedanDiscountedPrice > 0 && sedanDiscountedPrice < sedanPrice
+      ? sedanDiscountedPrice
+      : sedanPrice;
+  const effectiveSedanRound = useAutomatedFares
+    ? autoFare("Sedan", "round_trip")
+    : manualSedanRound;
+  const displaySedanRoundOriginal =
+    !useAutomatedFares && sedanDiscountedPrice && sedanDiscountedPrice > 0
+      ? sedanPrice
+      : Math.round((effectiveSedanRound * 1.15) / 10) * 10;
+
+  const manualSuvRound =
+    suvDiscountedPrice && suvDiscountedPrice > 0 && suvDiscountedPrice < suvPrice
+      ? suvDiscountedPrice
+      : suvPrice;
+  const effectiveSuvRound = useAutomatedFares
+    ? autoFare("SUV", "round_trip")
+    : manualSuvRound;
+  const displaySuvRoundOriginal =
+    !useAutomatedFares && suvDiscountedPrice && suvDiscountedPrice > 0
+      ? suvPrice
+      : Math.round((effectiveSuvRound * 1.15) / 10) * 10;
+
+  const manualSedanOneWay =
+    oneWaySedanDiscountedPrice && oneWaySedanDiscountedPrice > 0
+      ? oneWaySedanDiscountedPrice
+      : oneWaySedanPrice && oneWaySedanPrice > 0
+        ? oneWaySedanPrice
+        : Math.round((manualSedanRound * 0.7) / 10) * 10;
+  const effectiveSedanOneWay = useAutomatedFares
+    ? autoFare("Sedan", "one_way")
+    : manualSedanOneWay;
+  const displaySedanOneWayOriginal =
+    !useAutomatedFares &&
+    oneWaySedanPrice &&
+    oneWaySedanPrice > 0 &&
+    oneWaySedanDiscountedPrice &&
+    oneWaySedanDiscountedPrice > 0
+      ? oneWaySedanPrice
+      : Math.round((displaySedanRoundOriginal * 0.7) / 10) * 10;
+
+  const manualSuvOneWay =
+    oneWaySuvDiscountedPrice && oneWaySuvDiscountedPrice > 0
+      ? oneWaySuvDiscountedPrice
+      : oneWaySuvPrice && oneWaySuvPrice > 0
+        ? oneWaySuvPrice
+        : Math.round((manualSuvRound * 0.7) / 10) * 10;
+  const effectiveSuvOneWay = useAutomatedFares
+    ? autoFare("SUV", "one_way")
+    : manualSuvOneWay;
+  const displaySuvOneWayOriginal =
+    !useAutomatedFares &&
+    oneWaySuvPrice &&
+    oneWaySuvPrice > 0 &&
+    oneWaySuvDiscountedPrice &&
+    oneWaySuvDiscountedPrice > 0
+      ? oneWaySuvPrice
+      : Math.round((displaySuvRoundOriginal * 0.7) / 10) * 10;
+
+  // MUV pricing — automated on /premium-cabs, else sheet value or Sedan × (16/12) ratio
+  const muvRatio = 16 / 12;
+  const sheetMuvRound = muvPriceProp && muvPriceProp > 0 ? muvPriceProp
+    : muvDiscountedPriceProp && muvDiscountedPriceProp > 0 ? muvDiscountedPriceProp
+      : 0;
+  const effectiveMuvRound = useAutomatedFares
+    ? autoFare("MUV", "round_trip")
+    : sheetMuvRound > 0
+    ? sheetMuvRound
+    : Math.round((effectiveSedanRound * muvRatio) / 10) * 10;
+  const effectiveMuvOneWay = useAutomatedFares
+    ? autoFare("MUV", "one_way")
+    : Math.round((effectiveMuvRound * 0.7) / 10) * 10;
+  const displayMuvRoundOrig = Math.round((effectiveMuvRound * 1.15) / 10) * 10;
+  const displayMuvOneWayOrig = Math.round((effectiveMuvOneWay * 1.15) / 10) * 10;
 
   const getFareForType = (type: string, trip: "One Way" | "Round Trip") => {
     if (type === "Sedan") return trip === "One Way" ? effectiveSedanOneWay : effectiveSedanRound;
@@ -677,59 +808,106 @@ const CabFareCard = ({
 
   // ────────────────────────────────────────────────────────────────
   // COMPACT SPLIT-WIDTH STYLE RENDERER (variant === "split")
-  // Preserves exact "previous" 3-part card design tuned for Right Column width
+  // Preserves exact 3-part card design with automated distance & fare
   // ────────────────────────────────────────────────────────────────
   if (variant === "split") {
+    const displayCardOrig = oneWayAllowed ? displaySedanOneWayOriginal : displaySedanRoundOriginal;
+    const displayCardFare = oneWayAllowed ? effectiveSedanOneWay : effectiveSedanRound;
+    const displayCardDist = oneWayAllowed ? `${oneWayDistance} km` : `${roundTripDistance} km`;
+    const resolvedDestImg = resolveDestinationImage(
+      toCity,
+      toCode,
+      imageUrl ? resolveImageUrl(imageUrl) : undefined,
+      destinationImages
+    );
+
     return (
       <>
-        {vehicleSelectDialog}
-        {bookingDialog}
+        <Dialog open={isSplitBookingOpen} onOpenChange={setIsSplitBookingOpen}>
+          <DialogContent className="w-[92vw] sm:w-full max-w-[92vw] sm:max-w-[540px] max-h-[95dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden">
+            <OutstationBookingModalCard
+              fromCity={fromCity}
+              toCity={toCity}
+              fallbackDistanceKm={numericDistance}
+              initialDropCoords={
+                Number.isFinite(dropLat) && Number.isFinite(dropLng)
+                  ? { lat: dropLat as number, lng: dropLng as number, placeId: dropPlaceId }
+                  : undefined
+              }
+              fareSettings={effectiveFareSettings}
+              timingSettings={timeSettings}
+              onClose={() => setIsSplitBookingOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay }}
           className="bg-card border border-border rounded-2xl shadow-sm hover:shadow-md transition-shadow overflow-hidden w-full max-w-full"
         >
-          <div className="flex items-center w-full relative min-h-[100px] sm:min-h-[112px]">
+          <div className="flex items-center w-full relative h-[108px] sm:h-[118px]">
+            {/* Destination Thumbnail (or Clean Branded Placeholder) */}
+            <div className="hidden sm:flex sm:w-28 md:w-32 h-full shrink-0 relative overflow-hidden bg-muted border-r border-border/60 items-center justify-center">
+              {resolvedDestImg ? (
+                <>
+                  <img
+                    src={resolvedDestImg}
+                    alt={toCity}
+                    loading="lazy"
+                    className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
+                </>
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#005445]/10 to-[#E5F76D]/20 text-[#005445] dark:text-[#E5F76D] p-2">
+                  <MapPin className="h-5 w-5 mb-1 opacity-80" />
+                  <span className="text-[10px] font-bold tracking-wider uppercase opacity-80">
+                    {toCode}
+                  </span>
+                </div>
+              )}
+            </div>
+
             {/* From */}
-            <div className="flex-1 p-2.5 sm:p-4 flex flex-col items-center justify-center text-center min-w-0">
-              <p className="text-sm sm:text-base font-bold text-foreground leading-tight truncate max-w-full">
+            <div className="flex-1 px-2.5 py-2 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-w-0">
+              <p className="text-sm sm:text-base font-extrabold text-foreground leading-tight truncate max-w-full">
                 {fromCode}
               </p>
               <p
-                className="text-[10px] sm:text-xs text-muted-foreground leading-tight mt-0.5 truncate max-w-full"
+                className="text-[11px] sm:text-xs font-medium text-muted-foreground leading-snug mt-0.5 line-clamp-1 max-w-full"
                 title={fromCity}
               >
                 {fromCity}
               </p>
             </div>
 
-            {/* Car icon + distance */}
-            <div className="flex flex-col items-center px-1.5 sm:px-3 py-3 shrink-0">
-              <p className="text-[8px] sm:text-[9px] font-bold text-muted-foreground tracking-wider uppercase mb-1">
+            {/* Car icon + automated distance */}
+            <div className="flex flex-col items-center px-2 sm:px-3 py-2 shrink-0">
+              <p className="text-[8.5px] sm:text-[9.5px] font-bold text-muted-foreground tracking-wider uppercase mb-1">
                 {oneWayAllowed ? "ONE WAY" : "ROUND TRIP"}
               </p>
-              <div className="flex items-center gap-1">
-                <div className="w-3 sm:w-6 h-[1px] border-t border-dashed border-primary/30" />
+              <div className="flex items-center gap-1.5">
+                <div className="w-3 sm:w-5 h-[1px] border-t border-dashed border-primary/35" />
                 <img
                   src={carIcon}
                   alt="Car"
-                  className="h-5 w-8 sm:h-8 sm:w-12 object-contain shrink-0"
+                  className="h-5 w-8 sm:h-7 sm:w-10 object-contain shrink-0"
                 />
-                <div className="w-3 sm:w-6 h-[1px] border-t border-dashed border-primary/30" />
+                <div className="w-3 sm:w-5 h-[1px] border-t border-dashed border-primary/35" />
               </div>
-              <p className="text-[9px] sm:text-xs text-muted-foreground mt-1 font-medium whitespace-nowrap">
-                {distance}
+              <p className="text-[10px] sm:text-xs text-muted-foreground mt-1 font-semibold whitespace-nowrap">
+                {displayCardDist}
               </p>
             </div>
 
             {/* To */}
-            <div className="flex-1 p-2.5 sm:p-4 flex flex-col items-center justify-center text-center min-w-0">
-              <p className="text-sm sm:text-base font-bold text-foreground leading-tight truncate max-w-full">
+            <div className="flex-1 px-2.5 py-2 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-w-0">
+              <p className="text-sm sm:text-base font-extrabold text-foreground leading-tight truncate max-w-full">
                 {toCode}
               </p>
               <p
-                className="text-[10px] sm:text-xs text-muted-foreground leading-tight mt-0.5 truncate max-w-full"
+                className="text-[11px] sm:text-xs font-medium text-muted-foreground leading-snug mt-0.5 line-clamp-1 max-w-full"
                 title={toCity}
               >
                 {toCity}
@@ -737,10 +915,10 @@ const CabFareCard = ({
               {placeType && (
                 <span
                   style={{
-                    fontSize: "9px",
+                    fontSize: "8.5px",
                     backgroundColor: "#E5F76D",
                     color: "#1A3C34",
-                    padding: "2px 6px",
+                    padding: "1.5px 6px",
                     borderRadius: "99px",
                     textTransform: "uppercase",
                     marginTop: "4px",
@@ -755,24 +933,24 @@ const CabFareCard = ({
             </div>
 
             {/* Price and Book Now */}
-            <div className="p-2.5 sm:p-3.5 self-stretch flex flex-col items-center justify-center bg-[#064e3b] border-l border-emerald-900 shadow-inner shrink-0 gap-1.5 w-[108px] sm:w-[126px]">
+            <div className="p-2.5 sm:p-3.5 h-full flex flex-col items-center justify-center bg-[#064e3b] border-l border-emerald-900 shadow-inner shrink-0 gap-1.5 w-[104px] sm:w-[132px]">
               <div className="flex flex-col items-center text-center text-white w-full">
                 <span className="opacity-80 text-[9px] sm:text-[10px] font-semibold whitespace-nowrap">
                   Base Fare
                 </span>
                 <span className="text-[9px] sm:text-[10px] text-white/60 line-through mt-0.5 whitespace-nowrap">
-                  ₹{displaySedanOneWayOriginal.toLocaleString()}
+                  ₹{displayCardOrig.toLocaleString("en-IN")}
                 </span>
-                <span className="font-bold text-[#E5F76E] text-sm sm:text-base whitespace-nowrap leading-tight">
-                  ₹{effectiveSedanOneWay.toLocaleString()}
+                <span className="font-bold text-[#E5F76E] text-sm sm:text-base md:text-lg whitespace-nowrap leading-tight">
+                  ₹{displayCardFare.toLocaleString("en-IN")}
                 </span>
               </div>
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  openVehicleSelect("Round Trip");
+                  setIsSplitBookingOpen(true);
                 }}
-                className="w-full px-2.5 py-1.5 bg-[#E5F76E] text-gray-900 text-[10px] sm:text-xs font-bold rounded-full hover:bg-[#d4e85e] transition-colors whitespace-nowrap"
+                className="w-full px-3 py-1.5 bg-[#E5F76E] text-gray-900 text-[10px] sm:text-xs font-bold rounded-full hover:bg-[#d4e85e] transition-colors whitespace-nowrap"
               >
                 Book Now
               </button>
@@ -789,8 +967,23 @@ const CabFareCard = ({
   if (variant === "previous") {
     return (
       <>
-        {vehicleSelectDialog}
-        {bookingDialog}
+        <Dialog open={isSplitBookingOpen} onOpenChange={setIsSplitBookingOpen}>
+          <DialogContent className="w-[92vw] sm:w-full max-w-[92vw] sm:max-w-[540px] max-h-[95dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden">
+            <OutstationBookingModalCard
+              fromCity={fromCity}
+              toCity={toCity}
+              fallbackDistanceKm={numericDistance}
+              initialDropCoords={
+                Number.isFinite(dropLat) && Number.isFinite(dropLng)
+                  ? { lat: dropLat as number, lng: dropLng as number, placeId: dropPlaceId }
+                  : undefined
+              }
+              fareSettings={effectiveFareSettings}
+              timingSettings={timeSettings}
+              onClose={() => setIsSplitBookingOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

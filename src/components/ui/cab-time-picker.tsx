@@ -11,6 +11,7 @@ interface CabTimeSlotPickerProps {
   placeholder?: string;
   className?: string;
   portalled?: boolean;
+  compact?: boolean;
 }
 
 export function CabTimeSlotPicker({
@@ -20,6 +21,7 @@ export function CabTimeSlotPicker({
   placeholder = "Select time",
   className,
   portalled = true,
+  compact = false,
 }: CabTimeSlotPickerProps) {
   const [open, setOpen] = useState(false);
   const selectedSlot = slots.find((s) => s.value === value);
@@ -30,12 +32,14 @@ export function CabTimeSlotPicker({
         <button
           type="button"
           className={cn(
-            "flex items-center gap-2.5 h-10 w-full rounded-xl border border-[#e2e8f0] dark:border-border bg-white dark:bg-card px-3.5 py-2 text-sm text-foreground text-left hover:border-[#005445]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005445]/30",
+            compact
+              ? "flex items-center gap-1 shrink-0 text-[11px] font-medium text-foreground text-left focus-visible:outline-none"
+              : "flex items-center gap-2.5 h-10 w-full rounded-xl border border-[#e2e8f0] dark:border-border bg-white dark:bg-card px-3.5 py-2 text-sm text-foreground text-left hover:border-[#005445]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005445]/30",
             !selectedSlot && "text-muted-foreground",
             className
           )}
         >
-          <Clock className="h-4 w-4 text-[#005445] dark:text-primary shrink-0" />
+          <Clock className={cn(compact ? "h-3 w-3" : "h-4 w-4", "text-[#005445] dark:text-primary shrink-0")} />
           <span className="truncate font-medium">
             {selectedSlot ? selectedSlot.label : placeholder}
           </span>

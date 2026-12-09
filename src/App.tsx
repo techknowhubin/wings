@@ -115,6 +115,8 @@ import AdminMobileOps from "./pages/Admin/AdminMobileOps";
 import AdminExclusiveFeatures from "./pages/Admin/AdminExclusiveFeatures";
 import AdminXplorwingFeed from "./pages/Admin/AdminXplorwingFeed";
 import AdminThemeSettings from "./pages/Admin/AdminThemeSettings";
+import AdminCabManagement from "./pages/Admin/AdminCabManagement";
+import AdminDestinationImages from "./pages/Admin/AdminDestinationImages";
 import Flocks from "./pages/Flocks";
 import FlockDetail from "./pages/FlockDetail";
 import FlockPropose from "./pages/FlockPropose";
@@ -345,6 +347,8 @@ const App = () =>
               <Route path="coupons" element={<AdminCoupons />} />
               <Route path="settings" element={<AdminSettings />} />
               <Route path="theme" element={<AdminThemeSettings />} />
+              <Route path="cab-management" element={<AdminCabManagement />} />
+              <Route path="destination-images" element={<AdminDestinationImages />} />
               <Route path="exclusive-features" element={<Navigate to="/admin/exclusive-features/carousel" replace />} />
               <Route path="exclusive-features/carousel" element={<AdminExclusiveFeatures />} />
               <Route path="exclusive-features/feed" element={<AdminXplorwingFeed />} />

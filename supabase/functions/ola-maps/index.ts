@@ -344,10 +344,23 @@ Deno.serve(async (req) => {
           if (dirRes && dirRes.ok) {
             const dirData = await dirRes.json().catch(() => null);
             const legs = Array.isArray(dirData?.routes?.[0]?.legs)
-              ? (dirData.routes[0].legs as Array<{ distance?: number; duration?: number }>)
+              ? (dirData.routes[0].legs as Array<{
+                  distance?: number | { value?: number };
+                  duration?: number | { value?: number };
+                }>)
               : [];
-            const totalMeters = legs.reduce((sum, l) => sum + Number(l?.distance ?? 0), 0);
-            const totalSec = legs.reduce((sum, l) => sum + Number(l?.duration ?? 0), 0);
+            const totalMeters = legs.reduce(
+              (sum, l) =>
+                sum +
+                Number(typeof l?.distance === "number" ? l.distance : l?.distance?.value ?? 0),
+              0
+            );
+            const totalSec = legs.reduce(
+              (sum, l) =>
+                sum +
+                Number(typeof l?.duration === "number" ? l.duration : l?.duration?.value ?? 0),
+              0
+            );
             if (totalMeters > 0) {
               distanceKm = Number((totalMeters / 1000).toFixed(1));
               durationMins = Math.max(1, Math.round(totalSec / 60));

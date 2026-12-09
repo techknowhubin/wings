@@ -40,6 +40,7 @@ import jaipurDestImage from "@/assets/destinations/jaipur.jpg";
 import udaipurDestImage from "@/assets/destinations/udaipur.jpg";
 import munnarDestImage from "@/assets/destinations/munnar.jpg";
 import rishikeshDestImage from "@/assets/destinations/rishikesh.jpg";
+import { resolveDestinationImage, useDestinationImages } from "@/lib/destinationImagesConfig";
 
 const categories = [
   {
@@ -124,6 +125,7 @@ const destinations = [
 ];
 
 const LandingPage = () => {
+  const destinationImages = useDestinationImages();
   const [stays, setStays] = useState<any[]>([]);
   const [bikes, setBikes] = useState<any[]>([]);
   const [cars, setCars] = useState<any[]>([]);
@@ -282,11 +284,12 @@ const LandingPage = () => {
       
       return {
         ...dest,
+        image: resolveDestinationImage(dest.title, "", dest.image, destinationImages) || dest.image,
         subtitle: `Over ${destListings.length} stays and vehicles`,
         priceRange: minPrice > 0 ? `Starting ₹${minPrice.toLocaleString()}/night` : dest.priceRange
       };
     }).filter(Boolean);
-  }, [stays, bikes, cars, hotels, resorts]);
+  }, [stays, bikes, cars, hotels, resorts, destinationImages]);
 
   return (
     <div className="min-h-screen">

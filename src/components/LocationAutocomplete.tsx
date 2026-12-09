@@ -43,6 +43,8 @@ interface LocationAutocompleteProps {
   restrictToCity?: string | null;
   showMap?: boolean;
   allowMapModal?: boolean;
+  compact?: boolean;
+  selectedCoords?: { lat: number; lng: number; address?: string } | null;
   onClear?: () => void;
   onError?: (error: string | null) => void;
 }
@@ -243,6 +245,8 @@ export default function LocationAutocomplete({
   restrictToCity = null,
   showMap = true,
   allowMapModal = false,
+  compact = false,
+  selectedCoords = null,
   onClear,
   onError,
 }: LocationAutocompleteProps) {
@@ -888,7 +892,17 @@ export default function LocationAutocomplete({
       return;
     }
 
-    const currentSel = selectedLocationRef.current;
+    const propSel: LocationData | null =
+      selectedCoords &&
+      Number.isFinite(selectedCoords.lat) &&
+      Number.isFinite(selectedCoords.lng)
+        ? {
+            address: selectedCoords.address || value || "",
+            lat: selectedCoords.lat,
+            lng: selectedCoords.lng,
+          }
+        : null;
+    const currentSel = propSel ?? selectedLocationRef.current;
     const startLat =
       currentSel?.lat ??
       (restrictToCity === "bangalore" ? 12.9716 : restrictToCity === "hyderabad" ? 17.385 : 12.9716);
@@ -1099,23 +1113,37 @@ export default function LocationAutocomplete({
   const hasServiceError = !!serviceAreaError;
 
   return (
-    <div className="relative space-y-2">
-      <div className="flex justify-between items-center gap-2">
-        <Label className="text-sm font-semibold text-[#005445] dark:text-[#E5F76D]">{label}</Label>
-        <div className="flex items-center gap-1.5">
+    <div className={compact ? "relative space-y-0.5" : "relative space-y-2"}>
+      <div className="flex justify-between items-center gap-1.5 min-w-0">
+        <Label
+          className={
+            compact
+              ? "text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none truncate min-w-0"
+              : "text-sm font-semibold text-[#005445] dark:text-[#E5F76D] truncate min-w-0"
+          }
+        >
+          {label}
+        </Label>
+        <div className="flex items-center gap-1 shrink-0">
           {allowMapModal && (
             <button
               type="button"
               onClick={() => setMapModalOpen(true)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#005445]/10 hover:bg-[#005445]/20 text-[#005445] dark:bg-[#E5F76D]/15 dark:text-[#E5F76D] transition-colors"
+              className={`inline-flex items-center gap-1 rounded-md font-bold whitespace-nowrap shrink-0 bg-[#005445]/10 hover:bg-[#005445]/20 text-[#005445] dark:bg-[#E5F76D]/15 dark:text-[#E5F76D] transition-colors ${
+                compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]"
+              }`}
               title="Select exact location from Map"
             >
-              <MapIcon className="h-3 w-3" />
+              <MapIcon className={compact ? "h-2.5 w-2.5 shrink-0" : "h-3 w-3 shrink-0"} />
               Pick on Map
             </button>
           )}
           {restrictToCity && (
-            <span className="text-[10px] font-bold text-white bg-[#005445] px-2 py-0.5 rounded-md">
+            <span
+              className={`font-bold text-white bg-[#005445] rounded-md ${
+                compact ? "text-[9px] px-1.5 py-0.5" : "text-[10px] px-2 py-0.5"
+              }`}
+            >
               {restrictToCity === "bangalore" ? "Bangalore" : "Hyderabad"}
             </span>
           )}
@@ -1123,7 +1151,11 @@ export default function LocationAutocomplete({
       </div>
 
       <div className="relative flex items-center">
-        <MapPin className={`absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none ${hasServiceError ? "text-red-400" : "text-muted-foreground"}`} />
+        <MapPin
+          className={`absolute top-1/2 -translate-y-1/2 pointer-events-none ${
+            compact ? "left-0.5 h-3.5 w-3.5" : "left-3 h-4 w-4"
+          } ${hasServiceError ? "text-red-400" : "text-muted-foreground"}`}
+        />
         <Input
           value={query}
           onChange={handleInputChange}
@@ -1137,26 +1169,46 @@ export default function LocationAutocomplete({
             if (e.key === "Escape") { setShowDropdown(false); }
           }}
           placeholder={placeholder}
-          className={`pl-9 pr-24 h-10 text-sm rounded-xl transition-colors ${hasServiceError ? "border-red-400 focus-visible:ring-red-400" : "border-[#e2e8f0]"}`}
+          className={
+            compact
+              ? `pl-5 pr-12 h-6 text-[11px] border-0 bg-transparent shadow-none focus-visible:ring-0 ${
+                  hasServiceError ? "text-red-500" : ""
+                }`
+              : `pl-9 pr-24 h-10 text-sm rounded-xl transition-colors ${
+                  hasServiceError ? "border-red-400 focus-visible:ring-red-400" : "border-[#e2e8f0]"
+                }`
+          }
         />
         {isSearching ? (
-          <Loader2 className="absolute right-[78px] top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-muted-foreground pointer-events-none" />
+          <Loader2
+            className={`absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-muted-foreground pointer-events-none ${
+              compact ? "right-7" : "right-[78px]"
+            }`}
+          />
         ) : query.trim().length > 0 ? (
           <button
             type="button"
             onClick={handleClearInput}
             aria-label="Clear location"
-            className="absolute right-[74px] top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className={`absolute top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors ${
+              compact ? "right-7" : "right-[74px]"
+            }`}
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3 w-3" />
           </button>
         ) : null}
         <button
           type="button"
           onClick={handleLocateUser}
-          className="absolute right-2 px-2 py-1 text-[11px] font-semibold text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-lg flex items-center gap-1 transition-all"
+          title="Use current location"
+          aria-label="Use current location"
+          className={
+            compact
+              ? "absolute right-0.5 h-6 w-6 text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-md flex items-center justify-center transition-all"
+              : "absolute right-2 px-2 py-1 text-[11px] font-semibold text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-lg flex items-center gap-1 transition-all"
+          }
         >
-          📍 Locate
+          {compact ? <Crosshair className="h-3 w-3" /> : "📍 Locate"}
         </button>
 
         {showDropdown && predictions.length > 0 && (

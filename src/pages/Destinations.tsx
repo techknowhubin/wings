@@ -8,6 +8,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveDestinationImage, useDestinationImages } from "@/lib/destinationImagesConfig";
 
 // Destination images - existing
 import goaImg from "@/assets/destinations/goa.jpg";
@@ -122,6 +123,7 @@ const allDestinations = [
 const states = [...new Set(allDestinations.map((d) => d.state))].sort();
 
 const Destinations = () => {
+  const destinationImages = useDestinationImages();
   const [selectedState, setSelectedState] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -225,13 +227,17 @@ const Destinations = () => {
             : `${stat.count} service${stat.count === 1 ? "" : "s"}`;
         return {
           ...d,
+          image: resolveDestinationImage(d.title, "", d.image, destinationImages) || d.image,
           liveCount: stat.count,
           priceRange,
         };
       });
 
-    return [...knownActive, ...extraDestinations].sort((a, b) => b.liveCount - a.liveCount);
-  }, [dbStats, extraDestinations]);
+    return [...knownActive, ...extraDestinations.map((d) => ({
+      ...d,
+      image: resolveDestinationImage(d.title, "", d.image, destinationImages) || d.image,
+    }))].sort((a, b) => b.liveCount - a.liveCount);
+  }, [dbStats, extraDestinations, destinationImages]);
 
   const activeStates = useMemo(
     () => [...new Set(activeDestinations.map((d) => d.state))].sort(),

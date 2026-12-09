@@ -130,26 +130,6 @@ export default function LocalAirportCabsSection({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [adminHostId, setAdminHostId] = useState<string>("");
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  const handleScroll = () => {
-    if (!scrollContainerRef.current) return;
-    const { scrollLeft, clientWidth } = scrollContainerRef.current;
-    const index = Math.round(scrollLeft / clientWidth);
-    setActiveIndex(index);
-  };
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const interval = setInterval(() => {
-      const { scrollLeft, clientWidth, scrollWidth } = container;
-      const atEnd = scrollLeft + clientWidth >= scrollWidth - 1;
-      container.scrollTo({ left: atEnd ? 0 : scrollLeft + clientWidth, behavior: "smooth" });
-    }, 5000);
-    return () => clearInterval(interval);
-  }, []);
 
   // Fetch customizable airports list from Supabase
   useEffect(() => {
@@ -949,14 +929,10 @@ export default function LocalAirportCabsSection({
 
         {vehicleSelectDialog}
 
-        {/* Mobile: Experience-style 94% swipe slider; Desktop: 2-column compact grid */}
-        <div
-          ref={scrollContainerRef}
-          onScroll={handleScroll}
-          className="flex md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible hide-scrollbar snap-x snap-mandatory md:snap-none scroll-smooth gap-4 md:gap-6 py-5 -my-5 px-[3vw] -mx-4 md:px-0 md:mx-0"
-        >
+        {/* Clean 2-column responsive grid (no swipe) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
           {/* Airport Transfer card */}
-          <div className="flex-shrink-0 w-[94%] md:w-auto snap-center">
+          <div className="w-full">
             <div className="relative w-full h-[220px] sm:h-[230px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
               <img src={airportCabsOriginalImg} alt="Airport Transfer Cabs" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
@@ -984,7 +960,7 @@ export default function LocalAirportCabsSection({
           </div>
 
           {/* Local Rental card */}
-          <div className="flex-shrink-0 w-[94%] md:w-auto snap-center">
+          <div className="w-full">
             <div className="relative w-full h-[220px] sm:h-[230px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
               <img src={airportCabsImg} alt="Local Cabs (4hrs & 8hrs)" className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
@@ -1012,17 +988,6 @@ export default function LocalAirportCabsSection({
           </div>
         </div>
 
-        {/* Pagination Dots for Mobile */}
-        <div className="flex justify-center gap-2 mt-2 md:hidden">
-          {[0, 1].map((i) => (
-            <div
-              key={i}
-              className={`h-2 rounded-full transition-all duration-300 ${activeIndex === i ? "w-6 bg-[#005445] dark:bg-[#E5F76D]" : "w-2 bg-[#005445]/20 dark:bg-[#E5F76D]/25"
-                }`}
-            />
-          ))}
-        </div>
-
         {showAutomatedCalculator && (
           <div className="mt-8">
             <AutomatedCabFareCalculator
@@ -1031,8 +996,6 @@ export default function LocalAirportCabsSection({
               allowModeSwitch={true}
               allowedModes={calculatorAllowedModes}
               externalPrefill={externalPrefill}
-              title="Instant Cab Fare Calculator"
-              subtitle="Search pickup and drop to get automated Outstation, Local Hourly, Point-to-Point, or Airport Transfer quotes."
             />
           </div>
         )}

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Car,
@@ -20,6 +19,12 @@ import {
 } from "@/components/ui/carousel";
 
 import { FLEET_SIZE, MIN_MODEL_YEAR } from "@/constants/fleet";
+import {
+  CAB_FLEET_UPDATED_EVENT,
+  CabFleetConfig,
+  fetchCabFleetConfig,
+  readCachedCabFleetConfig,
+} from "@/lib/cabFleetConfig";
 import dzireImg from "@/assets/sedan-dzire.jpeg";
 import ertigaImg from "@/assets/MUV-Ertiga.jpeg";
 import innovaImg from "@/assets/SUV-Innova.jpeg";
@@ -65,6 +70,7 @@ type FleetCar = {
   seats: number;
   image: string;
   note?: string; // small line under the name
+  colorVariants?: string[];
 };
 
 const FLEET_CARS: FleetCar[] = [
@@ -78,16 +84,45 @@ const FLEET_CARS: FleetCar[] = [
 
 /* ------------------------------------------------------------------ */
 
-const scrollToBooking = () => {
-  document.getElementById("book-a-cab")?.scrollIntoView({ behavior: "smooth", block: "start" });
-};
-
 const FleetShowcaseSection = () => {
   const [api, setApi] = useState<CarouselApi>();
   const [selected, setSelected] = useState(0);
   const [snapCount, setSnapCount] = useState(0);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
+  const [fleetConfig, setFleetConfig] = useState<CabFleetConfig>(() =>
+    readCachedCabFleetConfig()
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    fetchCabFleetConfig().then(({ config }) => {
+      if (mounted) setFleetConfig(config);
+    });
+    const onUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<CabFleetConfig>).detail;
+      if (detail) setFleetConfig(detail);
+    };
+    window.addEventListener(CAB_FLEET_UPDATED_EVENT, onUpdate);
+    return () => {
+      mounted = false;
+      window.removeEventListener(CAB_FLEET_UPDATED_EVENT, onUpdate);
+    };
+  }, []);
+
+  const dynamicFleetCars: FleetCar[] = (() => {
+    const active = fleetConfig.models
+      .filter((m) => m.active && m.showInShowcase)
+      .map((m) => ({
+        name: m.name,
+        tag: m.category,
+        seats: m.seats,
+        image: m.imageUrl,
+        note: m.tagline || undefined,
+        colorVariants: m.colorVariants,
+      }));
+    return active.length > 0 ? active : FLEET_CARS;
+  })();
 
   const sync = useCallback((a: NonNullable<CarouselApi>) => {
     setSelected(a.selectedScrollSnap());
@@ -194,20 +229,20 @@ const FleetShowcaseSection = () => {
             opts={{ align: "start", slidesToScroll: 1, containScroll: "trimSnaps" }}
             aria-label="Our fleet"
           >
-            <CarouselContent className="-ml-3 md:-ml-4 py-2">
-              {FLEET_CARS.map((car, i) => (
+            <CarouselContent className="-ml-4 md:-ml-5 py-2">
+              {dynamicFleetCars.map((car, i) => (
                 <CarouselItem
                   key={`${car.name}-${car.note ?? i}`}
-                  className="pl-3 md:pl-4 basis-[72%] sm:basis-[45%] md:basis-1/3 lg:basis-1/5"
+                  className="pl-4 md:pl-5 basis-[84%] sm:basis-[58%] md:basis-1/2 lg:basis-1/3"
                 >
-                  <article className="group h-full rounded-2xl border border-border bg-card shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 overflow-hidden flex flex-col">
+                  <article className="group h-full rounded-3xl border border-border bg-card shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 overflow-hidden flex flex-col">
                     {/* Photo panel stays white in dark mode so the car photos blend in */}
-                    <div className="relative bg-gradient-to-b from-white to-[#f3f7ee] px-3 pt-8 pb-3">
-                      <span className="absolute top-3 left-3 rounded-full bg-[#005445] text-[#E5F76D] text-[10px] font-bold px-2.5 py-0.5">
+                    <div className="relative bg-gradient-to-b from-white to-[#f3f7ee] px-5 pt-11 pb-5">
+                      <span className="absolute top-3.5 left-3.5 rounded-full bg-[#005445] text-[#E5F76D] text-[11px] font-bold px-3 py-1">
                         {car.tag}
                       </span>
-                      <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#dffb5f] text-[#005445] text-[10px] font-bold px-2 py-0.5">
-                        <BadgeCheck className="h-3 w-3" />
+                      <span className="absolute top-3.5 right-3.5 inline-flex items-center gap-1 rounded-full bg-[#dffb5f] text-[#005445] text-[11px] font-bold px-2.5 py-1">
+                        <BadgeCheck className="h-3.5 w-3.5" />
                         {MIN_MODEL_YEAR}+
                       </span>
                       <img
@@ -215,39 +250,44 @@ const FleetShowcaseSection = () => {
                         alt={`${car.name}${car.note ? ` (${car.note})` : ""}`}
                         loading="lazy"
                         draggable={false}
-                        className="w-full aspect-[4/3] object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-105"
+                        className="w-full aspect-[16/10] object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-105"
                       />
                     </div>
 
-                    <div className="p-4 flex flex-col gap-3 flex-1">
+                    <div className="p-5 flex flex-col gap-3.5 flex-1">
                       <div>
-                        <h3 className="text-sm md:text-base font-extrabold text-foreground leading-tight">
+                        <h3 className="text-base md:text-lg font-extrabold text-foreground leading-tight">
                           {car.name}
                         </h3>
-                        <p className="text-xs text-muted-foreground mt-0.5 min-h-[1rem]">
+                        <p className="text-xs md:text-sm text-muted-foreground mt-1 min-h-[1.25rem]">
                           {car.note ?? "Chauffeur driven"}
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary text-secondary-foreground text-[11px] font-semibold px-2.5 py-1">
-                          <Users className="h-3 w-3" />
+                      <div className="mt-auto flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-secondary-foreground text-xs font-semibold px-3 py-1">
+                          <Users className="h-3.5 w-3.5" />
                           {car.seats} seats
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary text-secondary-foreground text-[11px] font-semibold px-2.5 py-1">
-                          <Snowflake className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-secondary-foreground text-xs font-semibold px-3 py-1">
+                          <Snowflake className="h-3.5 w-3.5" />
                           AC
                         </span>
+                        {car.colorVariants && car.colorVariants.length > 0 && (
+                          <div
+                            className="inline-flex items-center gap-1.5 ml-auto"
+                            aria-label="Available color variants"
+                          >
+                            {car.colorVariants.slice(0, 5).map((hex, idx) => (
+                              <span
+                                key={`${car.name}-c-${idx}`}
+                                className="h-3 w-3 rounded-full border border-black/15 dark:border-white/25"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                        )}
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={scrollToBooking}
-                        className="mt-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#005445] text-white text-sm font-bold py-2.5 hover:bg-[#005445]/90 active:scale-[0.98] transition-all"
-                      >
-                        Book now
-                        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                      </button>
                     </div>
                   </article>
                 </CarouselItem>

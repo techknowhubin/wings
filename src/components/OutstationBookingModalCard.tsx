@@ -50,8 +50,14 @@ function TransparentCarImg({ src, alt, className }: { src: string; alt: string; 
   const { resolvedSrc, hadCorsFallback } = useTransparentCarSrc(src);
   return (
     <img
-      src={resolvedSrc}
+      src={resolvedSrc || src}
       alt={alt}
+      loading="eager"
+      onError={(e) => {
+        if (src && e.currentTarget.src !== src) {
+          e.currentTarget.src = src;
+        }
+      }}
       className={`${className || ""} ${hadCorsFallback ? "mix-blend-multiply dark:mix-blend-normal" : ""}`}
     />
   );
@@ -326,10 +332,25 @@ export default function OutstationBookingModalCard({
         tripType: effectiveTripType,
         days: tripDays,
         pickupTime,
+        travelDate,
+        returnDate,
+        returnTime,
+        oneWayDurationMins: routeInfo?.durationMins,
         category: selectedCategory,
         settings: fareSettings,
       }),
-    [activeOneWayKm, effectiveTripType, tripDays, pickupTime, selectedCategory, fareSettings]
+    [
+      activeOneWayKm,
+      effectiveTripType,
+      tripDays,
+      pickupTime,
+      travelDate,
+      returnDate,
+      returnTime,
+      routeInfo?.durationMins,
+      selectedCategory,
+      fareSettings,
+    ]
   );
 
   const activeBufferPackages = useMemo(
@@ -357,6 +378,10 @@ export default function OutstationBookingModalCard({
         tripType: effectiveTripType,
         days: tripDays,
         pickupTime,
+        travelDate,
+        returnDate,
+        returnTime,
+        oneWayDurationMins: routeInfo?.durationMins,
         category: cat,
         settings: fareSettings,
       }).grandTotal + catBuf
@@ -385,7 +410,7 @@ export default function OutstationBookingModalCard({
       .join("\n");
 
     window.open(
-      `https://wa.me/918555079414?text=${encodeURIComponent(lines)}`,
+      `https://wa.me/919492986413?text=${encodeURIComponent(lines)}`,
       "_blank",
       "noopener,noreferrer"
     );
@@ -409,11 +434,12 @@ export default function OutstationBookingModalCard({
     } (${tripDays}d)${stopNote}`;
 
     onClose?.();
-    navigate("/booking/checkout", {
+    navigate("/confirm-and-pay", {
       state: {
-        bookingData: {
-          listingId: adminHostId || undefined,
-          listingType: "cab",
+        booking: {
+          listingType: "vehicle" as const,
+          listingCouponType: "cabs" as const,
+          hostId: adminHostId || "00000000-0000-0000-0000-000000000000",
           listingTitle: `Outstation ${
             effectiveTripType === "round_trip" ? "Round Trip" : "One-Way"
           } (${selectedCategory}) — ${toCity}`,
@@ -431,11 +457,12 @@ export default function OutstationBookingModalCard({
           discount: 0,
           serviceFee: breakdown.platformFee,
           total: finalGrandTotal,
-          bookingSource: "outstation_cab",
+          bookingSource: "outstation_cab" as const,
           cabDetails: {
             booking_source: "outstation_cab",
             pickup_location: pickupAddr,
             drop_location: dropAddr,
+            stops: resolvedWaypoints.map((w) => w.address),
             pickup_latitude: pickup?.lat,
             pickup_longitude: pickup?.lng,
             pickup_place_id: pickup?.placeId,
@@ -446,11 +473,13 @@ export default function OutstationBookingModalCard({
             pickup_time: pickupTime,
             return_date: effectiveTripType === "round_trip" ? returnDate : undefined,
             return_time: effectiveTripType === "round_trip" ? returnTime : undefined,
+            return_location: effectiveTripType === "round_trip" ? pickupAddr : undefined,
             cab_type: selectedCategory,
             trip_type: effectiveTripType === "round_trip" ? "Round Trip" : "One Way",
             fare_amount: finalGrandTotal,
             platform_fee: breakdown.platformFee,
-            distance_km: activeOneWayKm + bufferKm,
+            state: "Karnataka",
+            distance_km: breakdown.effectiveBillableKm + bufferKm,
             buffer_km: bufferKm,
             buffer_price: bufferPrice,
             waypoints: resolvedWaypoints,
@@ -461,7 +490,7 @@ export default function OutstationBookingModalCard({
   };
 
   return (
-    <div className="w-full rounded-[20px] sm:rounded-[22px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-1.5 sm:p-2 shadow-2xl">
+    <div className="w-full max-w-full min-w-0 overflow-hidden rounded-[20px] sm:rounded-[22px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-1.5 sm:p-2 shadow-2xl">
       {/* Header + Outstation Pill */}
       <div className="px-1.5 pt-0.5 pb-1.5 sm:pb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -488,7 +517,7 @@ export default function OutstationBookingModalCard({
       </div>
 
       {/* Inner Rounded Card Search Surface */}
-      <div className="rounded-[15px] sm:rounded-[16px] bg-card text-foreground p-2 sm:p-3 shadow-xl space-y-1.5 sm:space-y-2">
+      <div className="w-full min-w-0 overflow-hidden rounded-[15px] sm:rounded-[16px] bg-card text-foreground p-2 sm:p-3 shadow-xl space-y-1.5 sm:space-y-2">
         {/* Outstation Trip Type + Add Stop */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex gap-1.5">
@@ -672,7 +701,7 @@ export default function OutstationBookingModalCard({
           {effectiveTripType === "round_trip" && (
             <div className="rounded-xl border border-border/80 bg-background/70 px-2 sm:px-2.5 py-1 sm:py-1.5 space-y-0.5 sm:space-y-1">
               <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
-                Return ({tripDays}d)
+                Return Start ({tripDays}d)
               </Label>
               <div className="flex items-center justify-between gap-1 min-w-0">
                 <DatePickerPopover
@@ -719,7 +748,7 @@ export default function OutstationBookingModalCard({
                   <TransparentCarImg
                     src={meta.img}
                     alt={meta.name}
-                    className="h-7 sm:h-9 w-auto object-contain mb-0.5 sm:mb-1 drop-shadow-sm"
+                    className="h-7 sm:h-9 w-14 sm:w-16 object-contain mb-0.5 sm:mb-1 drop-shadow-sm"
                   />
                   <span className="text-xs font-extrabold text-foreground leading-tight">
                     ₹{tierPrice.toLocaleString("en-IN")}
@@ -847,21 +876,34 @@ export default function OutstationBookingModalCard({
           </div>
         )}
 
-        {/* Fare Total */}
-        <div className="pt-1.5 border-t border-border/80 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="font-bold text-xs text-foreground block leading-tight">
-              Total Payable
-            </span>
-            <span className="text-[10px] text-muted-foreground truncate block">
-              {breakdown.effectiveBillableKm} km × ₹{breakdown.perKmRate} + Bata ₹{breakdown.driverBataTotal}
-              {bufferPrice > 0 ? ` + ₹${bufferPrice} (${bufferKm}km buf)` : ""}
-              {breakdown.platformFee > 0 ? ` + ₹${breakdown.platformFee} fee` : ""}
+        {/* Fare Total & Transparent Time/Distance Estimation */}
+        <div className="pt-1.5 border-t border-border/80 space-y-1 min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
+              <span className="font-bold text-xs text-foreground block leading-tight">
+                Total Payable
+              </span>
+              <span className="text-[10px] text-muted-foreground leading-snug break-words block">
+                {breakdown.effectiveBillableKm} km × ₹{breakdown.perKmRate} + Bata ₹{breakdown.driverBataTotal}
+                {breakdown.extraHourCharge > 0
+                  ? ` + ${breakdown.extraHours}h extra (₹${breakdown.extraHourCharge})`
+                  : ""}
+                {bufferPrice > 0 ? ` + ₹${bufferPrice} (${bufferKm}km buf)` : ""}
+                {breakdown.platformFee > 0 ? ` + ₹${breakdown.platformFee} fee` : ""}
+              </span>
+            </div>
+            <span className="font-black text-lg text-[#005445] dark:text-[#E5F76D] shrink-0">
+              ₹{finalGrandTotal.toLocaleString("en-IN")}
             </span>
           </div>
-          <span className="font-black text-lg text-[#005445] dark:text-[#E5F76D] shrink-0">
-            ₹{finalGrandTotal.toLocaleString("en-IN")}
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9.5px] text-muted-foreground bg-muted/45 rounded-lg px-2 py-1">
+            <span>
+              Est. <strong>{breakdown.totalTripHours}h</strong> trip ({breakdown.includedHours}h &amp; {breakdown.effectiveBillableKm}km incl.)
+            </span>
+            <span>
+              Extra: ₹{breakdown.perKmRate}/km · ₹{breakdown.extraHourRate}/hr
+            </span>
+          </div>
         </div>
 
         {/* WhatsApp + Checkout */}

@@ -777,7 +777,7 @@ const CabFareSection = ({
     <section
       className={
         variant === "split"
-          ? "py-6 sm:py-8 px-4 sm:px-6 bg-muted/30"
+          ? "py-4 sm:py-8 px-1.5 sm:px-6 bg-transparent sm:bg-muted/30"
           : "py-8 md:py-16 px-[5%] md:px-4 bg-muted/30"
       }
     >

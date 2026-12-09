@@ -701,7 +701,7 @@ export default function AutomatedCabFareCalculator({
       .join("\n");
 
     window.open(
-      `https://wa.me/918555079414?text=${encodeURIComponent(lines)}`,
+      `https://wa.me/919492986413?text=${encodeURIComponent(lines)}`,
       "_blank",
       "noopener,noreferrer"
     );

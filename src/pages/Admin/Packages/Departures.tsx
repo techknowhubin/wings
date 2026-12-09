@@ -7,15 +7,30 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DatePickerPopover } from '@/components/ui/date-picker';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Pencil, Search, Trash2, Users } from 'lucide-react';
+import {
+  ExperienceUrgencyConfig,
+  UrgencyDisplayMode,
+  computeDisplaySeatUrgency,
+  fetchExperienceUrgencyConfig,
+  readCachedExperienceUrgencyConfig,
+  saveExperienceUrgencyConfig,
+} from '@/lib/experienceUrgency';
+import { Flame, Loader2, Pencil, Save, Search, Trash2, Users } from 'lucide-react';
 
 export default function Departures() {
   const { toast } = useToast();
   const [departures, setDepartures] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [scheduleTab, setScheduleTab] = useState<'upcoming' | 'past'>('upcoming');
+  const [urgencyConfig, setUrgencyConfig] = useState<ExperienceUrgencyConfig>(() =>
+    readCachedExperienceUrgencyConfig()
+  );
+  const [savingUrgency, setSavingUrgency] = useState(false);
 
   // Edit dialog state
   const [editingDep, setEditingDep] = useState<any | null>(null);
@@ -31,7 +46,21 @@ export default function Departures() {
 
   useEffect(() => {
     void fetchDepartures();
+    fetchExperienceUrgencyConfig().then(setUrgencyConfig);
   }, []);
+
+  const handleSaveUrgency = async () => {
+    setSavingUrgency(true);
+    try {
+      await saveExperienceUrgencyConfig(urgencyConfig);
+      toast({
+        title: 'Urgency settings saved',
+        description: 'Dynamic seat display updated across all experience pages.',
+      });
+    } finally {
+      setSavingUrgency(false);
+    }
+  };
 
   const fetchDepartures = async () => {
     setLoading(true);
@@ -116,7 +145,9 @@ export default function Departures() {
     setLoadingManifest(false);
   };
 
-  const filteredDepartures = departures.filter((d) => {
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const matchesSearch = (d: any) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -124,7 +155,16 @@ export default function Departures() {
       (d.tour_packages?.destination || '').toLowerCase().includes(q) ||
       (d.departure_date || '').includes(q)
     );
-  });
+  };
+
+  const upcomingDepartures = departures.filter(
+    (d) => (d.departure_date || '') >= todayStr && matchesSearch(d)
+  );
+  const pastDepartures = departures
+    .filter((d) => (d.departure_date || '') < todayStr && matchesSearch(d))
+    .sort((a, b) => (b.departure_date || '').localeCompare(a.departure_date || ''));
+
+  const filteredDepartures = scheduleTab === 'upcoming' ? upcomingDepartures : pastDepartures;
 
   return (
     <div className="space-y-6">
@@ -141,9 +181,157 @@ export default function Departures() {
         </div>
       </div>
 
+      {/* Dynamic Seat Urgency Controls */}
+      <Card className="border-amber-500/30 bg-amber-500/5">
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Flame className="h-4 w-4 text-amber-600" />
+                Dynamic Seat Urgency (Display Only)
+              </CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Shows time-based seats booked/left next to the countdown timer without changing actual bookings.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={urgencyConfig.enabled}
+                  onCheckedChange={(checked) =>
+                    setUrgencyConfig((prev) => ({ ...prev, enabled: checked }))
+                  }
+                />
+                <span className="text-xs font-medium">
+                  {urgencyConfig.enabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </div>
+              <Button size="sm" onClick={handleSaveUrgency} disabled={savingUrgency} className="gap-1.5">
+                <Save className="h-3.5 w-3.5" />
+                {savingUrgency ? 'Saving...' : 'Save Urgency'}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Display Mode</Label>
+              <Select
+                value={urgencyConfig.displayMode}
+                onValueChange={(v) =>
+                  setUrgencyConfig((prev) => ({ ...prev, displayMode: v as UrgencyDisplayMode }))
+                }
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="both">Both (Booked + Left)</SelectItem>
+                  <SelectItem value="seats_left">Seats Left Only</SelectItem>
+                  <SelectItem value="seats_booked">Seats Booked Only</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Min Seats Left Floor</Label>
+              <Input
+                type="number"
+                min={1}
+                max={10}
+                value={urgencyConfig.minVisibleSeatsLeft}
+                onChange={(e) =>
+                  setUrgencyConfig((prev) => ({
+                    ...prev,
+                    minVisibleSeatsLeft: Number(e.target.value) || 2,
+                  }))
+                }
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Ramp Start (Days)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={60}
+                value={urgencyConfig.rampStartDays}
+                onChange={(e) =>
+                  setUrgencyConfig((prev) => ({
+                    ...prev,
+                    rampStartDays: Number(e.target.value) || 14,
+                  }))
+                }
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Early Fill (%)</Label>
+              <Input
+                type="number"
+                min={5}
+                max={90}
+                value={urgencyConfig.earlyFillPct}
+                onChange={(e) =>
+                  setUrgencyConfig((prev) => ({
+                    ...prev,
+                    earlyFillPct: Number(e.target.value) || 25,
+                  }))
+                }
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Mid Fill (%)</Label>
+              <Input
+                type="number"
+                min={10}
+                max={95}
+                value={urgencyConfig.midFillPct}
+                onChange={(e) =>
+                  setUrgencyConfig((prev) => ({
+                    ...prev,
+                    midFillPct: Number(e.target.value) || 55,
+                  }))
+                }
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Final 72h Fill (%)</Label>
+              <Input
+                type="number"
+                min={20}
+                max={95}
+                value={urgencyConfig.lateFillPct}
+                onChange={(e) =>
+                  setUrgencyConfig((prev) => ({
+                    ...prev,
+                    lateFillPct: Number(e.target.value) || 82,
+                  }))
+                }
+                className="h-8 text-xs"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       <Card>
-        <CardHeader>
-          <CardTitle>Upcoming Departures ({filteredDepartures.length})</CardTitle>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <CardTitle>
+              {scheduleTab === 'upcoming'
+                ? `Upcoming Departures (${upcomingDepartures.length})`
+                : `Past Departures (${pastDepartures.length})`}
+            </CardTitle>
+            <Tabs value={scheduleTab} onValueChange={(v) => setScheduleTab(v as 'upcoming' | 'past')}>
+              <TabsList>
+                <TabsTrigger value="upcoming">Upcoming ({upcomingDepartures.length})</TabsTrigger>
+                <TabsTrigger value="past">Past ({pastDepartures.length})</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -173,13 +361,33 @@ export default function Departures() {
                   ) : (
                     filteredDepartures.map((dep) => {
                       const occupancy = dep.capacity > 0 ? Math.round((dep.booked_seats / dep.capacity) * 100) : 0;
+                      const cutoffMs = new Date(`${dep.departure_date}T23:59:00`).getTime();
+                      const previewUrgency =
+                        scheduleTab === 'upcoming'
+                          ? computeDisplaySeatUrgency({
+                              departureId: dep.id,
+                              departureDate: dep.departure_date,
+                              capacity: Number(dep.capacity || 20),
+                              realBookedSeats: Number(dep.booked_seats || 0),
+                              cutoffMs,
+                              nowMs: Date.now(),
+                              config: urgencyConfig,
+                            })
+                          : null;
                       return (
                         <TableRow key={dep.id}>
                           <TableCell className="font-medium">{dep.tour_packages?.name}</TableCell>
                           <TableCell>{dep.tour_packages?.destination}</TableCell>
                           <TableCell className="font-medium">{dep.departure_date}</TableCell>
                           <TableCell>{dep.capacity}</TableCell>
-                          <TableCell>{dep.booked_seats}</TableCell>
+                          <TableCell>
+                            <span>{dep.booked_seats}</span>
+                            {previewUrgency?.isUrgencyActive && (
+                              <span className="block text-[10px] text-amber-700 font-medium">
+                                Shown: {previewUrgency.displayBookedSeats}
+                              </span>
+                            )}
+                          </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2 min-w-[100px]">
                               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">

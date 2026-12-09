@@ -70,6 +70,13 @@ import {
   parseTripNightsCount,
 } from "@/components/package-detail/PackageSections";
 import { CountdownTimer } from "@/components/package-detail/CountdownTimer";
+import {
+  EXPERIENCE_URGENCY_UPDATED_EVENT,
+  ExperienceUrgencyConfig,
+  computeDisplaySeatUrgency,
+  fetchExperienceUrgencyConfig,
+  readCachedExperienceUrgencyConfig,
+} from "@/lib/experienceUrgency";
 import { computeCouponSaving, isCouponEligible, PublicCoupon } from "@/hooks/usePricing";
 import { getDepartureCutoffMs, getServerNowMs, syncServerTimeOffset } from "@/lib/server-time";
 
@@ -276,10 +283,11 @@ export default function TourPackageDetail() {
           wingCreditsEarnPct: Number(ws.package_earn_percent ?? 5),
         });
 
+        const today = new Date().toISOString().split("T")[0];
         const rawDeps: PackageDeparture[] = (departuresRes.data || []) as any;
         const depByDate = new Map<string, PackageDeparture>();
         for (const d of rawDeps) {
-          if (d.status === "cancelled") continue;
+          if (d.status === "cancelled" || (d.departure_date || "") < today) continue;
           const prev = depByDate.get(d.departure_date);
           if (!prev || Number(d.booked_seats || 0) > Number(prev.booked_seats || 0)) {
             depByDate.set(d.departure_date, d);
@@ -289,7 +297,6 @@ export default function TourPackageDetail() {
           a.departure_date.localeCompare(b.departure_date)
         );
         setDepartures(deps);
-        const today = new Date().toISOString().split("T")[0];
         const nowMs = getServerNowMs();
         const firstOpen = deps.find((d) => {
           const left = Number(d.capacity) - Number(d.booked_seats || 0);
@@ -391,13 +398,48 @@ export default function TourPackageDetail() {
       ? (reviews.reduce((s, r) => s + Number(r.rating), 0) / reviews.length).toFixed(1)
       : null;
 
+  const [urgencyConfig, setUrgencyConfig] = useState<ExperienceUrgencyConfig>(() =>
+    readCachedExperienceUrgencyConfig()
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetchExperienceUrgencyConfig().then((cfg) => {
+      if (active) setUrgencyConfig(cfg);
+    });
+    const onUrgencyUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<ExperienceUrgencyConfig>).detail;
+      if (detail) setUrgencyConfig(detail);
+    };
+    window.addEventListener(EXPERIENCE_URGENCY_UPDATED_EVENT, onUrgencyUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(EXPERIENCE_URGENCY_UPDATED_EVENT, onUrgencyUpdate);
+    };
+  }, []);
+
   const selectedDepObj = departures.find((d) => d.id === selectedDepartureId) || null;
-  const heroSeatsLeft = selectedDepObj
-    ? Math.max(0, Number(selectedDepObj.capacity) - Number(selectedDepObj.booked_seats || 0))
-    : null;
-  const heroBookedPct = selectedDepObj
-    ? Math.round((Number(selectedDepObj.booked_seats || 0) / Math.max(1, Number(selectedDepObj.capacity))) * 100)
-    : 0;
+  const heroUrgency = useMemo(() => {
+    if (!selectedDepObj) return null;
+    const cMs = getDepartureCutoffMs(
+      selectedDepObj.departure_date,
+      globalSettings.cutoffDays,
+      globalSettings.cutoffTime,
+      (selectedDepObj as any).booking_closes_at
+    );
+    return computeDisplaySeatUrgency({
+      departureId: selectedDepObj.id,
+      departureDate: selectedDepObj.departure_date,
+      capacity: Number(selectedDepObj.capacity || 0),
+      realBookedSeats: Number(selectedDepObj.booked_seats || 0),
+      cutoffMs: cMs,
+      nowMs: getServerNowMs(),
+      config: urgencyConfig,
+    });
+  }, [selectedDepObj, globalSettings.cutoffDays, globalSettings.cutoffTime, urgencyConfig]);
+
+  const heroSeatsLeft = heroUrgency ? heroUrgency.displaySeatsLeft : null;
+  const heroBookedPct = heroUrgency ? heroUrgency.displayBookedPct : 0;
   const topHeroOffer = eligibleOffersForSection[0] || null;
 
   const seoTitle = pkg?.meta_title || (pkg?.name ? `${pkg.name} | Xplorwing` : "Experience Details | Xplorwing");
@@ -732,12 +774,12 @@ export default function TourPackageDetail() {
                 </div>
               );
             })()}
-            {heroSeatsLeft !== null && heroSeatsLeft > 0 && heroSeatsLeft <= globalSettings.urgencyThreshold && (
+            {heroUrgency && heroSeatsLeft !== null && heroSeatsLeft > 0 && (urgencyConfig.enabled || heroSeatsLeft <= globalSettings.urgencyThreshold) && (
               <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 text-xs font-bold">
-                Only {heroSeatsLeft} seats left
+                {heroUrgency.label}
               </Badge>
             )}
-            {heroSeatsLeft !== null && heroSeatsLeft > globalSettings.urgencyThreshold && heroBookedPct >= globalSettings.fillingFastPercent && (
+            {heroSeatsLeft !== null && heroSeatsLeft > globalSettings.urgencyThreshold && heroBookedPct >= globalSettings.fillingFastPercent && !urgencyConfig.enabled && (
               <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 text-xs font-bold">
                 Filling fast
               </Badge>

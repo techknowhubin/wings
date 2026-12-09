@@ -870,12 +870,12 @@ const CabFareCard = ({
             </div>
 
             {/* From */}
-            <div className="flex-1 px-2.5 py-2 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-w-0">
+            <div className="flex-1 px-1.5 py-2 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-w-0">
               <p className="text-sm sm:text-base font-extrabold text-foreground leading-tight truncate max-w-full">
                 {fromCode}
               </p>
               <p
-                className="text-[11px] sm:text-xs font-medium text-muted-foreground leading-snug mt-0.5 line-clamp-1 max-w-full"
+                className="text-[11px] sm:text-xs font-medium text-muted-foreground leading-snug mt-0.5 truncate max-w-full"
                 title={fromCity}
               >
                 {fromCity}
@@ -883,18 +883,18 @@ const CabFareCard = ({
             </div>
 
             {/* Car icon + automated distance */}
-            <div className="flex flex-col items-center px-2 sm:px-3 py-2 shrink-0">
-              <p className="text-[8.5px] sm:text-[9.5px] font-bold text-muted-foreground tracking-wider uppercase mb-1">
+            <div className="flex flex-col items-center px-1 sm:px-3 py-2 shrink-0">
+              <p className="text-[8px] sm:text-[9.5px] font-bold text-muted-foreground tracking-wider uppercase mb-1">
                 {oneWayAllowed ? "ONE WAY" : "ROUND TRIP"}
               </p>
-              <div className="flex items-center gap-1.5">
-                <div className="w-3 sm:w-5 h-[1px] border-t border-dashed border-primary/35" />
+              <div className="flex items-center gap-1 sm:gap-1.5">
+                <div className="w-2 sm:w-5 h-[1px] border-t border-dashed border-primary/35" />
                 <img
                   src={carIcon}
                   alt="Car"
-                  className="h-5 w-8 sm:h-7 sm:w-10 object-contain shrink-0"
+                  className="h-5 w-7 sm:h-7 sm:w-10 object-contain shrink-0"
                 />
-                <div className="w-3 sm:w-5 h-[1px] border-t border-dashed border-primary/35" />
+                <div className="w-2 sm:w-5 h-[1px] border-t border-dashed border-primary/35" />
               </div>
               <p className="text-[10px] sm:text-xs text-muted-foreground mt-1 font-semibold whitespace-nowrap">
                 {displayCardDist}
@@ -902,12 +902,12 @@ const CabFareCard = ({
             </div>
 
             {/* To */}
-            <div className="flex-1 px-2.5 py-2 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-w-0">
+            <div className="flex-1 px-1.5 py-2 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-w-0">
               <p className="text-sm sm:text-base font-extrabold text-foreground leading-tight truncate max-w-full">
                 {toCode}
               </p>
               <p
-                className="text-[11px] sm:text-xs font-medium text-muted-foreground leading-snug mt-0.5 line-clamp-1 max-w-full"
+                className="text-[11px] sm:text-xs font-medium text-muted-foreground leading-snug mt-0.5 truncate max-w-full"
                 title={toCity}
               >
                 {toCity}
@@ -933,7 +933,7 @@ const CabFareCard = ({
             </div>
 
             {/* Price and Book Now */}
-            <div className="p-2.5 sm:p-3.5 h-full flex flex-col items-center justify-center bg-[#064e3b] border-l border-emerald-900 shadow-inner shrink-0 gap-1.5 w-[104px] sm:w-[132px]">
+            <div className="p-2 sm:p-3.5 h-full flex flex-col items-center justify-center bg-[#064e3b] border-l border-emerald-900 shadow-inner shrink-0 gap-1.5 w-[92px] sm:w-[132px]">
               <div className="flex flex-col items-center text-center text-white w-full">
                 <span className="opacity-80 text-[9px] sm:text-[10px] font-semibold whitespace-nowrap">
                   Base Fare
@@ -967,23 +967,8 @@ const CabFareCard = ({
   if (variant === "previous") {
     return (
       <>
-        <Dialog open={isSplitBookingOpen} onOpenChange={setIsSplitBookingOpen}>
-          <DialogContent className="w-[92vw] sm:w-full max-w-[92vw] sm:max-w-[540px] max-h-[95dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden">
-            <OutstationBookingModalCard
-              fromCity={fromCity}
-              toCity={toCity}
-              fallbackDistanceKm={numericDistance}
-              initialDropCoords={
-                Number.isFinite(dropLat) && Number.isFinite(dropLng)
-                  ? { lat: dropLat as number, lng: dropLng as number, placeId: dropPlaceId }
-                  : undefined
-              }
-              fareSettings={effectiveFareSettings}
-              timingSettings={timeSettings}
-              onClose={() => setIsSplitBookingOpen(false)}
-            />
-          </DialogContent>
-        </Dialog>
+        {vehicleSelectDialog}
+        {bookingDialog}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

@@ -61,10 +61,11 @@ export default function PackageList() {
       setPackages(data as TourPackage[]);
     }
     if (depData) {
+      const todayStr = new Date().toISOString().split('T')[0];
       const grouped: Record<string, { departure_date: string; status: string }[]> = {};
       const seenDates: Record<string, Set<string>> = {};
       for (const d of depData as any[]) {
-        if (!d.package_id || d.status === 'cancelled') continue;
+        if (!d.package_id || d.status === 'cancelled' || (d.departure_date || '') < todayStr) continue;
         if (!grouped[d.package_id]) {
           grouped[d.package_id] = [];
           seenDates[d.package_id] = new Set();

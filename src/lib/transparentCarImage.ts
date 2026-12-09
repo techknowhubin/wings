@@ -164,10 +164,11 @@ export function useTransparentCarSrc(src: string): { resolvedSrc: string; hadCor
       return;
     }
 
+    setResolvedSrc(src);
+    setHadCorsFallback(false);
+
     // Already a PNG data URL
     if (src.startsWith("data:image/png")) {
-      setResolvedSrc(src);
-      setHadCorsFallback(false);
       return;
     }
 
@@ -179,7 +180,7 @@ export function useTransparentCarSrc(src: string): { resolvedSrc: string; hadCor
     img.onload = () => {
       if (!active) return;
       const converted = stripWhiteBackgroundOnCanvas(img, 560);
-      if (converted) {
+      if (converted && converted.length > 100) {
         processedCache.set(src, converted);
         setResolvedSrc(converted);
         setHadCorsFallback(false);

@@ -13,6 +13,8 @@ export interface OutstationRateRule {
   round_trip_per_km: number;
   one_way_per_km: number;
   base_min_fare: number;
+  extra_hr_rate?: number;
+  included_hours_per_day?: number;
   one_way_enabled?: boolean;
 }
 
@@ -162,6 +164,7 @@ export interface CabFareSettings {
   platform_fee_airport: boolean;
   platform_fees: Record<PlatformFeeModule, PlatformFeeRule>;
   min_km_per_day: number;
+  outstation_included_hours_per_day?: number;
   driver_bata_per_day: number;
   night_charge: number;
   night_start_hour: number;
@@ -193,6 +196,7 @@ export const DEFAULT_CAB_FARE_SETTINGS: CabFareSettings = {
     airport: { enabled: true, mode: "percent", value: 5 },
   },
   min_km_per_day: 300,
+  outstation_included_hours_per_day: 12,
   driver_bata_per_day: 500,
   night_charge: 300,
   night_start_hour: 22,
@@ -203,30 +207,35 @@ export const DEFAULT_CAB_FARE_SETTINGS: CabFareSettings = {
       round_trip_per_km: 13,
       one_way_per_km: 16,
       base_min_fare: 2200,
+      extra_hr_rate: 150,
       one_way_enabled: true,
     },
     MUV: {
       round_trip_per_km: 16,
       one_way_per_km: 19,
       base_min_fare: 2800,
+      extra_hr_rate: 200,
       one_way_enabled: true,
     },
     SUV: {
       round_trip_per_km: 19,
       one_way_per_km: 23,
       base_min_fare: 3400,
+      extra_hr_rate: 250,
       one_way_enabled: true,
     },
     "Tempo Traveller": {
       round_trip_per_km: 26,
       one_way_per_km: 30,
       base_min_fare: 5500,
+      extra_hr_rate: 350,
       one_way_enabled: false,
     },
     Urbania: {
       round_trip_per_km: 34,
       one_way_per_km: 40,
       base_min_fare: 7500,
+      extra_hr_rate: 450,
       one_way_enabled: false,
     },
   },
@@ -434,6 +443,12 @@ function mergeFareSettings(raw: Partial<CabFareSettings>): CabFareSettings {
       local: buildFeeRule("local", raw.platform_fee_local),
       airport: buildFeeRule("airport", raw.platform_fee_airport),
     },
+    outstation_included_hours_per_day: Number(
+      raw.outstation_included_hours_per_day ??
+        rawOut.Sedan?.included_hours_per_day ??
+        DEFAULT_CAB_FARE_SETTINGS.outstation_included_hours_per_day ??
+        12
+    ),
     outstation_rates: mergedOut,
     local_rates: {
       ...DEFAULT_CAB_FARE_SETTINGS.local_rates,
@@ -997,6 +1012,10 @@ export interface OutstationFareInput {
   tripType: "one_way" | "round_trip";
   days?: number;
   pickupTime?: string; // HH:mm
+  travelDate?: string; // yyyy-MM-dd
+  returnDate?: string; // yyyy-MM-dd
+  returnTime?: string; // HH:mm — time customer starts returning from destination
+  oneWayDurationMins?: number;
   category: OutstationCabCategory;
   settings?: CabFareSettings;
 }
@@ -1011,6 +1030,12 @@ export interface OutstationFareBreakdown {
   distanceCharge: number;
   driverBataTotal: number;
   nightCharge: number;
+  estimatedOneWayDurationMins: number;
+  totalTripHours: number;
+  includedHours: number;
+  extraHours: number;
+  extraHourRate: number;
+  extraHourCharge: number;
   totalFare: number;
   platformFee: number;
   grandTotal: number;
@@ -1066,7 +1091,57 @@ export function calculateOutstationFare(
     ? settings.night_charge
     : 0;
 
-  const totalFare = distanceCharge + driverBataTotal + nightCharge;
+  const estimatedOneWayDurationMins =
+    typeof input.oneWayDurationMins === "number" && input.oneWayDurationMins > 0
+      ? Math.round(input.oneWayDurationMins)
+      : Math.max(30, Math.round((Math.max(1, input.oneWayDistanceKm) / 45) * 60));
+
+  const extraHourRateMap: Record<OutstationCabCategory, number> = {
+    Sedan: settings.local_rates?.Sedan?.extra_hr_rate ?? 150,
+    MUV: settings.local_rates?.MUV?.extra_hr_rate ?? 200,
+    SUV: settings.local_rates?.SUV?.extra_hr_rate ?? 250,
+    "Tempo Traveller": 350,
+    Urbania: 450,
+  };
+  const extraHourRate = Math.max(
+    0,
+    Number(rule.extra_hr_rate ?? extraHourRateMap[input.category] ?? 150)
+  );
+  const includedHoursPerDay = Math.max(
+    1,
+    Number(
+      settings.outstation_included_hours_per_day ??
+        settings.outstation_rates?.Sedan?.included_hours_per_day ??
+        12
+    )
+  );
+  const includedHours = isRoundTrip
+    ? days * includedHoursPerDay
+    : Math.max(4, Math.ceil(estimatedOneWayDurationMins / 60) + 1);
+
+  let totalTripHours = Math.round((estimatedOneWayDurationMins / 60) * 10) / 10;
+  if (isRoundTrip && input.travelDate && input.returnDate && input.pickupTime && input.returnTime) {
+    const startMs = new Date(`${input.travelDate}T${input.pickupTime}:00`).getTime();
+    const returnDepartMs = new Date(`${input.returnDate}T${input.returnTime}:00`).getTime();
+    if (Number.isFinite(startMs) && Number.isFinite(returnDepartMs)) {
+      const stayAndOutboundMins = Math.max(
+        estimatedOneWayDurationMins,
+        Math.round((returnDepartMs - startMs) / 60000)
+      );
+      const totalMins = stayAndOutboundMins + estimatedOneWayDurationMins;
+      totalTripHours = Math.round((totalMins / 60) * 10) / 10;
+    }
+  } else if (isRoundTrip) {
+    totalTripHours = Math.min(includedHours, Math.round(((estimatedOneWayDurationMins * 2) / 60) * 10) / 10);
+  }
+
+  const extraHours =
+    isRoundTrip && input.returnTime
+      ? Math.max(0, Math.ceil(totalTripHours - includedHours))
+      : 0;
+  const extraHourCharge = extraHours * extraHourRate;
+
+  const totalFare = distanceCharge + driverBataTotal + nightCharge + extraHourCharge;
   const platformFee = calculateCabPlatformFee(totalFare, settings, "outstation");
   const oneWayAllowed = isVehicleOneWayAllowed(input.category, settings);
 
@@ -1080,12 +1155,18 @@ export function calculateOutstationFare(
     distanceCharge,
     driverBataTotal,
     nightCharge,
+    estimatedOneWayDurationMins,
+    totalTripHours,
+    includedHours,
+    extraHours,
+    extraHourRate,
+    extraHourCharge,
     totalFare,
     platformFee,
     grandTotal: totalFare + platformFee,
     includedKmNote: isRoundTrip
-      ? `${Math.round(effectiveBillableKm)} km billed (${days} day${days > 1 ? "s" : ""} min ${settings.min_km_per_day} km/day)`
-      : `${Math.round(cleanDist)} km one-way direct fare`,
+      ? `${Math.round(effectiveBillableKm)} km · ${includedHours} hrs included (${days}d)`
+      : `${Math.round(cleanDist)} km · ${includedHours} hrs one-way`,
   };
 }
 

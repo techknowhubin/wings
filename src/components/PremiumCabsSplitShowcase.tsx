@@ -139,8 +139,14 @@ function TransparentCarImg({ src, alt, className }: { src: string; alt: string; 
   const { resolvedSrc, hadCorsFallback } = useTransparentCarSrc(src);
   return (
     <img
-      src={resolvedSrc}
+      src={resolvedSrc || src}
       alt={alt}
+      loading="eager"
+      onError={(e) => {
+        if (src && e.currentTarget.src !== src) {
+          e.currentTarget.src = src;
+        }
+      }}
       className={`${className || ""} ${hadCorsFallback ? "mix-blend-multiply dark:mix-blend-normal" : ""}`}
     />
   );
@@ -489,14 +495,22 @@ export default function PremiumCabsSplitShowcase({
         tripType: effectiveOutstationTripType,
         days: tripDays,
         pickupTime,
+        travelDate,
+        returnDate,
+        returnTime,
+        oneWayDurationMins: routeInfo?.durationMins,
         category: selectedCategory,
         settings: fareSettings,
       }),
     [
       routeInfo?.distanceKm,
+      routeInfo?.durationMins,
       effectiveOutstationTripType,
       tripDays,
       pickupTime,
+      travelDate,
+      returnDate,
+      returnTime,
       selectedCategory,
       fareSettings,
     ]
@@ -736,6 +750,7 @@ export default function PremiumCabsSplitShowcase({
             discount: 0,
             serviceFee: activeFareInfo.platformFee,
             total: activeFareInfo.grandTotal,
+            bookingSource: "outstation_cab" as const,
             cabDetails: {
               booking_source: "outstation_cab",
               pickup_location: pickup.address,
@@ -850,7 +865,7 @@ export default function PremiumCabsSplitShowcase({
       .join("\n");
 
     window.open(
-      `https://wa.me/918555079414?text=${encodeURIComponent(lines)}`,
+      `https://wa.me/919492986413?text=${encodeURIComponent(lines)}`,
       "_blank",
       "noopener,noreferrer"
     );
@@ -881,6 +896,10 @@ export default function PremiumCabsSplitShowcase({
         tripType: effectiveOutstationTripType,
         days: tripDays,
         pickupTime,
+        travelDate,
+        returnDate,
+        returnTime,
+        oneWayDurationMins: routeInfo?.durationMins,
         category: cat,
         settings: fareSettings,
       }).grandTotal;

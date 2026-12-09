@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { addDays, format } from "date-fns";
 import { getDepartureCutoffMs, getServerNowMs } from "@/lib/server-time";
+import {
+  EXPERIENCE_URGENCY_UPDATED_EVENT,
+  ExperienceUrgencyConfig,
+  computeDisplaySeatUrgency,
+  fetchExperienceUrgencyConfig,
+  readCachedExperienceUrgencyConfig,
+} from "@/lib/experienceUrgency";
 import { PublicCoupon } from "@/hooks/usePricing";
 import { Copy, Tag } from "lucide-react";
 import {
@@ -119,6 +126,25 @@ export function UpcomingDeparturesStrip({
   }, [upcoming]);
 
   const [monthFilter, setMonthFilter] = useState<string>("ALL");
+  const [urgencyConfig, setUrgencyConfig] = useState<ExperienceUrgencyConfig>(() =>
+    readCachedExperienceUrgencyConfig()
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetchExperienceUrgencyConfig().then((cfg) => {
+      if (active) setUrgencyConfig(cfg);
+    });
+    const onUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<ExperienceUrgencyConfig>).detail;
+      if (detail) setUrgencyConfig(detail);
+    };
+    window.addEventListener(EXPERIENCE_URGENCY_UPDATED_EVENT, onUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(EXPERIENCE_URGENCY_UPDATED_EVENT, onUpdate);
+    };
+  }, []);
 
   const visible = useMemo(() => {
     if (monthFilter === "ALL") return upcoming;
@@ -187,14 +213,27 @@ export function UpcomingDeparturesStrip({
             const startDt = new Date(dep.departure_date + "T00:00:00");
             const cap = Math.max(1, Number(dep.capacity) || 1);
             const booked = Number(dep.booked_seats || 0);
-            const left = Math.max(0, cap - booked);
+            const realLeft = Math.max(0, cap - booked);
             const cutoffMs = getDepartureCutoffMs(dep.departure_date, cutoffDays, cutoffTime, (dep as any).booking_closes_at);
-            const msUntilClose = cutoffMs - getServerNowMs();
+            const nowMs = getServerNowMs();
+            const msUntilClose = cutoffMs - nowMs;
             const isCutoffPassed = dep.status === "closed" || msUntilClose <= 0;
-            const soldOut = dep.status === "sold_out" || left <= 0;
+            const soldOut = dep.status === "sold_out" || realLeft <= 0;
             const isDisabled = soldOut || isCutoffPassed;
-            const bookedPct = Math.round((booked / cap) * 100);
-            const fillingFast = !isDisabled && (dep.status === "filling_fast" || left <= urgencyThreshold || bookedPct >= fillingFastPercent);
+            const urgency = computeDisplaySeatUrgency({
+              departureId: dep.id,
+              departureDate: dep.departure_date,
+              capacity: cap,
+              realBookedSeats: booked,
+              cutoffMs,
+              nowMs,
+              config: urgencyConfig,
+            });
+            const fillingFast =
+              !isDisabled &&
+              (dep.status === "filling_fast" ||
+                urgency.displaySeatsLeft <= urgencyThreshold ||
+                urgency.displayBookedPct >= fillingFastPercent);
             const daysToClose = Math.max(0, Math.floor(msUntilClose / 86400_000));
             const active = dep.id === selectedDepartureId;
 
@@ -310,7 +349,7 @@ export function UpcomingDeparturesStrip({
                             : "bg-emerald-100 text-emerald-700"
                     }`}
                   >
-                    {isCutoffPassed ? "Closed" : soldOut ? "Sold out" : fillingFast ? `${left} left` : "Open"}
+                    {isCutoffPassed ? "Closed" : soldOut ? "Sold out" : fillingFast ? "Filling fast" : "Open"}
                   </span>
                   {!isDisabled && (
                     <span className="text-[8px] text-muted-foreground leading-none">

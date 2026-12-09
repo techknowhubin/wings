@@ -156,7 +156,7 @@ const AirportCabs = () => {
 
               <FleetShowcaseSection />
 
-              <div className="rounded-3xl overflow-hidden border border-border/60">
+              <div className="sm:rounded-3xl sm:overflow-hidden sm:border sm:border-border/60">
                 <CabFareSection variant="split" withContainer={false} showAutomatedCalculator={false} />
               </div>
 

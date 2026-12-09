@@ -588,7 +588,7 @@ export default function CabFareSettingsCard({
 
         {showOutstation && (
         <>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-7 gap-3">
           <div className="space-y-1">
             <Label className="text-xs font-semibold">Min KM / Day</Label>
             <Input
@@ -600,6 +600,33 @@ export default function CabFareSettingsCard({
                   min_km_per_day: Number(e.target.value),
                 }))
               }
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Included Hrs / Day</Label>
+            <Input
+              type="number"
+              min={1}
+              max={24}
+              value={
+                settings.outstation_included_hours_per_day ??
+                settings.outstation_rates?.Sedan?.included_hours_per_day ??
+                12
+              }
+              onChange={(e) => {
+                const hrs = Math.max(1, Math.min(24, Number(e.target.value) || 12));
+                setSettings((prev) => ({
+                  ...prev,
+                  outstation_included_hours_per_day: hrs,
+                  outstation_rates: {
+                    ...prev.outstation_rates,
+                    Sedan: {
+                      ...prev.outstation_rates.Sedan,
+                      included_hours_per_day: hrs,
+                    },
+                  },
+                }));
+              }}
             />
           </div>
           <div className="space-y-1">
@@ -676,7 +703,7 @@ export default function CabFareSettingsCard({
         {/* Outstation Rates Table */}
         <div className="space-y-2">
           <h4 className="text-sm font-bold text-foreground">
-            Outstation Per-KM & Minimum Base Rates
+            Outstation Per-KM, Extra Hour / Waiting &amp; Minimum Base Rates
           </h4>
           <div className="overflow-x-auto border rounded-xl">
             <table className="w-full text-xs sm:text-sm">
@@ -686,6 +713,7 @@ export default function CabFareSettingsCard({
                   <th className="p-2.5 font-semibold">Round Trip (₹/km)</th>
                   <th className="p-2.5 font-semibold">One Way Allowed</th>
                   <th className="p-2.5 font-semibold">One Way (₹/km)</th>
+                  <th className="p-2.5 font-semibold">Extra / Waiting (₹/hr)</th>
                   <th className="p-2.5 font-semibold">Base Min Fare (₹)</th>
                 </tr>
               </thead>
@@ -742,6 +770,32 @@ export default function CabFareSettingsCard({
                             )
                           }
                           className="h-8 w-28 disabled:opacity-50"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <Input
+                          type="number"
+                          min={0}
+                          value={
+                            rule.extra_hr_rate ??
+                            (cat === "Sedan"
+                              ? 150
+                              : cat === "MUV"
+                              ? 200
+                              : cat === "SUV"
+                              ? 250
+                              : cat === "Tempo Traveller"
+                              ? 350
+                              : 450)
+                          }
+                          onChange={(e) =>
+                            updateOutstationRate(
+                              cat,
+                              "extra_hr_rate",
+                              Math.max(0, Number(e.target.value) || 0)
+                            )
+                          }
+                          className="h-8 w-28"
                         />
                       </td>
                       <td className="p-2">

@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -536,13 +537,18 @@ export default function LocalAirportCabsSection({
         if (!open) setPickedVehicle(null);
       }}
     >
-      <DialogContent className="sm:max-w-xl max-h-[95vh] overflow-y-auto p-4 md:p-6 gap-3 md:gap-4">
-        <DialogHeader>
-          <DialogTitle className="text-lg md:text-xl font-bold">
-            {activeBookingType === "Airport Transfer" ? "Airport Transfer Booking" : "Local Rental Booking"}
-          </DialogTitle>
-          <DialogDescription className="text-xs md:text-sm">Select a vehicle and fill in your details to proceed.</DialogDescription>
-        </DialogHeader>
+      <BrandedModalShell
+        title={activeBookingType === "Airport Transfer" ? "Airport Transfer Booking" : "Local Rental Booking"}
+        badge={activeBookingType === "Airport Transfer" ? "Airport Cab" : "Local Cab"}
+        onClose={() => {
+          setIsVehicleSelectOpen(false);
+          setPickedVehicle(null);
+        }}
+        maxWidthClass="sm:max-w-xl"
+      >
+        <p className="text-xs text-muted-foreground mb-2">
+          Select a vehicle and fill in your details to proceed.
+        </p>
 
         {/* Toggle for Airport Transfer: Drop / Pickup */}
         {activeBookingType === "Airport Transfer" && (
@@ -908,7 +914,7 @@ export default function LocalAirportCabsSection({
             </motion.div>
           )}
         </AnimatePresence>
-      </DialogContent>
+      </BrandedModalShell>
     </Dialog>
   );
 

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -562,11 +563,15 @@ const CabFareCard = ({
 
   const vehicleSelectDialog = (
     <Dialog open={isVehicleSelectOpen} onOpenChange={(open) => { setIsVehicleSelectOpen(open); if (!open) setPickedVehicle(null); }}>
-      <DialogContent className="sm:max-w-xl max-h-[95vh] overflow-y-auto p-4 md:p-6 gap-3 md:gap-4">
-        <DialogHeader>
-          <DialogTitle className="text-lg md:text-xl font-bold">Choose Your Vehicle</DialogTitle>
-          <DialogDescription className="text-xs md:text-sm">{fromCity} → {toCity} · Tap a vehicle type to proceed</DialogDescription>
-        </DialogHeader>
+      <BrandedModalShell
+        title="Choose Your Vehicle"
+        badge={`${fromCity} → ${toCity}`}
+        onClose={() => { setIsVehicleSelectOpen(false); setPickedVehicle(null); }}
+        maxWidthClass="sm:max-w-xl"
+      >
+        <p className="text-xs text-muted-foreground mb-2">
+          {fromCity} → {toCity} · Tap a vehicle type to proceed
+        </p>
 
         {/* Vehicle cards */}
         <div className="grid grid-cols-3 gap-2 md:gap-3 pt-2">
@@ -722,20 +727,22 @@ const CabFareCard = ({
             </motion.div>
           )}
         </AnimatePresence>
-      </DialogContent>
+      </BrandedModalShell>
     </Dialog>
   );
 
   // ── Shared Dialog (rendered by both variants) ──
   const bookingDialog = (
     <Dialog open={isBookModalOpen} onOpenChange={setIsBookModalOpen}>
-      <DialogContent className="sm:max-w-md max-h-[95vh] overflow-y-auto p-4 md:p-6 gap-3 md:gap-4">
-        <DialogHeader>
-          <DialogTitle className="text-lg md:text-xl font-bold">Book Your Ride</DialogTitle>
-          <DialogDescription className="text-xs md:text-sm">
-            Complete your booking for {fromCity} to {toCity} ({selectedCabType} - {selectedTripType}).
-          </DialogDescription>
-        </DialogHeader>
+      <BrandedModalShell
+        title="Book Your Ride"
+        badge={`${selectedCabType} · ${selectedTripType}`}
+        onClose={() => setIsBookModalOpen(false)}
+        maxWidthClass="sm:max-w-md"
+      >
+        <p className="text-xs text-muted-foreground mb-2">
+          Complete your booking for {fromCity} to {toCity} ({selectedCabType} - {selectedTripType}).
+        </p>
 
         <div className="space-y-3 md:space-y-4 py-2 md:py-4">
           <div className="space-y-1 md:space-y-1.5">
@@ -802,7 +809,7 @@ const CabFareCard = ({
             Book Now (Pay Online)
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </BrandedModalShell>
     </Dialog>
   );
 

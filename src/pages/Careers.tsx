@@ -5,12 +5,8 @@ import Marquee from "@/components/Marquee";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Briefcase, MapPin, Clock } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/contexts/AuthContext";
@@ -202,58 +198,62 @@ const Careers = () => {
 
       {/* Job Details Modal */}
       <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
-        <DialogContent className="sm:max-w-[425px] bg-card text-foreground">
-          <DialogHeader>
-            <DialogTitle className="text-2xl font-bold">{selectedJob?.title}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 pt-4">
-            <div className="flex flex-wrap gap-2 text-sm">
+        <BrandedModalShell
+          title={selectedJob?.title || "Role Details"}
+          badge={selectedJob?.department}
+          onClose={() => setIsDetailsOpen(false)}
+          maxWidthClass="sm:max-w-[460px]"
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2 text-xs">
               <span className="bg-primary text-primary-foreground font-medium px-3 py-1 rounded-full">{selectedJob?.department}</span>
               <span className="bg-muted text-muted-foreground px-3 py-1 rounded-full">{selectedJob?.location}</span>
               <span className="bg-muted text-muted-foreground px-3 py-1 rounded-full">{selectedJob?.type}</span>
             </div>
-            <p className="text-muted-foreground mt-4 leading-relaxed">
+            <p className="text-sm text-muted-foreground leading-relaxed">
               We are looking for a passionate and skilled {selectedJob?.title} to join our team in {selectedJob?.location === 'Remote' ? 'a Remote capacity' : selectedJob?.location}. 
               If you love solving complex problems and want to shape the future of travel in India, this role is for you.
             </p>
-            <div className="pt-4 flex justify-end gap-2">
+            <div className="pt-2 flex justify-end gap-2">
               <Button variant="outline" className="rounded-full" onClick={() => setIsDetailsOpen(false)}>Close</Button>
-              <Button className="rounded-full bg-primary hover:bg-accent" onClick={() => { setIsDetailsOpen(false); handleApplyClick(selectedJob); }}>
+              <Button className="rounded-full bg-[#005445] hover:bg-[#004438] text-white" onClick={() => { setIsDetailsOpen(false); handleApplyClick(selectedJob); }}>
                 Apply Now
               </Button>
             </div>
           </div>
-        </DialogContent>
+        </BrandedModalShell>
       </Dialog>
 
       {/* Apply Now Modal */}
       <Dialog open={isApplyOpen} onOpenChange={setIsApplyOpen}>
-        <DialogContent className="sm:max-w-[425px] bg-card text-foreground">
-          <DialogHeader>
-            <DialogTitle>Apply for {selectedJob?.title}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={submitApplication} className="space-y-4 pt-4">
-            <div className="space-y-2">
+        <BrandedModalShell
+          title={`Apply for ${selectedJob?.title || "Role"}`}
+          badge={selectedJob?.location}
+          onClose={() => setIsApplyOpen(false)}
+          maxWidthClass="sm:max-w-[460px]"
+        >
+          <form onSubmit={submitApplication} className="space-y-3.5">
+            <div className="space-y-1.5">
               <Label>Full Name</Label>
               <Input required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Your full name" />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Email</Label>
               <Input type="email" required value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} placeholder="your.email@example.com" />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Phone Number</Label>
               <Input type="tel" required value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} placeholder="+91 xxxxx xxxxx" />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Short Note (Optional)</Label>
               <Input value={formData.message} onChange={e => setFormData({...formData, message: e.target.value})} placeholder="Why are you a good fit?" />
             </div>
-            <Button type="submit" className="w-full rounded-full bg-primary hover:bg-accent">
+            <Button type="submit" className="w-full rounded-full bg-[#005445] hover:bg-[#004438] text-white">
               Submit via WhatsApp
             </Button>
           </form>
-        </DialogContent>
+        </BrandedModalShell>
       </Dialog>
 
       <Footer />

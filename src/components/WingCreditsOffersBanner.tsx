@@ -4,13 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Gift, Sparkles, Users, ChevronRight, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 
 interface WingCreditsOffersBannerProps {
   compact?: boolean;
@@ -186,25 +181,22 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
 
       {/* Details & T&C Pop-up (unified Xplorwing popup template) */}
       <Dialog open={openModal !== null} onOpenChange={(open) => !open && setOpenModal(null)}>
-        <DialogContent className="sm:max-w-md">
+        <BrandedModalShell
+          title={openModal === "welcome" ? "Welcome Bonus" : "Refer & Earn"}
+          icon={<Sparkles className="h-4 w-4 text-[#E5F76D] shrink-0" />}
+          badge={
+            openModal === "welcome"
+              ? `Up to ₹${totalWelcome.toLocaleString("en-IN")}`
+              : `Up to ₹${totalPerReferral.toLocaleString("en-IN")} / Friend`
+          }
+          onClose={() => setOpenModal(null)}
+          maxWidthClass="sm:max-w-md"
+        >
           {openModal === "welcome" && (
-            <div className="relative z-10 space-y-4">
-              <div className="flex items-center gap-2.5 pr-8">
-                <span className="h-10 w-10 rounded-full bg-[#005445] text-[#E5F76D] inline-flex items-center justify-center shadow-md shrink-0">
-                  <Sparkles className="h-4 w-4" />
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <DialogTitle className="text-base">Welcome Bonus</DialogTitle>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-[11px] font-bold">
-                      Up to ₹{totalWelcome.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <DialogDescription className="text-xs mt-0.5">
-                    Complete your signup and first bookings to unlock these one-time Wing Credits.
-                  </DialogDescription>
-                </div>
-              </div>
+            <div className="space-y-3.5">
+              <p className="text-xs text-muted-foreground">
+                Complete your signup and first bookings to unlock these one-time Wing Credits.
+              </p>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {signupBonus > 0 && (
@@ -259,25 +251,12 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
           )}
 
           {openModal === "referral" && (
-            <div className="relative z-10 space-y-4">
-              <div className="flex items-center gap-2.5 pr-8">
-                <span className="h-10 w-10 rounded-full bg-[#005445] text-[#E5F76D] inline-flex items-center justify-center shadow-md shrink-0">
-                  <Gift className="h-4 w-4" />
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <DialogTitle className="text-base">Refer &amp; Earn</DialogTitle>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-[11px] font-bold">
-                      Up to ₹{totalPerReferral.toLocaleString("en-IN")} / Friend
-                    </span>
-                  </div>
-                  <DialogDescription className="text-xs mt-0.5">
-                    {maxReferrals > 0
-                      ? `Earn up to ₹${totalMaxReferralEarnings.toLocaleString("en-IN")} total across ${maxReferrals} referrals.`
-                      : "Earn Wing Credits each time your referred friend signs up and completes trips."}
-                  </DialogDescription>
-                </div>
-              </div>
+            <div className="space-y-3.5">
+              <p className="text-xs text-muted-foreground">
+                {maxReferrals > 0
+                  ? `Earn up to ₹${totalMaxReferralEarnings.toLocaleString("en-IN")} total across ${maxReferrals} referrals.`
+                  : "Earn Wing Credits each time your referred friend signs up and completes trips."}
+              </p>
 
               <div className="space-y-3">
                 <div className="space-y-1.5">
@@ -355,7 +334,7 @@ export function WingCreditsOffersBanner({ compact = false }: WingCreditsOffersBa
               </div>
             </div>
           )}
-        </DialogContent>
+        </BrandedModalShell>
       </Dialog>
     </>
   );

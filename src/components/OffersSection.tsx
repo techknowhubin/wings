@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { WingCreditsOffersBanner } from "@/components/WingCreditsOffersBanner";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 
 interface HomeOffer {
   id: string;
@@ -442,17 +443,14 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
 
       {/* Terms & Conditions Modal (unified Xplorwing popup template) */}
       <Dialog open={Boolean(selectedOffer)} onOpenChange={(open) => !open && setSelectedOffer(null)}>
-        <DialogContent className="sm:max-w-md">
-          {selectedOffer && (
-            <div className="relative z-10 space-y-4">
-              <div className="pr-8 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <DialogTitle className="text-base">{selectedOffer.title}</DialogTitle>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#E5F76D]/55 border border-[#005445]/10 text-[#005445] text-[11px] font-bold shrink-0">
-                    {selectedOffer.benefitLabel}
-                  </span>
-                </div>
-              </div>
+        {selectedOffer && (
+          <BrandedModalShell
+            title={selectedOffer.title}
+            badge={selectedOffer.benefitLabel}
+            onClose={() => setSelectedOffer(null)}
+            maxWidthClass="sm:max-w-md"
+          >
+            <div className="space-y-3.5">
 
               <div className="flex items-center justify-between gap-2 rounded-xl border border-[#005445]/12 bg-[#f8faf7] dark:bg-white/5 px-3.5 py-2.5">
                 <div className="text-xs truncate">
@@ -508,8 +506,8 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
                 </Link>
               </div>
             </div>
-          )}
-        </DialogContent>
+          </BrandedModalShell>
+        )}
       </Dialog>
     </section>
   );

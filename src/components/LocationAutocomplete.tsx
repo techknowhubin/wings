@@ -3,7 +3,8 @@ import { MapPin, Loader2, Map as MapIcon, Crosshair, Check, X, Search } from "lu
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { loadGoogleMaps, isWithinCityArea, HYDERABAD_BBOX, BANGALORE_BBOX } from "@/lib/googleMaps";
@@ -1303,16 +1304,16 @@ export default function LocationAutocomplete({
       {/* Interactive Map Location Picker Dialog */}
       {allowMapModal && (
         <Dialog open={mapModalOpen} onOpenChange={setMapModalOpen}>
-          <DialogContent className="sm:max-w-lg p-4 sm:p-5 gap-3 rounded-2xl">
-            <DialogHeader>
-              <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
-                <MapIcon className="h-4 w-4 text-[#005445]" />
-                Select {label.replace(/\s*\*$/, "")} on Map
-              </DialogTitle>
-              <DialogDescription className="text-xs">
+          <BrandedModalShell
+            title={`Select ${label.replace(/\s*\*$/, "")} on Map`}
+            icon={<MapIcon className="h-4 w-4 text-[#E5F76D] shrink-0" />}
+            badge="Map Pin"
+            onClose={() => setMapModalOpen(false)}
+          >
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-muted-foreground">
                 Search an area, tap anywhere on the map, or drag the green pin to select an exact location.
-              </DialogDescription>
-            </DialogHeader>
+              </p>
 
             {/* Quick Area Search inside Map Picker */}
             <div className="relative">
@@ -1406,7 +1407,8 @@ export default function LocationAutocomplete({
                 Confirm Location
               </Button>
             </div>
-          </DialogContent>
+            </div>
+          </BrandedModalShell>
         </Dialog>
       )}
     </div>

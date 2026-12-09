@@ -167,8 +167,8 @@ export function useTransparentCarSrc(src: string): { resolvedSrc: string; hadCor
     setResolvedSrc(src);
     setHadCorsFallback(false);
 
-    // Already a PNG data URL
-    if (src.startsWith("data:image/png")) {
+    // Already a PNG (data URL or .png asset) — no JPG-to-PNG conversion needed
+    if (src.startsWith("data:image/png") || /\.png(\?|#|$)/i.test(src)) {
       return;
     }
 

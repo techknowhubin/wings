@@ -45,17 +45,40 @@ import {
 } from "@/lib/cabFleetConfig";
 import { useTransparentCarSrc } from "@/lib/transparentCarImage";
 import { supabase } from "@/integrations/supabase/client";
+import sedanImg from "@/assets/sedan.png";
+import muvImg from "@/assets/muv.png";
+import suvImg from "@/assets/suv.png";
 
-function TransparentCarImg({ src, alt, className }: { src: string; alt: string; className?: string }) {
+const CATEGORY_FALLBACK_IMG: Record<OutstationCabCategory, string> = {
+  Sedan: sedanImg,
+  MUV: muvImg,
+  SUV: suvImg,
+  "Tempo Traveller": suvImg,
+  Urbania: suvImg,
+};
+
+function TransparentCarImg({
+  src,
+  fallbackSrc,
+  alt,
+  className,
+}: {
+  src: string;
+  fallbackSrc?: string;
+  alt: string;
+  className?: string;
+}) {
   const { resolvedSrc, hadCorsFallback } = useTransparentCarSrc(src);
   return (
     <img
-      src={resolvedSrc || src}
+      src={resolvedSrc || src || fallbackSrc}
       alt={alt}
       loading="eager"
       onError={(e) => {
         if (src && e.currentTarget.src !== src) {
           e.currentTarget.src = src;
+        } else if (fallbackSrc && e.currentTarget.src !== fallbackSrc) {
+          e.currentTarget.src = fallbackSrc;
         }
       }}
       className={`${className || ""} ${hadCorsFallback ? "mix-blend-multiply dark:mix-blend-normal" : ""}`}
@@ -747,6 +770,7 @@ export default function OutstationBookingModalCard({
                 >
                   <TransparentCarImg
                     src={meta.img}
+                    fallbackSrc={CATEGORY_FALLBACK_IMG[cat]}
                     alt={meta.name}
                     className="h-7 sm:h-9 w-14 sm:w-16 object-contain mb-0.5 sm:mb-1 drop-shadow-sm"
                   />

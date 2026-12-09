@@ -135,16 +135,28 @@ interface PremiumCabsSplitShowcaseProps {
   rightColumnExtra?: ReactNode;
 }
 
-function TransparentCarImg({ src, alt, className }: { src: string; alt: string; className?: string }) {
+function TransparentCarImg({
+  src,
+  fallbackSrc,
+  alt,
+  className,
+}: {
+  src: string;
+  fallbackSrc?: string;
+  alt: string;
+  className?: string;
+}) {
   const { resolvedSrc, hadCorsFallback } = useTransparentCarSrc(src);
   return (
     <img
-      src={resolvedSrc || src}
+      src={resolvedSrc || src || fallbackSrc}
       alt={alt}
       loading="eager"
       onError={(e) => {
         if (src && e.currentTarget.src !== src) {
           e.currentTarget.src = src;
+        } else if (fallbackSrc && e.currentTarget.src !== fallbackSrc) {
+          e.currentTarget.src = fallbackSrc;
         }
       }}
       className={`${className || ""} ${hadCorsFallback ? "mix-blend-multiply dark:mix-blend-normal" : ""}`}
@@ -1311,8 +1323,9 @@ export default function PremiumCabsSplitShowcase({
                       >
                         <TransparentCarImg
                           src={meta.img}
+                          fallbackSrc={CAB_MEDIA[cat].img}
                           alt={meta.name}
-                          className="h-9 sm:h-10 w-auto object-contain mb-1.5 drop-shadow-sm"
+                          className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
                         />
                         <span className="text-xs sm:text-[13px] font-extrabold text-foreground leading-tight">
                           ₹{tierPrice.toLocaleString("en-IN")}

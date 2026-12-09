@@ -394,12 +394,13 @@ export async function saveCabFleetConfig(config: CabFleetConfig): Promise<{ save
 }
 
 export function getCategoryModelMeta(
-  config: CabFleetConfig,
+  config: CabFleetConfig | null | undefined,
   category: OutstationCabCategory
 ): { img: string; seats: string; desc: string; name: string; colorVariants: string[] } {
+  const models = Array.isArray(config?.models) ? config!.models : [];
   const match =
-    config.models.find((m) => m.active && m.showInCalculator && m.category === category) ||
-    config.models.find((m) => m.active && m.category === category) ||
+    models.find((m) => m.active && m.showInCalculator && m.category === category) ||
+    models.find((m) => m.active && m.category === category) ||
     DEFAULT_CAB_MODELS.find((m) => m.category === category);
 
   return {

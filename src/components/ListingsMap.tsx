@@ -1,6 +1,9 @@
-import { useEffect, useRef } from "react";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
+import { Maximize2 } from "lucide-react";
+import * as maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { getOlaMapsRenderConfig } from "@/lib/olaMaps";
 
 export interface MapMarker {
   lat: number;
@@ -16,6 +19,7 @@ interface ListingsMapProps {
   center?: [number, number];
   zoom?: number;
   className?: string;
+  isFullscreenView?: boolean;
 }
 
 const serviceColors: Record<string, string> = {
@@ -32,108 +36,141 @@ const serviceIconSvgs: Record<string, string> = {
   experience: `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
 };
 
-function createMarkerIcon(type: string) {
+function createMarkerElement(type: string) {
   const color = serviceColors[type] || "#005445";
   const iconSvg = serviceIconSvgs[type] || serviceIconSvgs.stay;
-
-  return L.divIcon({
-    className: "custom-map-marker",
-    html: `<div style="
-      background: ${color};
-      width: 32px;
-      height: 32px;
-      border-radius: 50% 50% 50% 0;
-      transform: rotate(-45deg);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-      border: 2px solid white;
-    ">
-      <div style="transform: rotate(45deg); color: white; display: flex; align-items: center; justify-content: center;">
-        ${iconSvg}
-      </div>
-    </div>`,
-    iconSize: [32, 40],
-    iconAnchor: [16, 40],
-    popupAnchor: [0, -40],
-  });
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText = "cursor:pointer;";
+  wrapper.innerHTML = `<div style="
+    background: ${color};
+    width: 32px;
+    height: 32px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    border: 2px solid white;
+  ">
+    <div style="transform: rotate(45deg); color: white; display: flex; align-items: center; justify-content: center;">
+      ${iconSvg}
+    </div>
+  </div>`;
+  return wrapper;
 }
 
-const ListingsMap = ({ markers, center, zoom = 10, className = "" }: ListingsMapProps) => {
+const ListingsMap = ({ markers, center, zoom = 10, className = "", isFullscreenView = false }: ListingsMapProps) => {
   const mapRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<L.Map | null>(null);
+  const mapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const markerObjsRef = useRef<maplibregl.Marker[]>([]);
+  const [mapReady, setMapReady] = useState(false);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   useEffect(() => {
-    if (!mapRef.current) return;
+    let cancelled = false;
+    if (!mapRef.current || mapInstanceRef.current) return;
 
-    // Clean up previous map
-    if (mapInstanceRef.current) {
-      mapInstanceRef.current.remove();
-      mapInstanceRef.current = null;
-    }
-
-    const defaultCenter: [number, number] = center || [20.5937, 78.9629];
-
-    const map = L.map(mapRef.current, {
-      center: defaultCenter,
-      zoom,
-      scrollWheelZoom: true,
-      zoomControl: true,
+    getOlaMapsRenderConfig().then(({ apiKey, styleUrl }) => {
+      if (cancelled || !mapRef.current || !apiKey || !styleUrl) return;
+      const defaultCenter: [number, number] = center ? [center[1], center[0]] : [78.9629, 20.5937];
+      const map = new maplibregl.Map({
+        container: mapRef.current,
+        style: styleUrl,
+        center: defaultCenter,
+        zoom,
+        transformRequest: (url) => {
+          if (url.includes("api.olamaps.io") && !url.includes("api_key=")) {
+            const sep = url.includes("?") ? "&" : "?";
+            return { url: `${url}${sep}api_key=${encodeURIComponent(apiKey)}` };
+          }
+          return { url };
+        },
+      });
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+      map.on("load", () => {
+        if (!cancelled) setMapReady(true);
+      });
+      mapInstanceRef.current = map;
     });
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19,
-    }).addTo(map);
+    return () => {
+      cancelled = true;
+      markerObjsRef.current.forEach((m) => m.remove());
+      markerObjsRef.current = [];
+      mapInstanceRef.current?.remove();
+      mapInstanceRef.current = null;
+      setMapReady(false);
+    };
+  }, []);
 
-    const bounds = L.latLngBounds([]);
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady) return;
+
+    markerObjsRef.current.forEach((m) => m.remove());
+    markerObjsRef.current = [];
+
+    if (markers.length === 0) return;
+    const bounds = new maplibregl.LngLatBounds();
 
     markers.forEach((marker) => {
-      const icon = createMarkerIcon(marker.type);
-      const m = L.marker([marker.lat, marker.lng], { icon }).addTo(map);
-
-      m.bindPopup(`
-        <div style="font-family: system-ui; min-width: 140px;">
+      const el = createMarkerElement(marker.type);
+      const popup = new maplibregl.Popup({ offset: 18 }).setHTML(`
+        <div style="font-family: system-ui; min-width: 140px; color: #111;">
           <strong style="font-size: 13px;">${marker.title}</strong>
           <div style="font-size: 12px; color: #666; margin-top: 2px;">${marker.price}</div>
           <div style="font-size: 10px; color: ${serviceColors[marker.type]}; margin-top: 4px; text-transform: capitalize; font-weight: 600;">${marker.type}</div>
         </div>
       `);
-
-      bounds.extend([marker.lat, marker.lng]);
+      const m = new maplibregl.Marker({ element: el, anchor: "bottom" })
+        .setLngLat([marker.lng, marker.lat])
+        .setPopup(popup)
+        .addTo(map);
+      markerObjsRef.current.push(m);
+      bounds.extend([marker.lng, marker.lat]);
     });
 
-    if (markers.length > 0 && bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
-    }
-
-    mapInstanceRef.current = map;
-
-    return () => {
-      map.remove();
-      mapInstanceRef.current = null;
-    };
-  }, [markers, center, zoom]);
+    map.fitBounds(bounds, { padding: 40, maxZoom: 13 });
+  }, [markers, mapReady]);
 
   return (
-    <div className={`relative ${className}`}>
-      <div ref={mapRef} className="w-full h-full rounded-xl" />
-      {/* Legend */}
-      <div className="absolute bottom-3 left-3 z-[1000] bg-background/90 backdrop-blur-md rounded-lg border border-border p-2.5 shadow-md">
-        <div className="flex flex-wrap gap-3 text-[11px]">
-          {Object.entries(serviceColors).map(([type, color]) => (
-            <div key={type} className="flex items-center gap-1.5">
-              <div
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: color }}
-              />
-              <span className="capitalize text-foreground/70">{type === "stay" ? "Stays" : type === "car" ? "Cars" : type === "bike" ? "Bikes" : "Experiences"}</span>
-            </div>
-          ))}
+    <>
+      <div className={`relative ${className}`}>
+        <div ref={mapRef} className="w-full h-full rounded-xl" />
+        {!isFullscreenView && (
+          <button
+            type="button"
+            onClick={() => setFullscreenOpen(true)}
+            title="Full-screen map view"
+            aria-label="Full-screen map view"
+            className="absolute top-2.5 left-2.5 z-10 h-8 w-8 rounded-lg bg-background/90 backdrop-blur-xs border border-border shadow-md flex items-center justify-center text-foreground hover:bg-background transition-colors"
+          >
+            <Maximize2 className="h-4 w-4" />
+          </button>
+        )}
+        <div className="absolute bottom-3 left-3 z-10 bg-background/90 backdrop-blur-md rounded-lg border border-border p-2.5 shadow-md">
+          <div className="flex flex-wrap gap-3 text-[11px]">
+            {Object.entries(serviceColors).map(([type, color]) => (
+              <div key={type} className="flex items-center gap-1.5">
+                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
+                <span className="capitalize text-foreground/70">
+                  {type === "stay" ? "Stays" : type === "car" ? "Cars" : type === "bike" ? "Bikes" : "Experiences"}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+
+      {!isFullscreenView && (
+        <Dialog open={fullscreenOpen} onOpenChange={setFullscreenOpen}>
+          <DialogContent className="w-[90vw] max-w-[90vw] h-[85vh] p-3 flex flex-col">
+            <ListingsMap markers={markers} center={center} zoom={zoom} className="w-full h-full flex-1" isFullscreenView />
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 };
 

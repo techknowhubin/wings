@@ -72,6 +72,7 @@ export default function AdminLayout() {
       title: 'Cab Management',
       items: [
         { label: 'Cab Studio & Fleet', to: '/admin/cab-management', icon: Car },
+        { label: 'Cab Packages & Rates', to: '/admin/cab-packages', icon: Compass },
         { label: 'Outstation Cabs', to: '/admin/outstation-cabs', icon: Compass },
         { label: 'Airport & Local Rentals', to: '/admin/cab-bookings', icon: CalendarCheck },
         { label: 'Manual Cab Bookings', to: '/admin/manual-bookings', icon: PlusCircle },

@@ -304,6 +304,7 @@ export interface OlaRouteDistance {
   durationMins: number;
   provider: "ola_maps" | "ola_cache" | "osrm" | "haversine";
   cached?: boolean;
+  polylineCoords?: [number, number][];
 }
 
 export interface OlaMapsStatus {
@@ -656,6 +657,66 @@ function getClientOlaApiKey(): string {
   return env.VITE_OLA_MAPS_API_KEY?.trim() ?? "";
 }
 
+let cachedMapConfig: { apiKey: string; bearerToken?: string; styleUrl: string } | null = null;
+
+export async function getOlaMapsRenderConfig(): Promise<{
+  apiKey: string;
+  bearerToken?: string;
+  styleUrl: string;
+}> {
+  if (cachedMapConfig?.styleUrl) return cachedMapConfig;
+
+  const envKey = getClientOlaApiKey();
+  if (envKey) {
+    cachedMapConfig = {
+      apiKey: envKey,
+      styleUrl: `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json?api_key=${encodeURIComponent(envKey)}`,
+    };
+    return cachedMapConfig;
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke("ola-maps", {
+      body: { action: "map-config" },
+    });
+    if (!error && data && typeof data === "object" && ((data as any).apiKey || (data as any).bearerToken)) {
+      const apiKey = String((data as any).apiKey || "");
+      const bearerToken = String((data as any).bearerToken || "");
+      cachedMapConfig = {
+        apiKey,
+        bearerToken: bearerToken || undefined,
+        styleUrl:
+          String((data as any).styleUrl || "") ||
+          (apiKey
+            ? `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json?api_key=${encodeURIComponent(apiKey)}`
+            : `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json`),
+      };
+      return cachedMapConfig;
+    }
+  } catch {
+    // Fallback to DB credential lookup if edge function hasn't been redeployed
+  }
+
+  try {
+    const { data } = await getUntypedTable("ola_maps_credentials")
+      .select("api_key")
+      .limit(1)
+      .maybeSingle();
+    const dbKey = String((data as { api_key?: string } | null)?.api_key ?? "").trim();
+    if (dbKey) {
+      cachedMapConfig = {
+        apiKey: dbKey,
+        styleUrl: `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json?api_key=${encodeURIComponent(dbKey)}`,
+      };
+      return cachedMapConfig;
+    }
+  } catch {
+    // ignore
+  }
+
+  return { apiKey: "", styleUrl: "" };
+}
+
 export async function olaAutocomplete(
   input: string,
   biasCity?: string | null
@@ -862,14 +923,50 @@ export async function olaReverseGeocode(
   return null;
 }
 
+export function decodeOlaPolyline(encoded: string): [number, number][] {
+  if (!encoded) return [];
+  const coords: [number, number][] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+  while (index < encoded.length) {
+    let b = 0;
+    let shift = 0;
+    let result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && index < encoded.length);
+    const dlat = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+    lat += dlat;
+
+    shift = 0;
+    result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && index < encoded.length);
+    const dlng = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+    lng += dlng;
+
+    coords.push([lng / 1e5, lat / 1e5]);
+  }
+  return coords;
+}
+
 export async function olaRouteDistance(
   origin: { lat: number; lng: number },
   destination: { lat: number; lng: number },
-  waypoints?: Array<{ lat: number; lng: number }>
+  waypoints?: Array<{ lat: number; lng: number }>,
+  options?: { includePolyline?: boolean; departureTime?: number }
 ): Promise<OlaRouteDistance> {
   const cleanWaypoints = (waypoints ?? []).filter(
     (w) => Number.isFinite(w.lat) && Number.isFinite(w.lng)
   );
+  const includePolyline = Boolean(options?.includePolyline);
+  const departureTime = options?.departureTime || Math.floor(Date.now() / 1000);
 
   try {
     const { data, error } = await supabase.functions.invoke("ola-maps", {
@@ -878,6 +975,8 @@ export async function olaRouteDistance(
         origin,
         destination,
         waypoints: cleanWaypoints,
+        includePolyline,
+        departureTime,
       },
     });
 
@@ -887,85 +986,142 @@ export async function olaRouteDistance(
         durationMins?: number;
         provider?: OlaRouteDistance["provider"];
         cached?: boolean;
+        polylineCoords?: [number, number][];
       };
+      const hasPoly =
+        Array.isArray(payload.polylineCoords) && payload.polylineCoords.length > 1;
       if (
         typeof payload.distanceKm === "number" &&
         payload.distanceKm > 0 &&
-        typeof payload.durationMins === "number"
+        typeof payload.durationMins === "number" &&
+        payload.provider !== "haversine" &&
+        (!includePolyline || hasPoly)
       ) {
         return {
           distanceKm: payload.distanceKm,
           durationMins: payload.durationMins,
           provider: payload.provider ?? "ola_maps",
           cached: Boolean(payload.cached),
+          polylineCoords: hasPoly ? payload.polylineCoords : undefined,
         };
       }
     }
   } catch {
-    // Fall through to client key / Haversine
+    // Fall through to direct Ola Directions / OSRM / Haversine
   }
 
-  const clientKey = getClientOlaApiKey();
-  if (clientKey) {
-    try {
-      const chain = [origin, ...cleanWaypoints, destination];
-      let totalMeters = 0;
-      let totalSecs = 0;
-      let allLegsOk = true;
-      for (let i = 0; i < chain.length - 1; i++) {
-        const p1 = chain[i];
-        const p2 = chain[i + 1];
-        const params = new URLSearchParams({
-          origins: `${p1.lat},${p1.lng}`,
-          destinations: `${p2.lat},${p2.lng}`,
-          mode: "driving",
-          api_key: clientKey,
-        });
-        const res = await fetch(
-          `https://api.olamaps.io/routing/v1/distanceMatrix?${params.toString()}`
+  // Direct Ola Maps Directions API (traffic-aware + full road polyline)
+  try {
+    const renderCfg = await getOlaMapsRenderConfig();
+    const apiKey = renderCfg.apiKey || getClientOlaApiKey();
+    const bearerToken = renderCfg.bearerToken;
+
+    if (apiKey || bearerToken) {
+      const params = new URLSearchParams({
+        origin: `${origin.lat},${origin.lng}`,
+        destination: `${destination.lat},${destination.lng}`,
+        mode: "driving",
+        alternatives: "false",
+        steps: "false",
+        overview: includePolyline ? "full" : "simplified",
+        departure_time: String(departureTime),
+      });
+      if (cleanWaypoints.length > 0) {
+        params.set(
+          "waypoints",
+          cleanWaypoints.map((w) => `${w.lat},${w.lng}`).join("|")
         );
-        if (!res.ok) {
-          allLegsOk = false;
-          break;
-        }
-        const raw = (await res.json()) as {
-          rows?: Array<{
-            elements?: Array<{
+      }
+      if (apiKey) params.set("api_key", apiKey);
+
+      const headers: Record<string, string> = {};
+      if (!apiKey && bearerToken) {
+        headers.Authorization = `Bearer ${bearerToken}`;
+      }
+
+      const dirRes = await fetch(
+        `https://api.olamaps.io/routing/v1/directions?${params.toString()}`,
+        { method: "POST", headers }
+      );
+      if (dirRes.ok) {
+        const raw = (await dirRes.json()) as {
+          routes?: Array<{
+            overview_polyline?: string;
+            legs?: Array<{
               distance?: number | { value?: number };
               duration?: number | { value?: number };
             }>;
           }>;
         };
-        const el = raw.rows?.[0]?.elements?.[0];
-        const distMeters =
-          typeof el?.distance === "number"
-            ? el.distance
-            : el?.distance?.value ?? 0;
-        const durSecs =
-          typeof el?.duration === "number"
-            ? el.duration
-            : el?.duration?.value ?? 0;
-        if (distMeters > 0) {
-          totalMeters += distMeters;
-          totalSecs += durSecs;
-        } else {
-          allLegsOk = false;
-          break;
+        const route = raw.routes?.[0];
+        const legs = Array.isArray(route?.legs) ? route.legs : [];
+        const totalMeters = legs.reduce(
+          (sum, l) =>
+            sum +
+            Number(typeof l?.distance === "number" ? l.distance : l?.distance?.value ?? 0),
+          0
+        );
+        const totalSecs = legs.reduce(
+          (sum, l) =>
+            sum +
+            Number(typeof l?.duration === "number" ? l.duration : l?.duration?.value ?? 0),
+          0
+        );
+        if (totalMeters > 0) {
+          const decoded =
+            includePolyline && typeof route?.overview_polyline === "string"
+              ? decodeOlaPolyline(route.overview_polyline)
+              : undefined;
+          return {
+            distanceKm: Math.max(1, Math.round((totalMeters / 1000) * 10) / 10),
+            durationMins: Math.max(5, Math.round(totalSecs / 60)),
+            provider: "ola_maps",
+            polylineCoords: decoded && decoded.length > 1 ? decoded : undefined,
+          };
         }
       }
-      if (allLegsOk && totalMeters > 0) {
-        return {
-          distanceKm: Math.max(1, Math.round((totalMeters / 1000) * 10) / 10),
-          durationMins: Math.max(5, Math.round(totalSecs / 60)),
-          provider: "ola_maps",
-        };
-      }
-    } catch {
-      // Ignore client error
     }
+  } catch {
+    // Fall through to OSRM road network
   }
 
+  // OSRM real road network fallback (with road geometry)
   const chain = [origin, ...cleanWaypoints, destination];
+  try {
+    const osrmCoords = chain.map((p) => `${p.lng},${p.lat}`).join(";");
+    const osrmRes = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${osrmCoords}?overview=${
+        includePolyline ? "full" : "false"
+      }&geometries=geojson`
+    );
+    if (osrmRes.ok) {
+      const osrmData = (await osrmRes.json()) as {
+        routes?: Array<{
+          distance?: number;
+          duration?: number;
+          geometry?: { coordinates?: [number, number][] };
+        }>;
+      };
+      const route = osrmData.routes?.[0];
+      if (route?.distance && route.distance > 0) {
+        const poly =
+          includePolyline &&
+          Array.isArray(route.geometry?.coordinates) &&
+          route.geometry.coordinates.length > 1
+            ? route.geometry.coordinates
+            : undefined;
+        return {
+          distanceKm: Math.max(1, Math.round((route.distance / 1000) * 10) / 10),
+          durationMins: Math.max(5, Math.round((route.duration || 0) / 60)),
+          provider: "osrm",
+          polylineCoords: poly,
+        };
+      }
+    }
+  } catch {
+    // Fall through to Haversine
+  }
+
   let fallbackKm = 0;
   for (let i = 0; i < chain.length - 1; i++) {
     fallbackKm += approxDistanceKm(chain[i], chain[i + 1]);

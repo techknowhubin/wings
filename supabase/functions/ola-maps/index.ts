@@ -174,6 +174,23 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === "map-config") {
+      let bearerToken = "";
+      if (!creds.apiKey && creds.clientId && creds.clientSecret) {
+        bearerToken = (await getOAuthToken(creds.clientId, creds.clientSecret)) ?? "";
+      }
+      return json({
+        configured,
+        apiKey: creds.apiKey || "",
+        bearerToken,
+        styleUrl: creds.apiKey
+          ? `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json?api_key=${encodeURIComponent(creds.apiKey)}`
+          : bearerToken
+          ? `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json`
+          : "",
+      });
+    }
+
     if (action === "autocomplete") {
       const input = String(body?.input ?? "").trim();
       const biasCity = String(body?.biasCity ?? "").toLowerCase();
@@ -269,8 +286,43 @@ Deno.serve(async (req) => {
     }
 
     if (action === "distance") {
+      const decodePolyline = (encoded: string): Array<[number, number]> => {
+        if (!encoded) return [];
+        const coords: Array<[number, number]> = [];
+        let index = 0;
+        let lat = 0;
+        let lng = 0;
+        while (index < encoded.length) {
+          let b = 0;
+          let shift = 0;
+          let result = 0;
+          do {
+            b = encoded.charCodeAt(index++) - 63;
+            result |= (b & 0x1f) << shift;
+            shift += 5;
+          } while (b >= 0x20 && index < encoded.length);
+          const dlat = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+          lat += dlat;
+
+          shift = 0;
+          result = 0;
+          do {
+            b = encoded.charCodeAt(index++) - 63;
+            result |= (b & 0x1f) << shift;
+            shift += 5;
+          } while (b >= 0x20 && index < encoded.length);
+          const dlng = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+          lng += dlng;
+
+          coords.push([lng / 1e5, lat / 1e5]);
+        }
+        return coords;
+      };
+
       const origin = body?.origin as { lat?: number; lng?: number } | undefined;
       const destination = body?.destination as { lat?: number; lng?: number } | undefined;
+      const includePolyline = Boolean(body?.includePolyline);
+      const departureTime = Number(body?.departureTime) || Math.floor(Date.now() / 1000);
       const rawWaypoints = Array.isArray(body?.waypoints)
         ? (body.waypoints as Array<{ lat?: number; lng?: number }>)
         : [];
@@ -303,154 +355,130 @@ Deno.serve(async (req) => {
           : "";
       const destKey = `${dLat.toFixed(3)},${dLng.toFixed(3)}${wpHash}`;
 
-      // 1. Check cache
-      try {
-        const { data: cached } = await admin
-          .from("ola_distance_cache")
-          .select("distance_km, duration_mins, provider")
-          .eq("origin_key", originKey)
-          .eq("dest_key", destKey)
-          .maybeSingle();
+      // 1. Check cache (skip when road polyline is explicitly requested)
+      if (!includePolyline) {
+        try {
+          const { data: cached } = await admin
+            .from("ola_distance_cache")
+            .select("distance_km, duration_mins, provider")
+            .eq("origin_key", originKey)
+            .eq("dest_key", destKey)
+            .maybeSingle();
 
-        if (cached && Number(cached.distance_km) > 0) {
-          return json({
-            distanceKm: Number(cached.distance_km),
-            durationMins: Number(cached.duration_mins),
-            provider: cached.provider,
-            cached: true,
-          });
+          if (cached && Number(cached.distance_km) > 0 && cached.provider !== "haversine") {
+            return json({
+              distanceKm: Number(cached.distance_km),
+              durationMins: Number(cached.duration_mins),
+              provider: cached.provider,
+              cached: true,
+            });
+          }
+        } catch {
+          // Cache table might not exist yet
         }
-      } catch {
-        // Cache table might not exist yet
       }
 
       let distanceKm = 0;
       let durationMins = 0;
       let provider = "haversine";
+      let polylineCoords: Array<[number, number]> | undefined;
 
-      // 2. Try Ola Maps Directions (supports waypoints) -> leg-by-leg Distance Matrix
+      // 2. Try Ola Maps Directions API first (traffic-aware duration + real road geometry)
       if (configured) {
+        const dirUrl = new URL("https://api.olamaps.io/routing/v1/directions");
+        dirUrl.searchParams.set("origin", `${oLat},${oLng}`);
+        dirUrl.searchParams.set("destination", `${dLat},${dLng}`);
         if (waypoints.length > 0) {
-          const dirUrl = new URL("https://api.olamaps.io/routing/v1/directions");
-          dirUrl.searchParams.set("origin", `${oLat},${oLng}`);
-          dirUrl.searchParams.set("destination", `${dLat},${dLng}`);
           dirUrl.searchParams.set(
             "waypoints",
             waypoints.map((w) => `${w.lat},${w.lng}`).join("|")
           );
-          dirUrl.searchParams.set("mode", "driving");
+        }
+        dirUrl.searchParams.set("mode", "driving");
+        dirUrl.searchParams.set("alternatives", "false");
+        dirUrl.searchParams.set("steps", "false");
+        dirUrl.searchParams.set("overview", includePolyline ? "full" : "simplified");
+        dirUrl.searchParams.set("departure_time", String(departureTime));
 
-          const dirRes = await olaFetch(dirUrl, creds, { method: "POST" });
-          if (dirRes && dirRes.ok) {
-            const dirData = await dirRes.json().catch(() => null);
-            const legs = Array.isArray(dirData?.routes?.[0]?.legs)
-              ? (dirData.routes[0].legs as Array<{
-                  distance?: number | { value?: number };
-                  duration?: number | { value?: number };
-                }>)
-              : [];
-            const totalMeters = legs.reduce(
-              (sum, l) =>
-                sum +
-                Number(typeof l?.distance === "number" ? l.distance : l?.distance?.value ?? 0),
-              0
-            );
-            const totalSec = legs.reduce(
-              (sum, l) =>
-                sum +
-                Number(typeof l?.duration === "number" ? l.duration : l?.duration?.value ?? 0),
-              0
-            );
-            if (totalMeters > 0) {
-              distanceKm = Number((totalMeters / 1000).toFixed(1));
-              durationMins = Math.max(1, Math.round(totalSec / 60));
-              provider = "ola_maps";
+        const dirRes = await olaFetch(dirUrl, creds, { method: "POST" });
+        if (dirRes && dirRes.ok) {
+          const dirData = await dirRes.json().catch(() => null);
+          const route = dirData?.routes?.[0];
+          const legs = Array.isArray(route?.legs)
+            ? (route.legs as Array<{
+                distance?: number | { value?: number };
+                duration?: number | { value?: number };
+              }>)
+            : [];
+          const totalMeters = legs.reduce(
+            (sum, l) =>
+              sum +
+              Number(typeof l?.distance === "number" ? l.distance : l?.distance?.value ?? 0),
+            0
+          );
+          const totalSec = legs.reduce(
+            (sum, l) =>
+              sum +
+              Number(typeof l?.duration === "number" ? l.duration : l?.duration?.value ?? 0),
+            0
+          );
+          if (totalMeters > 0) {
+            distanceKm = Number((totalMeters / 1000).toFixed(1));
+            durationMins = Math.max(1, Math.round(totalSec / 60));
+            provider = "ola_maps";
+            if (includePolyline && typeof route?.overview_polyline === "string") {
+              const decoded = decodePolyline(route.overview_polyline);
+              if (decoded.length > 1) polylineCoords = decoded;
             }
           }
+        }
 
-          // Fallback: sum individual legs via Ola Distance Matrix
-          if (distanceKm === 0) {
-            let sumMeters = 0;
-            let sumSec = 0;
-            let allLegsOk = true;
-            for (let i = 0; i < points.length - 1; i++) {
-              const p1 = points[i];
-              const p2 = points[i + 1];
-              const dmUrl = new URL("https://api.olamaps.io/routing/v1/distanceMatrix");
-              dmUrl.searchParams.set("origins", `${p1.lat},${p1.lng}`);
-              dmUrl.searchParams.set("destinations", `${p2.lat},${p2.lng}`);
-              dmUrl.searchParams.set("mode", "driving");
+        // Fallback: leg-by-leg Ola Distance Matrix if Directions failed
+        if (distanceKm === 0) {
+          let sumMeters = 0;
+          let sumSec = 0;
+          let allLegsOk = true;
+          for (let i = 0; i < points.length - 1; i++) {
+            const p1 = points[i];
+            const p2 = points[i + 1];
+            const dmUrl = new URL("https://api.olamaps.io/routing/v1/distanceMatrix");
+            dmUrl.searchParams.set("origins", `${p1.lat},${p1.lng}`);
+            dmUrl.searchParams.set("destinations", `${p2.lat},${p2.lng}`);
+            dmUrl.searchParams.set("mode", "driving");
 
-              const dmRes = await olaFetch(dmUrl, creds);
-              if (dmRes && dmRes.ok) {
-                const dmData = await dmRes.json().catch(() => null);
-                const el = dmData?.rows?.[0]?.elements?.[0];
-                const legMeters = Number(el?.distance?.value ?? el?.distance ?? 0);
-                const legSec = Number(el?.duration?.value ?? el?.duration ?? 0);
-                if (legMeters > 0) {
-                  sumMeters += legMeters;
-                  sumSec += legSec;
-                } else {
-                  allLegsOk = false;
-                  break;
-                }
+            const dmRes = await olaFetch(dmUrl, creds);
+            if (dmRes && dmRes.ok) {
+              const dmData = await dmRes.json().catch(() => null);
+              const el = dmData?.rows?.[0]?.elements?.[0];
+              const legMeters = Number(el?.distance?.value ?? el?.distance ?? 0);
+              const legSec = Number(el?.duration?.value ?? el?.duration ?? 0);
+              if (legMeters > 0) {
+                sumMeters += legMeters;
+                sumSec += legSec;
               } else {
                 allLegsOk = false;
                 break;
               }
-            }
-            if (allLegsOk && sumMeters > 0) {
-              distanceKm = Number((sumMeters / 1000).toFixed(1));
-              durationMins = Math.max(1, Math.round(sumSec / 60));
-              provider = "ola_maps";
+            } else {
+              allLegsOk = false;
+              break;
             }
           }
-        } else {
-          const dmUrl = new URL("https://api.olamaps.io/routing/v1/distanceMatrix");
-          dmUrl.searchParams.set("origins", `${oLat},${oLng}`);
-          dmUrl.searchParams.set("destinations", `${dLat},${dLng}`);
-          dmUrl.searchParams.set("mode", "driving");
-
-          const dmRes = await olaFetch(dmUrl, creds);
-          if (dmRes && dmRes.ok) {
-            const dmData = await dmRes.json().catch(() => null);
-            const el = dmData?.rows?.[0]?.elements?.[0];
-            const distMeters = Number(el?.distance?.value ?? el?.distance ?? 0);
-            const durSec = Number(el?.duration?.value ?? el?.duration ?? 0);
-            if (distMeters > 0) {
-              distanceKm = Number((distMeters / 1000).toFixed(1));
-              durationMins = Math.max(1, Math.round(durSec / 60));
-              provider = "ola_maps";
-            }
-          }
-
-          if (distanceKm === 0) {
-            const dirUrl = new URL("https://api.olamaps.io/routing/v1/directions");
-            dirUrl.searchParams.set("origin", `${oLat},${oLng}`);
-            dirUrl.searchParams.set("destination", `${dLat},${dLng}`);
-            dirUrl.searchParams.set("mode", "driving");
-
-            const dirRes = await olaFetch(dirUrl, creds, { method: "POST" });
-            if (dirRes && dirRes.ok) {
-              const dirData = await dirRes.json().catch(() => null);
-              const leg = dirData?.routes?.[0]?.legs?.[0];
-              const distMeters = Number(leg?.distance ?? 0);
-              const durSec = Number(leg?.duration ?? 0);
-              if (distMeters > 0) {
-                distanceKm = Number((distMeters / 1000).toFixed(1));
-                durationMins = Math.max(1, Math.round(durSec / 60));
-                provider = "ola_maps";
-              }
-            }
+          if (allLegsOk && sumMeters > 0) {
+            distanceKm = Number((sumMeters / 1000).toFixed(1));
+            durationMins = Math.max(1, Math.round(sumSec / 60));
+            provider = "ola_maps";
           }
         }
       }
 
-      // 3. Fallback to OSRM real road network (multi-stop compatible)
+      // 3. Fallback to OSRM real road network (multi-stop compatible + geometry)
       if (distanceKm === 0) {
         const osrmCoords = points.map((p) => `${p.lng},${p.lat}`).join(";");
         const osrmRes = await fetch(
-          `https://router.project-osrm.org/route/v1/driving/${osrmCoords}?overview=false`
+          `https://router.project-osrm.org/route/v1/driving/${osrmCoords}?overview=${
+            includePolyline ? "full" : "false"
+          }&geometries=geojson`
         ).catch(() => null);
 
         if (osrmRes && osrmRes.ok) {
@@ -460,6 +488,13 @@ Deno.serve(async (req) => {
             distanceKm = Number((Number(route.distance) / 1000).toFixed(1));
             durationMins = Math.max(1, Math.round(Number(route.duration) / 60));
             provider = "osrm";
+            if (
+              includePolyline &&
+              Array.isArray(route?.geometry?.coordinates) &&
+              route.geometry.coordinates.length > 1
+            ) {
+              polylineCoords = route.geometry.coordinates as Array<[number, number]>;
+            }
           }
         }
       }
@@ -491,7 +526,12 @@ Deno.serve(async (req) => {
         }
       }
 
-      return json({ distanceKm, durationMins, provider });
+      return json({
+        distanceKm,
+        durationMins,
+        provider,
+        ...(polylineCoords && polylineCoords.length > 1 ? { polylineCoords } : {}),
+      });
     }
 
     return json({ error: `Unknown action: ${action}` }, 400);

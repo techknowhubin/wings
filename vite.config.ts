@@ -16,7 +16,8 @@ export default defineConfig(({ mode }) => ({
     },
   },
   optimizeDeps: {
-    include: ["react", "react-dom", "leaflet"],
+    include: ["react", "react-dom"],
+    exclude: ["maplibre-gl"],
   },
   build: { sourcemap: true }
 }));

@@ -1,32 +1,25 @@
 import { useState, useEffect, useRef } from "react";
-import { MapPin, Loader2, Map as MapIcon, Crosshair, Check, X, Search } from "lucide-react";
+import { MapPin, Loader2, Map as MapIcon, Crosshair, Check, X, Search, Maximize2, Minimize2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import * as maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { loadGoogleMaps, isWithinCityArea, HYDERABAD_BBOX, BANGALORE_BBOX } from "@/lib/googleMaps";
-import { olaAutocomplete, olaPlaceDetails, olaReverseGeocode } from "@/lib/olaMaps";
+import { getOlaMapsRenderConfig, olaAutocomplete, olaPlaceDetails, olaReverseGeocode } from "@/lib/olaMaps";
 
-const MINIMAL_TILE_URL =
-  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-const MINIMAL_TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-
-// Crisp inline SVG pin icon for Leaflet (no external CDN dependency)
-const LEAFLET_PIN_ICON = L.divIcon({
-  className: "wings-leaflet-pin",
-  html: `<div style="transform:translate(-50%,-100%);width:30px;height:38px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.35));">
-    <svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M14 0C6.268 0 0 6.268 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.268 21.732 0 14 0Z" fill="#005445"/>
-      <circle cx="14" cy="14" r="5.5" fill="white"/>
-    </svg>
-  </div>`,
-  iconSize: [0, 0],
-  iconAnchor: [0, 0],
-});
+function createOlaPinElement(): HTMLDivElement {
+  const el = document.createElement("div");
+  el.style.cssText =
+    "width:30px;height:38px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.35));cursor:grab;";
+  el.innerHTML = `<svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M14 0C6.268 0 0 6.268 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.268 21.732 0 14 0Z" fill="#005445"/>
+    <circle cx="14" cy="14" r="5.5" fill="white"/>
+  </svg>`;
+  return el;
+}
 
 export interface LocationData {
   address: string;
@@ -267,14 +260,15 @@ export default function LocationAutocomplete({
 
   // Interactive Map Picker Modal State (when allowMapModal is enabled)
   const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [mapModalFullscreen, setMapModalFullscreen] = useState(false);
   const [modalDraftLoc, setModalDraftLoc] = useState<LocationData | null>(null);
   const [modalResolving, setModalResolving] = useState(false);
   const [modalSearchText, setModalSearchText] = useState("");
   const [modalSearchResults, setModalSearchResults] = useState<PlacePrediction[]>([]);
   const [modalSearching, setModalSearching] = useState(false);
   const modalMapContainerRef = useRef<HTMLDivElement>(null);
-  const modalMapInstanceRef = useRef<L.Map | null>(null);
-  const modalMarkerRef = useRef<L.Marker | null>(null);
+  const modalMapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const modalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const modalPickSeqRef = useRef(0);
   const modalSearchSeqRef = useRef(0);
 
@@ -295,14 +289,31 @@ export default function LocationAutocomplete({
 
   const selectedLocationRef = useRef<LocationData | null>(null);
 
-  // Imperatively pan/zoom the map (Leaflet or Google)
+  useEffect(() => {
+    if (
+      selectedCoords &&
+      Number.isFinite(selectedCoords.lat) &&
+      Number.isFinite(selectedCoords.lng) &&
+      (selectedCoords.lat !== 0 || selectedCoords.lng !== 0)
+    ) {
+      const synced: LocationData = {
+        address: selectedCoords.address || value || "",
+        lat: selectedCoords.lat,
+        lng: selectedCoords.lng,
+      };
+      setSelectedLocation(synced);
+      selectedLocationRef.current = synced;
+    }
+  }, [selectedCoords?.lat, selectedCoords?.lng, selectedCoords?.address]);
+
+  // Imperatively pan/zoom the map (Ola Maps MapLibre or Google)
   const panMapTo = (lat: number, lng: number, zoom = 16) => {
     const map = mapInstanceRef.current;
     const marker = markerRef.current;
     if (!map) return;
-    if (typeof map.setView === "function") {
-      map.setView([lat, lng], zoom);
-      marker?.setLatLng?.([lat, lng]);
+    if (typeof map.flyTo === "function") {
+      map.flyTo({ center: [lng, lat], zoom });
+      marker?.setLngLat?.([lng, lat]);
     } else if (typeof map.panTo === "function") {
       map.panTo({ lat, lng });
       map.setZoom?.(zoom);
@@ -359,7 +370,7 @@ export default function LocationAutocomplete({
           panMapTo(latitude, longitude, 16);
           if (!valid) {
             markerRef.current?.setPosition?.({ lat: latitude, lng: longitude });
-            markerRef.current?.setLatLng?.([latitude, longitude]);
+            markerRef.current?.setLngLat?.([longitude, latitude]);
           }
         } finally {
           setIsSearching(false);
@@ -581,7 +592,7 @@ export default function LocationAutocomplete({
       panMapTo(prediction.lat, prediction.lng, 16);
       if (!valid) {
         markerRef.current?.setPosition?.({ lat: prediction.lat, lng: prediction.lng });
-        markerRef.current?.setLatLng?.([prediction.lat, prediction.lng]);
+        markerRef.current?.setLngLat?.([prediction.lng, prediction.lat]);
       }
       return;
     }
@@ -604,7 +615,7 @@ export default function LocationAutocomplete({
           panMapTo(details.lat, details.lng, 16);
           if (!valid) {
             markerRef.current?.setPosition?.({ lat: details.lat, lng: details.lng });
-            markerRef.current?.setLatLng?.([details.lat, details.lng]);
+            markerRef.current?.setLngLat?.([details.lng, details.lat]);
           }
           return;
         }
@@ -640,7 +651,7 @@ export default function LocationAutocomplete({
           panMapTo(gDetails.lat, gDetails.lng, 16);
           if (!valid) {
             markerRef.current?.setPosition?.({ lat: gDetails.lat, lng: gDetails.lng });
-            markerRef.current?.setLatLng?.([gDetails.lat, gDetails.lng]);
+            markerRef.current?.setLngLat?.([gDetails.lng, gDetails.lat]);
           }
           return;
         }
@@ -674,14 +685,22 @@ export default function LocationAutocomplete({
 
     const defaultLat = restrictToCity === 'hyderabad' ? 17.3850 : 12.9716;
     const defaultLng = restrictToCity === 'hyderabad' ? 78.4867 : 77.5946;
-    const lat = selectedLocation?.lat ?? defaultLat;
-    const lng = selectedLocation?.lng ?? defaultLng;
+    const activeCoords =
+      selectedLocation ??
+      (selectedCoords &&
+      Number.isFinite(selectedCoords.lat) &&
+      Number.isFinite(selectedCoords.lng) &&
+      (selectedCoords.lat !== 0 || selectedCoords.lng !== 0)
+        ? selectedCoords
+        : null);
+    const lat = activeCoords?.lat ?? defaultLat;
+    const lng = activeCoords?.lng ?? defaultLng;
     const googleLoaded = typeof window !== "undefined" && (window as any).google?.maps?.Map;
 
     if (googleLoaded) {
       const mapCenter = { lat, lng };
 
-      if (!mapInstanceRef.current || typeof mapInstanceRef.current.setView === "function") {
+      if (!mapInstanceRef.current || typeof mapInstanceRef.current.flyTo === "function") {
         // First init or switching from Leaflet → Google
         if (mapInstanceRef.current && typeof mapInstanceRef.current.remove === "function") {
           try { mapInstanceRef.current.remove(); } catch (_) {}
@@ -766,28 +785,9 @@ export default function LocationAutocomplete({
         }
       }
     } else {
-      // Leaflet fallback
+      // Ola Maps (MapLibre GL)
       if (!mapInstanceRef.current || typeof mapInstanceRef.current.setCenter === "function") {
         mapContainerRef.current.innerHTML = "";
-
-        const mapOptions: L.MapOptions = { zoomControl: true };
-        if (restrictToCityRef.current) {
-          const bbox = restrictToCityRef.current === "bangalore" ? BANGALORE_BBOX : HYDERABAD_BBOX;
-          mapOptions.maxBounds = [
-            [bbox.latMin, bbox.lngMin],
-            [bbox.latMax, bbox.lngMax]
-          ];
-          mapOptions.maxBoundsViscosity = 1.0;
-        }
-        const map = L.map(mapContainerRef.current, mapOptions).setView([lat, lng], 12);
-        setTimeout(() => map.invalidateSize(), 100);
-
-        L.tileLayer(MINIMAL_TILE_URL, {
-          attribution: MINIMAL_TILE_ATTRIBUTION,
-          maxZoom: 19,
-        }).addTo(map);
-
-        const marker = L.marker([lat, lng], { draggable: true, icon: LEAFLET_PIN_ICON }).addTo(map);
 
         const handleMapUpdate = async (newLat: number, newLng: number) => {
           setIsSearching(true);
@@ -812,47 +812,83 @@ export default function LocationAutocomplete({
           onChangeRef.current(locData);
         };
 
-        map.on("click", (e: L.LeafletMouseEvent) => {
-          marker.setLatLng(e.latlng);
-          handleMapUpdate(e.latlng.lat, e.latlng.lng);
-        });
+        getOlaMapsRenderConfig().then(({ apiKey, bearerToken, styleUrl }) => {
+          if (!mapContainerRef.current || (!apiKey && !bearerToken) || !styleUrl) return;
+          const mapOptions: maplibregl.MapOptions = {
+            container: mapContainerRef.current,
+            style: styleUrl,
+            center: [lng, lat],
+            zoom: activeCoords ? 15 : 12,
+            transformRequest: (url) => {
+              if (url.includes("api.olamaps.io")) {
+                if (apiKey && !url.includes("api_key=")) {
+                  const sep = url.includes("?") ? "&" : "?";
+                  return { url: `${url}${sep}api_key=${encodeURIComponent(apiKey)}` };
+                }
+                if (bearerToken) {
+                  return { url, headers: { Authorization: `Bearer ${bearerToken}` } };
+                }
+              }
+              return { url };
+            },
+          };
+          if (restrictToCityRef.current) {
+            const bbox = restrictToCityRef.current === "bangalore" ? BANGALORE_BBOX : HYDERABAD_BBOX;
+            mapOptions.maxBounds = [
+              [bbox.lngMin, bbox.latMin],
+              [bbox.lngMax, bbox.latMax],
+            ];
+          }
+          const map = new maplibregl.Map(mapOptions);
+          map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
-        marker.on("dragend", (e: any) => {
-          const ll = e.target.getLatLng();
-          handleMapUpdate(ll.lat, ll.lng);
-        });
+          const marker = new maplibregl.Marker({ element: createOlaPinElement(), draggable: true, anchor: "bottom" })
+            .setLngLat([lng, lat])
+            .addTo(map);
 
-        mapInstanceRef.current = map;
-        markerRef.current = marker;
+          map.on("click", (e) => {
+            marker.setLngLat(e.lngLat);
+            handleMapUpdate(e.lngLat.lat, e.lngLat.lng);
+          });
+
+          marker.on("dragend", () => {
+            const ll = marker.getLngLat();
+            handleMapUpdate(ll.lat, ll.lng);
+          });
+
+          mapInstanceRef.current = map;
+          markerRef.current = marker;
+        });
       } else {
         if (restrictToCityRef.current) {
           const bbox = restrictToCityRef.current === "bangalore" ? BANGALORE_BBOX : HYDERABAD_BBOX;
-          mapInstanceRef.current.setMaxBounds([
-            [bbox.latMin, bbox.lngMin],
-            [bbox.latMax, bbox.lngMax],
+          mapInstanceRef.current.setMaxBounds?.([
+            [bbox.lngMin, bbox.latMin],
+            [bbox.lngMax, bbox.latMax],
           ]);
         } else {
-          mapInstanceRef.current.setMaxBounds(null);
+          mapInstanceRef.current.setMaxBounds?.(null);
         }
-        const currentCenter = mapInstanceRef.current.getCenter();
+        const currentCenter = mapInstanceRef.current.getCenter?.();
         if (
-          Math.abs(currentCenter.lat - lat) > 0.0001 ||
-          Math.abs(currentCenter.lng - lng) > 0.0001
+          currentCenter &&
+          (Math.abs(currentCenter.lat - lat) > 0.0001 ||
+            Math.abs(currentCenter.lng - lng) > 0.0001)
         ) {
-          mapInstanceRef.current.setView([lat, lng], selectedLocation ? 16 : 12);
-          markerRef.current?.setLatLng([lat, lng]);
+          mapInstanceRef.current.flyTo?.({ center: [lng, lat], zoom: activeCoords ? 15 : 12 });
+          markerRef.current?.setLngLat?.([lng, lat]);
         }
       }
     }
-  }, [selectedLocation, restrictToCity, showMap]);
+  }, [selectedLocation, selectedCoords?.lat, selectedCoords?.lng, restrictToCity, showMap]);
 
-  // Keep Leaflet map sized properly inside animated dialogs / when dropdown toggles
+  // Keep Ola Map sized properly inside animated dialogs / when dropdown toggles
   useEffect(() => {
     const el = mapContainerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      if (typeof mapInstanceRef.current?.invalidateSize === "function") {
-        mapInstanceRef.current.invalidateSize();
+      if (typeof mapInstanceRef.current?.resize === "function") {
+        mapInstanceRef.current.resize();
       }
     });
     ro.observe(el);
@@ -860,8 +896,8 @@ export default function LocationAutocomplete({
   }, []);
 
   useEffect(() => {
-    if (!showDropdown && typeof mapInstanceRef.current?.invalidateSize === "function") {
-      setTimeout(() => mapInstanceRef.current?.invalidateSize?.(), 50);
+    if (!showDropdown && typeof mapInstanceRef.current?.resize === "function") {
+      setTimeout(() => mapInstanceRef.current?.resize?.(), 50);
     }
   }, [showDropdown]);
 
@@ -921,7 +957,7 @@ export default function LocationAutocomplete({
     let invTimer1: number | undefined;
     let invTimer2: number | undefined;
 
-    const timer = window.setTimeout(() => {
+    const timer = window.setTimeout(async () => {
       if (cancelled) return;
       const container = modalMapContainerRef.current;
       if (!container) return;
@@ -934,31 +970,43 @@ export default function LocationAutocomplete({
         }
       }
 
-      const map = L.map(container, {
-        center: [startLat, startLng],
-        zoom: currentSel ? 15 : 12,
-        zoomControl: true,
-        attributionControl: false,
-      });
+      const { apiKey, styleUrl } = await getOlaMapsRenderConfig();
+      if (cancelled || !modalMapContainerRef.current || !apiKey || !styleUrl) return;
 
-      L.tileLayer(MINIMAL_TILE_URL, {
-        attribution: MINIMAL_TILE_ATTRIBUTION,
-        maxZoom: 19,
-      }).addTo(map);
+      const mapOptions: maplibregl.MapOptions = {
+        container: modalMapContainerRef.current,
+        style: styleUrl,
+        center: [startLng, startLat],
+        zoom: currentSel ? 15 : 12,
+        attributionControl: false,
+        transformRequest: (url) => {
+          if (url.includes("api.olamaps.io") && !url.includes("api_key=")) {
+            const sep = url.includes("?") ? "&" : "?";
+            return { url: `${url}${sep}api_key=${encodeURIComponent(apiKey)}` };
+          }
+          return { url };
+        },
+      };
 
       if (restrictToCityRef.current) {
         const bbox =
           restrictToCityRef.current === "bangalore" ? BANGALORE_BBOX : HYDERABAD_BBOX;
-        map.setMaxBounds([
-          [bbox.latMin, bbox.lngMin],
-          [bbox.latMax, bbox.lngMax],
-        ]);
+        mapOptions.maxBounds = [
+          [bbox.lngMin, bbox.latMin],
+          [bbox.lngMax, bbox.latMax],
+        ];
       }
 
-      const marker = L.marker([startLat, startLng], {
+      const map = new maplibregl.Map(mapOptions);
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+
+      const marker = new maplibregl.Marker({
+        element: createOlaPinElement(),
         draggable: true,
-        icon: LEAFLET_PIN_ICON,
-      }).addTo(map);
+        anchor: "bottom",
+      })
+        .setLngLat([startLng, startLat])
+        .addTo(map);
 
       const pickCoords = async (lat: number, lng: number) => {
         const pickSeq = ++modalPickSeqRef.current;
@@ -974,21 +1022,21 @@ export default function LocationAutocomplete({
         }
       };
 
-      map.on("click", (e: L.LeafletMouseEvent) => {
-        marker.setLatLng(e.latlng);
-        void pickCoords(e.latlng.lat, e.latlng.lng);
+      map.on("click", (e) => {
+        marker.setLngLat(e.lngLat);
+        void pickCoords(e.lngLat.lat, e.lngLat.lng);
       });
 
-      marker.on("dragend", (e: L.LeafletEvent) => {
-        const ll = (e.target as L.Marker).getLatLng();
+      marker.on("dragend", () => {
+        const ll = marker.getLngLat();
         void pickCoords(ll.lat, ll.lng);
       });
 
       modalMapInstanceRef.current = map;
       modalMarkerRef.current = marker;
 
-      invTimer1 = window.setTimeout(() => map.invalidateSize?.(), 120);
-      invTimer2 = window.setTimeout(() => map.invalidateSize?.(), 320);
+      invTimer1 = window.setTimeout(() => map.resize?.(), 120);
+      invTimer2 = window.setTimeout(() => map.resize?.(), 320);
 
       if (!currentSel) {
         void pickCoords(startLat, startLng);
@@ -1025,8 +1073,8 @@ export default function LocationAutocomplete({
         settled = true;
         window.clearTimeout(failsafe);
         const { latitude, longitude } = pos.coords;
-        modalMapInstanceRef.current?.setView?.([latitude, longitude], 16);
-        modalMarkerRef.current?.setLatLng?.([latitude, longitude]);
+        modalMapInstanceRef.current?.flyTo?.({ center: [longitude, latitude], zoom: 16 });
+        modalMarkerRef.current?.setLngLat?.([longitude, latitude]);
         try {
           const addr = await reverseGeocode(latitude, longitude);
           if (modalPickSeqRef.current === pickSeq) {
@@ -1075,8 +1123,8 @@ export default function LocationAutocomplete({
     setModalSearchResults([]);
     setModalSearchText(p.description);
     if (p.lat !== undefined && p.lng !== undefined) {
-      modalMapInstanceRef.current?.setView?.([p.lat, p.lng], 16);
-      modalMarkerRef.current?.setLatLng?.([p.lat, p.lng]);
+      modalMapInstanceRef.current?.flyTo?.({ center: [p.lng, p.lat], zoom: 16 });
+      modalMarkerRef.current?.setLngLat?.([p.lng, p.lat]);
       setModalDraftLoc({ address: p.description, lat: p.lat, lng: p.lng, placeId: p.placeId });
       return;
     }
@@ -1091,8 +1139,8 @@ export default function LocationAutocomplete({
       if (modalPickSeqRef.current !== pickSeq) return;
       if (fallback.length > 0 && fallback[0].lat !== undefined && fallback[0].lng !== undefined) {
         const { lat, lng } = fallback[0];
-        modalMapInstanceRef.current?.setView?.([lat, lng], 16);
-        modalMarkerRef.current?.setLatLng?.([lat, lng]);
+        modalMapInstanceRef.current?.flyTo?.({ center: [lng, lat], zoom: 16 });
+        modalMarkerRef.current?.setLngLat?.([lng, lat]);
         setModalDraftLoc({ address: p.description, lat, lng, placeId: p.placeId });
       }
     } finally {
@@ -1115,33 +1163,24 @@ export default function LocationAutocomplete({
 
   return (
     <div className={compact ? "relative space-y-0.5" : "relative space-y-2"}>
-      <div className="flex justify-between items-center gap-1.5 min-w-0">
-        <Label
-          className={
-            compact
-              ? "text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none truncate min-w-0"
-              : "text-sm font-semibold text-[#005445] dark:text-[#E5F76D] truncate min-w-0"
-          }
-        >
-          {label}
-        </Label>
-        <div className="flex items-center gap-1 shrink-0">
-          {allowMapModal && (
-            <button
-              type="button"
-              onClick={() => setMapModalOpen(true)}
-              className={`inline-flex items-center gap-1 rounded-md font-bold whitespace-nowrap shrink-0 bg-[#005445]/10 hover:bg-[#005445]/20 text-[#005445] dark:bg-[#E5F76D]/15 dark:text-[#E5F76D] transition-colors ${
-                compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]"
-              }`}
-              title="Select exact location from Map"
+      {(Boolean(label) || Boolean(restrictToCity)) && (
+        <div className="flex justify-between items-center gap-1.5 min-w-0">
+          {label ? (
+            <Label
+              className={
+                compact
+                  ? "text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none truncate min-w-0"
+                  : "text-sm font-semibold text-[#005445] dark:text-[#E5F76D] truncate min-w-0"
+              }
             >
-              <MapIcon className={compact ? "h-2.5 w-2.5 shrink-0" : "h-3 w-3 shrink-0"} />
-              Pick on Map
-            </button>
+              {label}
+            </Label>
+          ) : (
+            <span />
           )}
           {restrictToCity && (
             <span
-              className={`font-bold text-white bg-[#005445] rounded-md ${
+              className={`font-bold text-white bg-[#005445] rounded-md shrink-0 ${
                 compact ? "text-[9px] px-1.5 py-0.5" : "text-[10px] px-2 py-0.5"
               }`}
             >
@@ -1149,7 +1188,7 @@ export default function LocationAutocomplete({
             </span>
           )}
         </div>
-      </div>
+      )}
 
       <div className="relative flex items-center">
         <MapPin
@@ -1172,10 +1211,10 @@ export default function LocationAutocomplete({
           placeholder={placeholder}
           className={
             compact
-              ? `pl-5 pr-12 h-6 text-[11px] border-0 bg-transparent shadow-none focus-visible:ring-0 ${
+              ? `pl-5 ${allowMapModal ? "pr-[72px]" : "pr-12"} h-6 text-[11px] border-0 bg-transparent shadow-none focus-visible:ring-0 ${
                   hasServiceError ? "text-red-500" : ""
                 }`
-              : `pl-9 pr-24 h-10 text-sm rounded-xl transition-colors ${
+              : `pl-9 ${allowMapModal ? "pr-32" : "pr-24"} h-10 text-sm rounded-xl transition-colors ${
                   hasServiceError ? "border-red-400 focus-visible:ring-red-400" : "border-[#e2e8f0]"
                 }`
           }
@@ -1183,7 +1222,7 @@ export default function LocationAutocomplete({
         {isSearching ? (
           <Loader2
             className={`absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-muted-foreground pointer-events-none ${
-              compact ? "right-7" : "right-[78px]"
+              compact ? (allowMapModal ? "right-[52px]" : "right-7") : allowMapModal ? "right-[110px]" : "right-[78px]"
             }`}
           />
         ) : query.trim().length > 0 ? (
@@ -1192,25 +1231,46 @@ export default function LocationAutocomplete({
             onClick={handleClearInput}
             aria-label="Clear location"
             className={`absolute top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors ${
-              compact ? "right-7" : "right-[74px]"
+              compact ? (allowMapModal ? "right-[50px]" : "right-7") : allowMapModal ? "right-[106px]" : "right-[74px]"
             }`}
           >
             <X className="h-3 w-3" />
           </button>
         ) : null}
-        <button
-          type="button"
-          onClick={handleLocateUser}
-          title="Use current location"
-          aria-label="Use current location"
-          className={
-            compact
-              ? "absolute right-0.5 h-6 w-6 text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-md flex items-center justify-center transition-all"
-              : "absolute right-2 px-2 py-1 text-[11px] font-semibold text-[#005445] bg-emerald-50 hover:bg-[#005445]/10 border border-[#005445]/20 rounded-lg flex items-center gap-1 transition-all"
-          }
+        <div
+          className={`absolute top-1/2 -translate-y-1/2 flex items-center gap-1 ${
+            compact ? "right-0.5" : "right-2"
+          }`}
         >
-          {compact ? <Crosshair className="h-3 w-3" /> : "📍 Locate"}
-        </button>
+          <button
+            type="button"
+            onClick={handleLocateUser}
+            title="Use current location"
+            aria-label="Use current location"
+            className={
+              compact
+                ? "h-6 w-6 text-[#005445] dark:text-[#E5F76D] bg-transparent border-0 rounded-md flex items-center justify-center hover:opacity-75 transition-opacity"
+                : "p-1 text-[#005445] dark:text-[#E5F76D] bg-transparent border-0 rounded-lg flex items-center justify-center hover:opacity-75 transition-opacity"
+            }
+          >
+            <Crosshair className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+          </button>
+          {allowMapModal && (
+            <button
+              type="button"
+              onClick={() => setMapModalOpen(true)}
+              title="Pick on Map"
+              aria-label="Pick on Map"
+              className={
+                compact
+                  ? "h-6 w-6 text-[#005445] dark:text-[#E5F76D] bg-transparent border-0 rounded-md flex items-center justify-center hover:opacity-75 transition-opacity"
+                  : "p-1 text-[#005445] dark:text-[#E5F76D] bg-transparent border-0 rounded-lg flex items-center justify-center hover:opacity-75 transition-opacity"
+              }
+            >
+              <MapIcon className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+            </button>
+          )}
+        </div>
 
         {showDropdown && predictions.length > 0 && (
           <div className="absolute top-full z-[2000] w-full mt-1 bg-white dark:bg-popover border border-[#e2e8f0] dark:border-border rounded-xl shadow-xl max-h-64 overflow-y-auto">
@@ -1267,8 +1327,21 @@ export default function LocationAutocomplete({
           <div className="relative isolate z-0 h-[180px] md:h-48 w-full rounded-lg overflow-hidden border border-border">
             <div
               ref={mapContainerRef}
-              className="w-full h-full [&_.leaflet-tile-pane]:saturate-[0.55] [&_.leaflet-tile-pane]:contrast-[0.96] [&_.leaflet-tile-pane]:brightness-[1.03]"
+              className="w-full h-full"
             />
+
+            <button
+              type="button"
+              onClick={() => {
+                setMapModalFullscreen(true);
+                setMapModalOpen(true);
+              }}
+              title="Full-screen map view"
+              aria-label="Full-screen map view"
+              className="absolute top-2.5 left-2.5 z-[1000] h-8 w-8 rounded-lg bg-white/95 shadow-md border border-[#e2e8f0] hover:bg-muted text-[#005445] flex items-center justify-center transition-all"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
 
             <button
               type="button"
@@ -1308,6 +1381,7 @@ export default function LocationAutocomplete({
             title={`Select ${label.replace(/\s*\*$/, "")} on Map`}
             icon={<MapIcon className="h-4 w-4 text-[#E5F76D] shrink-0" />}
             badge="Map Pin"
+            maxWidthClass={mapModalFullscreen ? "w-[90vw] max-w-[90vw]" : "sm:max-w-lg"}
             onClose={() => setMapModalOpen(false)}
           >
             <div className="space-y-2.5">
@@ -1355,8 +1429,20 @@ export default function LocationAutocomplete({
               )}
             </div>
 
-            <div className="relative h-[280px] sm:h-[320px] w-full rounded-xl overflow-hidden border border-border">
+            <div className={`relative w-full rounded-xl overflow-hidden border border-border transition-all ${mapModalFullscreen ? "h-[65vh]" : "h-[280px] sm:h-[320px]"}`}>
               <div ref={modalMapContainerRef} className="w-full h-full" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMapModalFullscreen((v) => !v);
+                  window.setTimeout(() => modalMapInstanceRef.current?.resize?.(), 150);
+                }}
+                title={mapModalFullscreen ? "Exit full-screen" : "Full-screen map view"}
+                aria-label={mapModalFullscreen ? "Exit full-screen" : "Full-screen map view"}
+                className="absolute top-2.5 left-2.5 z-[10] h-8 w-8 rounded-lg bg-white/95 shadow-md border border-[#e2e8f0] hover:bg-muted text-[#005445] flex items-center justify-center transition-all"
+              >
+                {mapModalFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              </button>
               <button
                 type="button"
                 onClick={handleModalLocate}

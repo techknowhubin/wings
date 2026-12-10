@@ -36,6 +36,7 @@ export default function CabCircuitMap({
 
   useEffect(() => {
     let cancelled = false;
+    let ro: ResizeObserver | null = null;
     if (!containerRef.current || mapRef.current) return;
 
     getOlaMapsRenderConfig().then(({ apiKey, bearerToken, styleUrl }) => {
@@ -100,10 +101,18 @@ export default function CabCircuitMap({
       });
 
       mapRef.current = map;
+
+      ro = new ResizeObserver(() => {
+        if (!cancelled && mapRef.current) {
+          mapRef.current.resize();
+        }
+      });
+      ro.observe(containerRef.current);
     });
 
     return () => {
       cancelled = true;
+      ro?.disconnect();
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       if (mapRef.current) {

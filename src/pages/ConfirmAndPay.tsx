@@ -19,6 +19,12 @@ import { getReferralCode, clearReferral } from "@/lib/referral";
 
 import { createNotification } from "@/lib/supabase-helpers";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
+import {
+  DEFAULT_ORDER_NUMBER_CONFIG,
+  OrderNumberConfig,
+  formatOrderNumber,
+  mergeOrderNumberConfig,
+} from "@/lib/orderNumber";
 
 type ConfirmAndPayState = {
   booking?: BookingDetails;
@@ -147,6 +153,9 @@ const ConfirmAndPay = () => {
   const [gstEnabled, setGstEnabled] = useState(false);
   const [gstInclusive, setGstInclusive] = useState(false);
   const [isInterState, setIsInterState] = useState(false);
+  const [orderNumberConfig, setOrderNumberConfig] = useState<OrderNumberConfig>(
+    DEFAULT_ORDER_NUMBER_CONFIG
+  );
 
   useEffect(() => {
     async function fetchPlatformCommissionAndWallet() {
@@ -236,6 +245,10 @@ const ConfirmAndPay = () => {
         if (gstData && Array.isArray(gstData) && gstData.length > 0) {
           const globalSetting = gstData.find((s: any) => s.listing_type === 'GLOBAL');
           const typeSetting = gstData.find((s: any) => s.listing_type === rawType);
+
+          if ((globalSetting as any)?.order_number_config) {
+            setOrderNumberConfig(mergeOrderNumberConfig((globalSetting as any).order_number_config));
+          }
 
           console.log("[GST] Global setting:", globalSetting, "| Type setting:", typeSetting);
 
@@ -641,7 +654,7 @@ const ConfirmAndPay = () => {
       bike: "bike",
       experience: "experience",
       cab: "cab",
-      outstation: "outstation",
+      outstation: "cab",
       package: "package"
     };
 
@@ -669,7 +682,19 @@ const ConfirmAndPay = () => {
 
     // Store additional guests in notes as JSON
     const allGuests = extraGuests.filter(g => g.name.trim());
+    const isCabPackageBooking = Boolean(
+      booking.cabDetails &&
+        ((booking.cabDetails as any).package_id ||
+          booking.cabDetails.booking_source === "cab_package")
+    );
     const notesPayload: Record<string, unknown> = {
+      orderServiceType: isCabPackageBooking
+        ? "cab_package"
+        : isOutstationCab
+        ? "outstation"
+        : booking.cabDetails
+        ? "cab"
+        : dbListingType,
       primaryGuest: { name, email, phone },
       additionalGuests: allGuests,
       pricing: {
@@ -703,6 +728,10 @@ const ConfirmAndPay = () => {
         customer_name:         name,
         customer_phone:        phone,
         state:                 booking.cabDetails.state,
+        booking_source:        booking.bookingSource || booking.cabDetails.booking_source || null,
+        package_id:            (booking.cabDetails as any).package_id || null,
+        package_name:          (booking.cabDetails as any).package_name || null,
+        package_slug:          (booking.cabDetails as any).package_slug || null,
         pickup_latitude:       booking.cabDetails.pickup_latitude,
         pickup_longitude:      booking.cabDetails.pickup_longitude,
         drop_latitude:         booking.cabDetails.drop_latitude,
@@ -1004,6 +1033,17 @@ const ConfirmAndPay = () => {
             return;
           }
 
+          const generatedOrderNumber = formatOrderNumber(
+            {
+              id: pendingBookingId,
+              listing_type: dbListingType,
+              booking_channel: booking.bookingChannel || "marketplace",
+              notes: notesPayload,
+              created_at: new Date(),
+            },
+            orderNumberConfig
+          );
+
           clearReferral();
           toast.success("Booking confirmed securely!");
           setIsProcessing(false);
@@ -1012,6 +1052,7 @@ const ConfirmAndPay = () => {
               booking: { ...booking, discount: hostDiscountAmount + couponDiscountAmount, total: totalPayable },
               paymentId: response.razorpay_payment_id,
               customerName: name,
+              orderNumber: generatedOrderNumber,
             },
           });
         } catch (err) {

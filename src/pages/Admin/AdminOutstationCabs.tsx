@@ -13,6 +13,7 @@ import { Car, CheckCircle2, TrendingUp, Clock, MapPin, User, FileText, IndianRup
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { safeDecrypt } from '@/lib/crypto';
+import { DEFAULT_ORDER_NUMBER_CONFIG, fetchOrderNumberConfig, formatOrderNumber } from '@/lib/orderNumber';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -32,7 +33,35 @@ function getTripType(b: any): string {
 export default function AdminOutstationCabs() {
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('');
+  const [serviceFilter, setServiceFilter] = useState<'all' | 'outstation' | 'cab_package'>('all');
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
+
+  const { data: orderConfig } = useQuery({
+    queryKey: ['admin', 'order-number-config'],
+    queryFn: () => fetchOrderNumberConfig(true),
+  });
+
+  const isCabPackageBooking = (b: any): boolean => {
+    try {
+      const parsed = typeof b?.bookings?.notes === 'string' ? JSON.parse(b.bookings.notes) : b?.bookings?.notes;
+      return Boolean(parsed?.cabDetails?.package_id || parsed?.orderServiceType === 'cab_package');
+    } catch {
+      return false;
+    }
+  };
+
+  const formatOutstationOrderNo = (b: any) =>
+    formatOrderNumber(
+      {
+        id: b?.booking_id || b?.id,
+        listing_type: b?.booking_source || 'outstation_cab',
+        booking_source: b?.booking_source,
+        booking_channel: b?.bookings?.booking_channel,
+        notes: b?.bookings?.notes,
+        created_at: b?.created_at,
+      },
+      orderConfig || DEFAULT_ORDER_NUMBER_CONFIG
+    );
 
   const { data: bookings, isLoading } = useQuery({
     queryKey: ['admin', 'outstation-cabs', statusFilter],
@@ -170,11 +199,28 @@ export default function AdminOutstationCabs() {
           </SelectContent>
         </Select>
 
-        {statusFilter && statusFilter !== 'all' && (
-          <Button variant="ghost" size="sm" onClick={() => { setStatusFilter(''); }}>
+        <Select value={serviceFilter} onValueChange={(v) => setServiceFilter(v as any)}>
+          <SelectTrigger className="w-44"><SelectValue placeholder="Service Type" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Outstation &amp; Packages</SelectItem>
+            <SelectItem value="outstation">Outstation Cabs Only</SelectItem>
+            <SelectItem value="cab_package">Cab Packages Only</SelectItem>
+          </SelectContent>
+        </Select>
+
+        {((statusFilter && statusFilter !== 'all') || serviceFilter !== 'all') && (
+          <Button variant="ghost" size="sm" onClick={() => { setStatusFilter(''); setServiceFilter('all'); }}>
             Clear filters
           </Button>
         )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => navigate('/admin/cab-packages')}>
+            Manage Cab Packages
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => navigate('/admin/gst')}>
+            GST &amp; Order Prefixes
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -185,10 +231,10 @@ export default function AdminOutstationCabs() {
             <>
               {/* Mobile Cards */}
               <div className="md:hidden divide-y">
-                {(bookings ?? []).length === 0 ? (
+                {(bookings ?? []).filter((b: any) => serviceFilter === 'all' ? true : serviceFilter === 'cab_package' ? isCabPackageBooking(b) : !isCabPackageBooking(b)).length === 0 ? (
                   <p className="text-center py-10 text-sm text-muted-foreground">No outstation bookings match the current filters.</p>
                 ) : (
-                  (bookings ?? []).map((b: any) => (
+                  (bookings ?? []).filter((b: any) => serviceFilter === 'all' ? true : serviceFilter === 'cab_package' ? isCabPackageBooking(b) : !isCabPackageBooking(b)).map((b: any) => (
                     <div
                       key={b.booking_id}
                       onClick={() => navigate(`/admin/outstation-cabs/${b.booking_id}`)}
@@ -196,8 +242,11 @@ export default function AdminOutstationCabs() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <code className="text-[11px] font-mono text-muted-foreground">XPO-{b.booking_id?.slice(0, 6).toUpperCase()}</code>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <code className="text-[11px] font-mono text-muted-foreground">{formatOutstationOrderNo(b)}</code>
+                            {isCabPackageBooking(b) && (
+                              <Badge className="bg-[#005445] text-[#E5F76D] border-0 text-[9.5px]">Cab Package</Badge>
+                            )}
                             <Badge variant="outline" className="text-[10px]">{getTripType(b)}</Badge>
                           </div>
                           <p className="font-semibold text-sm truncate mt-0.5">{b.customer_name || b.traveller?.full_name || '—'}</p>
@@ -236,16 +285,23 @@ export default function AdminOutstationCabs() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(bookings ?? []).length === 0 && (
+                {(bookings ?? []).filter((b: any) => serviceFilter === 'all' ? true : serviceFilter === 'cab_package' ? isCabPackageBooking(b) : !isCabPackageBooking(b)).length === 0 && (
                   <TableRow><TableCell colSpan={8} className="text-center py-10 text-muted-foreground">No outstation bookings match the current filters.</TableCell></TableRow>
                 )}
-                {(bookings ?? []).map((b: any) => (
+                {(bookings ?? []).filter((b: any) => serviceFilter === 'all' ? true : serviceFilter === 'cab_package' ? isCabPackageBooking(b) : !isCabPackageBooking(b)).map((b: any) => (
                   <TableRow
                     key={b.booking_id}
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => navigate(`/admin/outstation-cabs/${b.booking_id}`)}
                   >
-                    <TableCell><code className="text-xs font-mono text-muted-foreground">XPO-{b.booking_id?.slice(0, 6).toUpperCase()}</code></TableCell>
+                    <TableCell>
+                      <div className="flex flex-col gap-1">
+                        <code className="text-xs font-mono text-muted-foreground">{formatOutstationOrderNo(b)}</code>
+                        {isCabPackageBooking(b) && (
+                          <Badge className="w-max bg-[#005445] text-[#E5F76D] border-0 text-[9.5px]">Cab Package</Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="text-sm font-medium">{b.customer_name || b.traveller?.full_name || '—'}</span>

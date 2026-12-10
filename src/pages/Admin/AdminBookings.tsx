@@ -11,6 +11,8 @@ import { Separator } from '@/components/ui/separator';
 import { CalendarCheck, Award, MapPin, User, IndianRupee, FileText, Car } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { formatDistanceToNow, format } from 'date-fns';
+import { useQuery } from '@tanstack/react-query';
+import { DEFAULT_ORDER_NUMBER_CONFIG, fetchOrderNumberConfig, formatOrderNumber } from '@/lib/orderNumber';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -33,6 +35,23 @@ export default function AdminBookings() {
   const [typeFilter, setTypeFilter] = useState('');
   const [selected, setSelected] = useState<any>(null);
   const [selectedPaymentMeta, setSelectedPaymentMeta] = useState<{ wingCredits: number; couponCode: string | null; couponDiscount: number } | null>(null);
+
+  const { data: orderConfig } = useQuery({
+    queryKey: ['admin', 'order-number-config'],
+    queryFn: () => fetchOrderNumberConfig(true),
+  });
+
+  const getBookingServiceLabel = (b: any): string => {
+    try {
+      const parsed = typeof b?.notes === 'string' ? JSON.parse(b.notes) : b?.notes;
+      if (parsed?.cabDetails?.package_id || parsed?.orderServiceType === 'cab_package') return 'Cab Package';
+      if (parsed?.cabDetails?.booking_source === 'outstation_cab' || parsed?.orderServiceType === 'outstation') return 'Outstation Cab';
+      if (parsed?.cabDetails) return 'Airport/Local Cab';
+    } catch {}
+    if (b?.cabDetails?.booking_source === 'outstation_cab') return 'Outstation Cab';
+    if (b?.cabDetails) return 'Airport/Local Cab';
+    return String(b?.listing_type || 'booking');
+  };
 
   useEffect(() => {
     if (!selected) { setSelectedPaymentMeta(null); return; }
@@ -120,7 +139,9 @@ export default function AdminBookings() {
             <SelectItem value="resort">Resorts</SelectItem>
             <SelectItem value="car">Cars</SelectItem>
             <SelectItem value="bike">Bikes</SelectItem>
+            <SelectItem value="cab">Cabs &amp; Cab Packages</SelectItem>
             <SelectItem value="experience">Experiences</SelectItem>
+            <SelectItem value="package">Tour Packages</SelectItem>
           </SelectContent>
         </Select>
 
@@ -149,9 +170,9 @@ export default function AdminBookings() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <code className="text-[11px] font-mono text-muted-foreground">{b.id?.slice(0, 8)}</code>
-                          <Badge variant="outline" className="text-[10px] capitalize">{b.listing_type}</Badge>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <code className="text-[11px] font-mono text-muted-foreground">{formatOrderNumber(b, orderConfig || DEFAULT_ORDER_NUMBER_CONFIG)}</code>
+                          <Badge variant="outline" className="text-[10px] capitalize">{getBookingServiceLabel(b)}</Badge>
                         </div>
                         <p className="font-semibold text-sm truncate mt-0.5">{b.traveler?.full_name ?? '—'}</p>
                         <p className="text-[11px] text-muted-foreground">
@@ -197,9 +218,9 @@ export default function AdminBookings() {
                 )}
                 {(bookings ?? []).map((b: any) => (
                   <TableRow key={b.id}>
-                    <TableCell><code className="text-xs font-mono text-muted-foreground">{b.id?.slice(0, 8)}</code></TableCell>
+                    <TableCell><code className="text-xs font-mono text-muted-foreground">{formatOrderNumber(b, orderConfig || DEFAULT_ORDER_NUMBER_CONFIG)}</code></TableCell>
                     <TableCell className="text-xs font-medium">{b.traveler?.full_name ?? '—'}</TableCell>
-                    <TableCell><Badge variant="outline" className="text-[10px] capitalize">{b.listing_type}</Badge></TableCell>
+                    <TableCell><Badge variant="outline" className="text-[10px] capitalize">{getBookingServiceLabel(b)}</Badge></TableCell>
                     <TableCell className="text-xs">{b.cabDetails?.distance_km ? `${b.cabDetails.distance_km} KM` : '—'}</TableCell>
                     <TableCell>
                       {b.cabDetails?.hubPartnerName ? (

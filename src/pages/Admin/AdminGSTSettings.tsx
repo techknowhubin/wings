@@ -81,11 +81,20 @@ export default function AdminGSTSettings() {
             setInvoiceNumberConfig(mergeInvoiceNumberConfig(globalSetting.invoice_number_config));
           }
         }
-        setSettings(
-          data
-            .filter(s => s.listing_type !== 'GLOBAL')
-            .map((s: any) => ({ ...s, gst_inclusive: Boolean(s.gst_inclusive) }))
-        );
+        const loaded = data
+          .filter(s => s.listing_type !== 'GLOBAL')
+          .map((s: any) => ({ ...s, gst_inclusive: Boolean(s.gst_inclusive) }));
+        const existingTypes = new Set(loaded.map((s: any) => String(s.listing_type).toLowerCase()));
+        const ensureCategories = [
+          { listing_type: "cab_packages", gst_percentage: 5, is_enabled: true, gst_inclusive: false },
+          { listing_type: "flocks", gst_percentage: 5, is_enabled: true, gst_inclusive: false },
+        ];
+        for (const extra of ensureCategories) {
+          if (!existingTypes.has(extra.listing_type)) {
+            loaded.push({ id: `virtual-${extra.listing_type}`, ...extra });
+          }
+        }
+        setSettings(loaded);
       }
     } catch (error) {
       console.error("Error fetching GST settings:", error);
@@ -148,16 +157,31 @@ export default function AdminGSTSettings() {
       if (globalErr) throw globalErr;
 
       for (const setting of settings) {
-        const { error } = await supabase
-          .from("gst_settings")
-          .update({
-            gst_percentage: setting.gst_percentage,
-            is_enabled: setting.is_enabled,
-            gst_inclusive: Boolean(setting.gst_inclusive),
-          } as any)
-          .eq("id", setting.id);
+        if (String(setting.id).startsWith("virtual-")) {
+          const { error } = await supabase
+            .from("gst_settings")
+            .upsert(
+              {
+                listing_type: setting.listing_type,
+                gst_percentage: setting.gst_percentage,
+                is_enabled: setting.is_enabled,
+                gst_inclusive: Boolean(setting.gst_inclusive),
+              } as any,
+              { onConflict: "listing_type" }
+            );
+          if (error) throw error;
+        } else {
+          const { error } = await supabase
+            .from("gst_settings")
+            .update({
+              gst_percentage: setting.gst_percentage,
+              is_enabled: setting.is_enabled,
+              gst_inclusive: Boolean(setting.gst_inclusive),
+            } as any)
+            .eq("id", setting.id);
 
-        if (error) throw error;
+          if (error) throw error;
+        }
       }
 
       toast({
@@ -475,7 +499,13 @@ export default function AdminGSTSettings() {
                 {formatOrderNumber({ sequence_number: 1, is_package_booking: true, booking_channel: "marketplace" }, orderNumberConfig)}
               </span>
               <span className="px-2.5 py-1 rounded-full bg-muted border border-border">
-                {formatOrderNumber({ sequence_number: 2, listing_type: "stay", booking_channel: "link_in_bio" }, orderNumberConfig)}
+                {formatOrderNumber({ sequence_number: 2, listing_type: "cab_package", booking_channel: "marketplace" }, orderNumberConfig)}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-muted border border-border">
+                {formatOrderNumber({ sequence_number: 3, listing_type: "outstation", booking_channel: "marketplace" }, orderNumberConfig)}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-muted border border-border">
+                {formatOrderNumber({ sequence_number: 4, listing_type: "flock", booking_channel: "marketplace" }, orderNumberConfig)}
               </span>
             </div>
           </div>
@@ -609,8 +639,10 @@ export default function AdminGSTSettings() {
                   ["bike", "Bike Rentals"],
                   ["cab", "Airport/Local Cabs"],
                   ["outstation", "Outstation Cabs"],
+                  ["cab_package", "Cab Packages"],
                   ["package", "Experiences"],
                   ["experience", "3P Tour Packages"],
+                  ["flock", "Flock Trips"],
                 ] as const
               ).map(([key, label]) => (
                 <div key={key} className="space-y-1">

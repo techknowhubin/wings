@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { fetchOrderNumberConfig, formatOrderNumber } from "@/lib/orderNumber";
 
 type BookingState = {
   selectedPackages: any[];
@@ -258,7 +259,17 @@ export default function PackageBookingFlow() {
         }
       }
 
-      const refId = `XP-EXP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const orderCfg = await fetchOrderNumberConfig();
+      const refId = formatOrderNumber(
+        {
+          id: `${id}-${Date.now()}`,
+          listing_type: "package",
+          is_package_booking: true,
+          booking_channel: "marketplace",
+          created_at: new Date(),
+        },
+        orderCfg
+      );
 
       // 1. Create booking in 'pending' state — hub_id auto-filled by DB trigger
       const { data: booking, error: bErr } = await supabase

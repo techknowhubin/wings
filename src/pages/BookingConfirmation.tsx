@@ -12,6 +12,7 @@ type BookingConfirmationState = {
   booking?: BookingDetails;
   paymentId?: string;
   customerName?: string;
+  orderNumber?: string;
 };
 
 const BookingConfirmation = () => {
@@ -22,6 +23,7 @@ const BookingConfirmation = () => {
   const booking = bookingState.booking;
   const paymentId = bookingState.paymentId;
   const customerName = bookingState.customerName || "Guest";
+  const orderNumber = bookingState.orderNumber;
 
   if (!booking) {
     return (
@@ -55,6 +57,11 @@ const BookingConfirmation = () => {
               Payment Successful
             </p>
             <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-2">Booking Confirmed</h1>
+            {orderNumber && (
+              <p className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1 rounded-full bg-background/80 border border-border text-foreground mb-2">
+                Order ID: {orderNumber}
+              </p>
+            )}
             <p className="text-muted-foreground">
               Thanks {customerName}, your booking is confirmed and payment is successful.
             </p>

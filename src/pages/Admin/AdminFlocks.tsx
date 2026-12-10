@@ -48,6 +48,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { slugifyTitle } from "@/lib/package-helpers";
+import {
+  DEFAULT_ORDER_NUMBER_CONFIG,
+  OrderNumberConfig,
+  fetchOrderNumberConfig,
+  formatOrderNumber,
+} from "@/lib/orderNumber";
 import { uploadImage } from "@/lib/r2-upload";
 import {
   computeOrganizerFee,
@@ -125,6 +131,11 @@ export default function AdminFlocks() {
   const [stops, setStops] = useState<Array<{ id: string; text: string; data: LocationData | null }>>([]);
   const [distanceKm, setDistanceKm] = useState<string>("");
   const [cabFareSettings, setCabFareSettings] = useState<CabFareSettings>(DEFAULT_CAB_FARE_SETTINGS);
+  const [orderConfig, setOrderConfig] = useState<OrderNumberConfig>(DEFAULT_ORDER_NUMBER_CONFIG);
+
+  useEffect(() => {
+    fetchOrderNumberConfig(true).then(setOrderConfig).catch(() => {});
+  }, []);
   const [flockType, setFlockType] = useState<FlockType>("small");
   const [departureDate, setDepartureDate] = useState("");
   const [departureTime, setDepartureTime] = useState("06:00 AM");
@@ -745,6 +756,15 @@ export default function AdminFlocks() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/admin/package-bookings">Experience Bookings</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/admin/cab-packages">Cab Packages &amp; Rates</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/admin/gst">GST &amp; Order Prefixes</Link>
+          </Button>
           <Button variant="outline" size="sm" onClick={handleRunDeadlines} disabled={processingDeadlines || schemaMissing}>
             {processingDeadlines ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Clock className="h-4 w-4 mr-1.5" />}
             Run 48h &amp; Cutoff Check
@@ -1453,6 +1473,18 @@ export default function AdminFlocks() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-sm">{f.title}</span>
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          {formatOrderNumber(
+                            {
+                              id: f.id,
+                              listing_type: "flock",
+                              is_flock_booking: true,
+                              booking_channel: "marketplace",
+                              created_at: f.created_at,
+                            },
+                            orderConfig
+                          )}
+                        </Badge>
                         <Badge variant="outline" className="capitalize">{f.status}</Badge>
                         <Badge variant="secondary" className="capitalize">{f.trip_scope || "outstation"}</Badge>
                         <Badge variant="secondary">{f.flock_type === "led" ? "Led" : "Small"}</Badge>

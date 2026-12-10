@@ -11,7 +11,8 @@ import { Separator } from '@/components/ui/separator';
 import { ShoppingBag, Star, MapPin, Trophy, Crown, TrendingUp, FileText } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { generateInvoicePDF } from '@/lib/invoice';
-import { formatOrderNumber, getChannelBadgeLabel } from '@/lib/orderNumber';
+import { DEFAULT_ORDER_NUMBER_CONFIG, fetchOrderNumberConfig, formatOrderNumber, getChannelBadgeLabel } from '@/lib/orderNumber';
+import { useQuery } from '@tanstack/react-query';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -33,6 +34,11 @@ export default function AdminMarketplaceBookings() {
   const [paymentFilter, setPaymentFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [selected, setSelected] = useState<any>(null);
+
+  const { data: orderConfig } = useQuery({
+    queryKey: ['admin', 'order-number-config'],
+    queryFn: () => fetchOrderNumberConfig(true),
+  });
 
   const { data: allBookings, isLoading } = useAdminBookings({
     status: statusFilter && statusFilter !== 'all' ? statusFilter : undefined,
@@ -200,7 +206,7 @@ export default function AdminMarketplaceBookings() {
                     <TableCell>
                       <div className="flex flex-col">
                         <code className="text-xs font-mono font-semibold text-foreground">
-                          {formatOrderNumber(b)}
+                          {formatOrderNumber(b, orderConfig || DEFAULT_ORDER_NUMBER_CONFIG)}
                         </code>
                         <Badge variant="secondary" className="w-max text-[9px] mt-0.5">
                           {getChannelBadgeLabel(b.booking_channel)}
@@ -252,7 +258,7 @@ export default function AdminMarketplaceBookings() {
             <div className="mt-6 space-y-4 text-sm">
               <div className="p-4 rounded-xl border bg-muted/20 space-y-2">
                 <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Order &amp; Channel</p>
-                <p className="font-mono text-sm font-bold text-foreground">{formatOrderNumber(selected)}</p>
+                <p className="font-mono text-sm font-bold text-foreground">{formatOrderNumber(selected, orderConfig || DEFAULT_ORDER_NUMBER_CONFIG)}</p>
                 <p className="text-[11px] font-mono text-muted-foreground">ID: {selected.id}</p>
                 <div className="flex flex-wrap gap-2 mt-1">
                   <Badge variant="secondary" className="text-[10px]">{getChannelBadgeLabel(selected.booking_channel)}</Badge>

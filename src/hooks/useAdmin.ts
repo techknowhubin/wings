@@ -52,25 +52,55 @@ async function resolveProfileNames(userIds: string[]): Promise<Map<string, { ful
   return map;
 }
 
+export interface AdminPeriodFilter {
+  startIso?: string;
+  endIso?: string;
+}
+
+function isConfirmedPaidRow(row: {
+  payment_status?: string | null;
+  booking_status?: string | null;
+  status?: string | null;
+}): boolean {
+  const pay = String(row.payment_status || '').toLowerCase();
+  const st = String(row.booking_status || row.status || '').toLowerCase();
+  if (st === 'failed' || st === 'cancelled' || pay === 'failed' || pay === 'refunded') {
+    return false;
+  }
+  return pay === 'completed' || st === 'confirmed' || st === 'completed' || st === 'paid';
+}
+
+function isWithinPeriod(createdAt: string | null | undefined, period?: AdminPeriodFilter): boolean {
+  if (!period?.startIso && !period?.endIso) return true;
+  if (!createdAt) return false;
+  const ts = new Date(createdAt).getTime();
+  if (Number.isNaN(ts)) return false;
+  if (period.startIso && ts < new Date(period.startIso).getTime()) return false;
+  if (period.endIso && ts > new Date(period.endIso).getTime()) return false;
+  return true;
+}
+
 // ─── Overview Metrics ────────────────────────────────────────────────────────
-export function useAdminMetrics() {
+export function useAdminMetrics(period?: AdminPeriodFilter) {
   return useQuery({
-    queryKey: ['admin', 'metrics'],
+    queryKey: ['admin', 'metrics', period?.startIso || 'all', period?.endIso || 'all'],
     queryFn: async () => {
       const today = new Date().toISOString().split('T')[0];
 
       const [
-        gmvData,
-        todayBookings,
+        allMainBookingsData,
         kycDocs,
         userRoles,
         allProfiles,
         wingIdsIssued,
         staysPending, hotelsPending, resortsPending, carsPending, bikesPending, expPending,
         listingTypeRequestsPending,
+        pkgBookingsData,
+        cabBookingsData,
+        flocksData,
+        flockMembersData,
       ] = await Promise.all([
-        safeQuery(() => supabase.from('bookings').select('total_price, commission_amount, booking_channel').eq('payment_status', 'completed')),
-        safeCount(() => supabase.from('bookings').select('*', { count: 'exact', head: true }).gte('created_at', today)),
+        safeQuery(() => supabase.from('bookings').select('total_price, commission_amount, booking_channel, payment_status, booking_status, created_at')),
         safeQuery(() => supabase.from('user_documents' as any).select('user_id, status')),
         safeQuery(() => supabase.from('user_roles').select('user_id, role')),
         safeQuery(() => supabase.from('profiles').select('id')),
@@ -82,15 +112,67 @@ export function useAdminMetrics() {
         safeQuery(() => supabase.from('bikes').select('id').eq('approval_status', 'pending')),
         safeQuery(() => supabase.from('experiences').select('id').eq('approval_status', 'pending')),
         safeQuery(() => supabase.from('listing_type_requests').select('id').eq('status', 'pending')),
+        safeQuery(() => supabase.from('package_bookings' as any).select('total_amount, payment_status, booking_status, created_at')),
+        safeQuery(() => supabase.from('cab_bookings' as any).select('booking_source, fare_amount, booking_status, payment_status, created_at, bookings(notes)')),
+        safeQuery(() => supabase.from('flocks' as any).select('id, status')),
+        safeQuery(() => supabase.from('flock_members' as any).select('amount_paid, status, created_at')),
       ]);
 
-      const paidBookings = gmvData as any[] ?? [];
-      const totalGmv = paidBookings.reduce((s: number, r: any) => {
+      const mainConfirmed = ((allMainBookingsData as any[]) ?? []).filter(
+        (r: any) =>
+          String(r.payment_status || '').toLowerCase() === 'completed' &&
+          !['failed', 'cancelled'].includes(String(r.booking_status || '').toLowerCase())
+      );
+      const mainInPeriod = mainConfirmed.filter((r: any) => isWithinPeriod(r.created_at, period));
+
+      const bookingsGmv = mainInPeriod.reduce((s: number, r: any) => {
         const { totalAmount } = calculateHostBookingAmounts(r);
         return s + totalAmount;
       }, 0);
-      
-      const platformRevenue = paidBookings.reduce((s: number, r: any) => {
+      const todayMainBookings = mainConfirmed.filter((r: any) =>
+        String(r.created_at || '').startsWith(today)
+      ).length;
+
+      const pkgConfirmed = ((pkgBookingsData as any[]) ?? []).filter((p: any) => isConfirmedPaidRow(p));
+      const pkgInPeriod = pkgConfirmed.filter((p: any) => isWithinPeriod(p.created_at, period));
+      const pkgGmv = pkgInPeriod
+        .filter((p: any) => String(p.payment_status || '').toLowerCase() === 'completed')
+        .reduce((s: number, p: any) => s + Number(p.total_amount || 0), 0);
+      const pkgTodayCount = pkgConfirmed.filter((p: any) =>
+        String(p.created_at || '').startsWith(today)
+      ).length;
+
+      const paidFlockMembersAll = ((flockMembersData as any[]) ?? []).filter(
+        (m: any) => String(m.status || '').toLowerCase() === 'paid'
+      );
+      const flockInPeriod = paidFlockMembersAll.filter((m: any) => isWithinPeriod(m.created_at, period));
+      const flockGmv = flockInPeriod.reduce((s: number, m: any) => s + Number(m.amount_paid || 0), 0);
+      const flockTodayCount = paidFlockMembersAll.filter((m: any) =>
+        String(m.created_at || '').startsWith(today)
+      ).length;
+
+      const cabConfirmedInPeriod = ((cabBookingsData as any[]) ?? []).filter(
+        (c: any) => isConfirmedPaidRow(c) && isWithinPeriod(c.created_at, period)
+      );
+      const outstationAndPkgCabs = cabConfirmedInPeriod.filter(
+        (c: any) => c.booking_source === 'outstation_cab' || c.booking_source === 'cab_package'
+      );
+      const cabPackagesCount = outstationAndPkgCabs.filter((c: any) => {
+        try {
+          const parsed = typeof c?.bookings?.notes === 'string' ? JSON.parse(c.bookings.notes) : c?.bookings?.notes;
+          return Boolean(parsed?.cabDetails?.package_id || parsed?.orderServiceType === 'cab_package');
+        } catch {
+          return false;
+        }
+      }).length;
+      const localAirportCabsCount = cabConfirmedInPeriod.length - outstationAndPkgCabs.length;
+      const activeFlocksCount = ((flocksData as any[]) ?? []).filter((f: any) =>
+        ['forming', 'confirming', 'confirmed', 'active'].includes(String(f.status || '').toLowerCase())
+      ).length;
+
+      const totalGmv = bookingsGmv + pkgGmv + flockGmv;
+
+      const platformRevenue = mainInPeriod.reduce((s: number, r: any) => {
         const { commission } = calculateHostBookingAmounts(r);
         return s + commission;
       }, 0);
@@ -128,7 +210,14 @@ export function useAdminMetrics() {
 
       return {
         totalGmv,
-        todayBookings,
+        bookingsGmv,
+        pkgGmv,
+        flockGmv,
+        todayBookings: todayMainBookings + pkgTodayCount + flockTodayCount,
+        todayMainBookings,
+        pkgTodayCount,
+        flockTodayCount,
+        periodBookingsCount: mainInPeriod.length + pkgInPeriod.length + flockInPeriod.length,
         pendingKyc,
         registeredTravelers,
         wingIdsIssued,
@@ -136,6 +225,12 @@ export function useAdminMetrics() {
         pendingListings,
         pendingListingTypesCount,
         activeProviders: activeProvidersCount,
+        localAirportCabsCount,
+        outstationCabsCount: outstationAndPkgCabs.length,
+        cabPackagesCount,
+        experienceBookingsCount: pkgInPeriod.length,
+        activeFlocksCount,
+        flockPaidSeatsCount: flockInPeriod.length,
       };
     },
     staleTime: 60_000,
@@ -143,24 +238,120 @@ export function useAdminMetrics() {
 }
 
 // ─── Recent Bookings (Admin) ─────────────────────────────────────────────────
-export function useAdminRecentBookings() {
+export function useAdminRecentBookings(period?: AdminPeriodFilter) {
   return useQuery({
-    queryKey: ['admin', 'recent-bookings'],
+    queryKey: ['admin', 'recent-bookings', period?.startIso || 'all', period?.endIso || 'all'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select('id, listing_type, total_price, booking_status, payment_status, created_at, user_id')
-        .order('created_at', { ascending: false })
-        .limit(10);
-      if (error) throw error;
-      const bookings = data ?? [];
-      const names = await resolveProfileNames(bookings.map((b: any) => b.user_id));
-      return bookings.map((b: any) => ({
-        ...b,
-        total_amount: b.total_price,
-        status: b.booking_status,
-        profiles: names.get(b.user_id) ?? { full_name: '—' },
-      }));
+      const applyRange = (q: any) => {
+        let next = q;
+        if (period?.startIso) next = next.gte('created_at', period.startIso);
+        if (period?.endIso) next = next.lte('created_at', period.endIso);
+        return next;
+      };
+      const [mainRes, pkgRes, flockRes] = await Promise.all([
+        applyRange(
+          supabase
+            .from('bookings')
+            .select('id, listing_type, booking_channel, notes, total_price, booking_status, payment_status, created_at, user_id')
+            .order('created_at', { ascending: false })
+        ).limit(8),
+        safeQuery(() =>
+          applyRange(
+            supabase
+              .from('package_bookings' as any)
+              .select('id, booking_ref, total_amount, booking_status, payment_status, created_at, user_id')
+              .order('created_at', { ascending: false })
+          ).limit(6)
+        ),
+        safeQuery(() =>
+          applyRange(
+            supabase
+              .from('flock_members' as any)
+              .select('id, flock_id, amount_paid, status, created_at, user_id')
+              .eq('status', 'paid')
+              .order('created_at', { ascending: false })
+          ).limit(6)
+        ),
+      ]);
+      if (mainRes.error) throw mainRes.error;
+      const mainRows = mainRes.data ?? [];
+      const pkgRows = (pkgRes as any[]) ?? [];
+      const flockRows = (flockRes as any[]) ?? [];
+
+      const names = await resolveProfileNames([
+        ...mainRows.map((b: any) => b.user_id),
+        ...pkgRows.map((p: any) => p.user_id),
+        ...flockRows.map((f: any) => f.user_id),
+      ]);
+
+      const detectMainLabel = (b: any): string => {
+        try {
+          const parsed = typeof b.notes === 'string' ? JSON.parse(b.notes) : b.notes;
+          if (parsed?.cabDetails?.package_id || parsed?.orderServiceType === 'cab_package') return 'Cab Package';
+          if (parsed?.cabDetails?.booking_source === 'outstation_cab' || parsed?.orderServiceType === 'outstation') return 'Outstation Cab';
+          if (parsed?.cabDetails) return 'Airport/Local Cab';
+        } catch {}
+        return String(b.listing_type || 'booking');
+      };
+
+      const detectMainRoute = (b: any): string => {
+        try {
+          const parsed = typeof b.notes === 'string' ? JSON.parse(b.notes) : b.notes;
+          if (parsed?.cabDetails?.booking_source === 'outstation_cab' || parsed?.cabDetails?.package_id || parsed?.orderServiceType === 'cab_package' || parsed?.orderServiceType === 'outstation') {
+            return `/admin/outstation-cabs/${b.id}`;
+          }
+          if (parsed?.cabDetails) return `/admin/cab-bookings/${b.id}`;
+        } catch {}
+        return '/admin/bookings';
+      };
+
+      const combined = [
+        ...mainRows.map((b: any) => ({
+          ...b,
+          total_amount: b.total_price,
+          status:
+            String(b.payment_status || '').toLowerCase() === 'failed' ||
+            String(b.booking_status || '').toLowerCase() === 'failed'
+              ? 'failed'
+              : b.booking_status,
+          serviceLabel: detectMainLabel(b),
+          detailPath: detectMainRoute(b),
+          profiles: names.get(b.user_id) ?? { full_name: '—' },
+        })),
+        ...pkgRows.map((p: any) => ({
+          id: p.id,
+          booking_ref: p.booking_ref,
+          listing_type: 'package',
+          is_package_booking: true,
+          booking_channel: 'marketplace',
+          total_amount: p.total_amount,
+          status:
+            String(p.payment_status || '').toLowerCase() === 'failed' ||
+            String(p.booking_status || '').toLowerCase() === 'failed'
+              ? 'failed'
+              : p.booking_status,
+          created_at: p.created_at,
+          serviceLabel: 'Experience',
+          detailPath: `/admin/package-bookings/${p.id}`,
+          profiles: names.get(p.user_id) ?? { full_name: '—' },
+        })),
+        ...flockRows.map((f: any) => ({
+          id: f.id,
+          listing_type: 'flock',
+          is_flock_booking: true,
+          booking_channel: 'marketplace',
+          total_amount: f.amount_paid,
+          status: 'confirmed',
+          created_at: f.created_at,
+          serviceLabel: 'Flock Trip',
+          detailPath: '/admin/flocks',
+          profiles: names.get(f.user_id) ?? { full_name: '—' },
+        })),
+      ];
+
+      return combined
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .slice(0, 10);
     },
   });
 }

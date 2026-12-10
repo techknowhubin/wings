@@ -1,3 +1,5 @@
+import { supabase } from "@/integrations/supabase/client";
+
 export type BookingChannel = "marketplace" | "link_in_bio" | "hub" | string;
 export type NumberDateFormat = "none" | "YY" | "YYYY" | "YYMM" | "YYYYMM";
 
@@ -20,8 +22,10 @@ export interface OrderNumberConfig {
     bike: string;
     cab: string;
     outstation: string;
+    cab_package: string;
     package: string;
     experience: string;
+    flock: string;
   };
 }
 
@@ -52,8 +56,10 @@ export const DEFAULT_ORDER_NUMBER_CONFIG: OrderNumberConfig = {
     bike: "BIK",
     cab: "CAB",
     outstation: "OUT",
+    cab_package: "CBP",
     package: "EXP",
     experience: "EXP",
+    flock: "FLK",
   },
 };
 
@@ -139,15 +145,55 @@ export interface OrderNumberInput {
   booking_ref?: string | null;
   listing_type?: string | null;
   booking_channel?: string | null;
+  booking_source?: string | null;
   is_package_booking?: boolean;
+  is_cab_package?: boolean;
+  is_flock_booking?: boolean;
+  notes?: string | Record<string, unknown> | null;
   created_at?: string | Date | null;
   sequence_number?: number | null;
+}
+
+function resolveServiceTypeKey(input: OrderNumberInput): string {
+  if (input.is_flock_booking) return "flock";
+  if (input.is_cab_package) return "cab_package";
+
+  let parsedNotes: Record<string, any> | null = null;
+  if (typeof input.notes === "string" && input.notes.trim().startsWith("{")) {
+    try {
+      parsedNotes = JSON.parse(input.notes);
+    } catch {
+      parsedNotes = null;
+    }
+  } else if (input.notes && typeof input.notes === "object") {
+    parsedNotes = input.notes as Record<string, any>;
+  }
+
+  const cabDetails = parsedNotes?.cabDetails as Record<string, any> | undefined;
+  const orderServiceType = String(parsedNotes?.orderServiceType || "").toLowerCase().trim();
+  if (orderServiceType) return orderServiceType;
+
+  if (cabDetails?.package_id || cabDetails?.package_slug) {
+    return "cab_package";
+  }
+
+  const sourceHint = String(
+    input.booking_source || cabDetails?.booking_source || ""
+  )
+    .toLowerCase()
+    .trim();
+  if (sourceHint === "cab_package") return "cab_package";
+  if (sourceHint === "outstation_cab" || sourceHint === "outstation") return "outstation";
+  if (sourceHint.startsWith("airport") || sourceHint.startsWith("local")) return "cab";
+
+  if (input.is_package_booking) return "package";
+  return String(input.listing_type || "stay").toLowerCase().trim();
 }
 
 /**
  * Generates a deterministic, human-readable Order Number:
  * <PREFIX>-<CHANNEL>-<SERVICE>-[YYYYMM]-<SERIES>
- * Example: XW-MKT-EXP-202611-1042 or XW-BIO-STY-202611-1001
+ * Example: XW-MKT-EXP-202611-1042 or XW-MKT-CBP-202612-1001
  */
 export function formatOrderNumber(
   input: OrderNumberInput,
@@ -164,9 +210,7 @@ export function formatOrderNumber(
         ? cfg.channels.hub
         : cfg.channels.marketplace;
 
-  const rawType = input.is_package_booking
-    ? "package"
-    : String(input.listing_type || "stay").toLowerCase().trim();
+  const rawType = resolveServiceTypeKey(input);
 
   const serviceLookup: Record<string, string> = {
     stay: cfg.services.stay,
@@ -182,13 +226,20 @@ export function formatOrderNumber(
     cab: cfg.services.cab,
     airport_cab: cfg.services.cab,
     airport_cabs: cfg.services.cab,
+    airport_transfer: cfg.services.cab,
     outstation: cfg.services.outstation,
     outstation_cab: cfg.services.outstation,
     outstation_cabs: cfg.services.outstation,
+    cab_package: cfg.services.cab_package,
+    cab_packages: cfg.services.cab_package,
     package: cfg.services.package,
     tour_package: cfg.services.package,
     experience: cfg.services.experience,
     experiences: cfg.services.experience,
+    flock: cfg.services.flock,
+    flocks: cfg.services.flock,
+    flock_trip: cfg.services.flock,
+    flock_trips: cfg.services.flock,
   };
   const serviceCode = (serviceLookup[rawType] || "GEN").toUpperCase();
   const dateToken = formatDateToken(input.created_at, cfg.dateFormat);
@@ -228,4 +279,22 @@ export function getChannelBadgeLabel(channel?: string | null): string {
   if (c === "link_in_bio") return "Link-in-Bio";
   if (c === "hub") return "Hub Partner";
   return "Marketplace";
+}
+
+let cachedOrderNumberConfig: OrderNumberConfig | null = null;
+
+export async function fetchOrderNumberConfig(forceRefresh = false): Promise<OrderNumberConfig> {
+  if (cachedOrderNumberConfig && !forceRefresh) return cachedOrderNumberConfig;
+  try {
+    const { data } = await supabase
+      .from("gst_settings" as any)
+      .select("order_number_config")
+      .eq("listing_type", "GLOBAL")
+      .maybeSingle();
+    const raw = (data as { order_number_config?: Partial<OrderNumberConfig> } | null)?.order_number_config;
+    cachedOrderNumberConfig = mergeOrderNumberConfig(raw);
+    return cachedOrderNumberConfig;
+  } catch {
+    return DEFAULT_ORDER_NUMBER_CONFIG;
+  }
 }

@@ -12,7 +12,12 @@ import { Users, FileText, Link2, Loader2, RefreshCw, Copy, Share2, Download, Arr
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'sonner';
 import { generateInvoicePDF } from '@/lib/invoice';
-import { formatOrderNumber } from '@/lib/orderNumber';
+import {
+  DEFAULT_ORDER_NUMBER_CONFIG,
+  OrderNumberConfig,
+  fetchOrderNumberConfig,
+  formatOrderNumber,
+} from '@/lib/orderNumber';
 import { DatePickerPopover } from '@/components/ui/date-picker';
 
 const PAYMENT_COLOR: Record<string, string> = {
@@ -35,6 +40,11 @@ export default function AdminPackageBookings() {
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<any>(null);
+  const [orderConfig, setOrderConfig] = useState<OrderNumberConfig>(DEFAULT_ORDER_NUMBER_CONFIG);
+
+  useEffect(() => {
+    fetchOrderNumberConfig(true).then(setOrderConfig).catch(() => {});
+  }, []);
   const [creatingLink, setCreatingLink] = useState(false);
   const [linkAmount, setLinkAmount] = useState('');
   const [generatedLink, setGeneratedLink] = useState<{ id: string; url: string; amount: number } | null>(null);
@@ -315,7 +325,7 @@ export default function AdminPackageBookings() {
     }
 
     const travellers: any[] = selected.package_travellers || [];
-    const orderNo = formatOrderNumber({ ...selected, is_package_booking: true });
+    const orderNo = formatOrderNumber({ ...selected, is_package_booking: true }, orderConfig);
 
     return (
       <div className="space-y-6 max-w-5xl">
@@ -918,7 +928,7 @@ export default function AdminPackageBookings() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="font-mono text-xs font-semibold">{formatOrderNumber({ ...b, is_package_booking: true })}</span>
+                          <span className="font-mono text-xs font-semibold">{formatOrderNumber({ ...b, is_package_booking: true }, orderConfig)}</span>
                           <p className="font-semibold text-sm truncate mt-0.5">{b.tour_packages?.name}</p>
                           <p className="text-xs text-muted-foreground truncate">
                             {primary?.name || '—'} · {travellers.length} Pax · {b.hubs?.hub_name ?? 'Head Office'}
@@ -980,7 +990,7 @@ export default function AdminPackageBookings() {
                     >
                       <TableCell>
                         <div className="flex flex-col">
-                          <span className="font-mono text-xs font-semibold">{formatOrderNumber({ ...b, is_package_booking: true })}</span>
+                          <span className="font-mono text-xs font-semibold">{formatOrderNumber({ ...b, is_package_booking: true }, orderConfig)}</span>
                           <span className="font-mono text-[10px] text-muted-foreground">{b.booking_ref}</span>
                         </div>
                       </TableCell>

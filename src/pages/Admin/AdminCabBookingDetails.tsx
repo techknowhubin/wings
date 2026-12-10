@@ -16,7 +16,12 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { safeDecrypt } from '@/lib/crypto';
 import { generateInvoicePDF } from '@/lib/invoice';
-import { formatOrderNumber } from '@/lib/orderNumber';
+import {
+  DEFAULT_ORDER_NUMBER_CONFIG,
+  OrderNumberConfig,
+  fetchOrderNumberConfig,
+  formatOrderNumber,
+} from '@/lib/orderNumber';
 import { DatePickerPopover } from '@/components/ui/date-picker';
 import { TimePickerPopover } from '@/components/ui/time-picker';
 
@@ -60,6 +65,11 @@ export default function AdminCabBookingDetails({
   const [loading, setLoading] = useState(true);
   const [hubsList, setHubsList] = useState<{ id: string; uuid?: string; hub_name: string }[]>([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [orderConfig, setOrderConfig] = useState<OrderNumberConfig>(DEFAULT_ORDER_NUMBER_CONFIG);
+
+  useEffect(() => {
+    fetchOrderNumberConfig(true).then(setOrderConfig).catch(() => {});
+  }, []);
 
   // Payment link state
   const [creatingLink, setCreatingLink] = useState(false);
@@ -357,11 +367,17 @@ export default function AdminCabBookingDetails({
     }
     setCreatingLink(true);
     try {
-      const orderNo = formatOrderNumber({
-        id: booking.booking_id || booking.id,
-        listing_type: booking.booking_source || 'local_cab',
-        booking_channel: booking.bookings?.booking_channel,
-      });
+      const orderNo = formatOrderNumber(
+        {
+          id: booking.booking_id || booking.id,
+          listing_type: booking.booking_source || 'local_cab',
+          booking_source: booking.booking_source,
+          booking_channel: booking.bookings?.booking_channel,
+          notes: booking.bookings?.notes,
+          created_at: booking.created_at,
+        },
+        orderConfig
+      );
       const { data, error } = await supabase.functions.invoke('create-razorpay-payment-link', {
         body: {
           booking_id: booking.booking_id || booking.id,
@@ -425,11 +441,17 @@ export default function AdminCabBookingDetails({
 
   const handleWhatsAppShare = () => {
     if (!generatedLink?.url || !booking) return;
-    const orderNo = formatOrderNumber({
-      id: booking.booking_id || booking.id,
-      listing_type: booking.booking_source || 'local_cab',
-      booking_channel: booking.bookings?.booking_channel,
-    });
+    const orderNo = formatOrderNumber(
+      {
+        id: booking.booking_id || booking.id,
+        listing_type: booking.booking_source || 'local_cab',
+        booking_source: booking.booking_source,
+        booking_channel: booking.bookings?.booking_channel,
+        notes: booking.bookings?.notes,
+        created_at: booking.created_at,
+      },
+      orderConfig
+    );
     const rawPhone = String(booking.customer_phone || '').replace(/\D/g, '');
     const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
     const text = encodeURIComponent(
@@ -468,11 +490,17 @@ export default function AdminCabBookingDetails({
     );
   }
 
-  const orderNo = formatOrderNumber({
-    id: booking.booking_id || booking.id,
-    listing_type: booking.booking_source || 'local_cab',
-    booking_channel: booking.bookings?.booking_channel,
-  });
+  const orderNo = formatOrderNumber(
+    {
+      id: booking.booking_id || booking.id,
+      listing_type: booking.booking_source || 'local_cab',
+      booking_source: booking.booking_source,
+      booking_channel: booking.bookings?.booking_channel,
+      notes: booking.bookings?.notes,
+      created_at: booking.created_at,
+    },
+    orderConfig
+  );
 
   return (
     <div className="space-y-6 max-w-5xl">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
@@ -462,7 +463,13 @@ export default function AdminCabPackages() {
             Manage 30+ itinerary packages, destination coordinates, editable fare components, and route distance overrides.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-center">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+          <Button asChild type="button" size="sm" variant="outline">
+            <Link to="/admin/outstation-cabs">Outstation &amp; Package Bookings</Link>
+          </Button>
+          <Button asChild type="button" size="sm" variant="outline">
+            <Link to="/admin/gst">GST &amp; Order Prefixes</Link>
+          </Button>
           {!fromSupabase && (
             <Button
               type="button"

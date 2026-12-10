@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Car, MapPin, User, IndianRupee } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { safeDecrypt } from '@/lib/crypto';
+import { DEFAULT_ORDER_NUMBER_CONFIG, fetchOrderNumberConfig, formatOrderNumber } from '@/lib/orderNumber';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
@@ -26,6 +27,24 @@ export default function AdminCabBookings() {
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
+
+  const { data: orderConfig } = useQuery({
+    queryKey: ['admin', 'order-number-config'],
+    queryFn: () => fetchOrderNumberConfig(true),
+  });
+
+  const formatCabOrderNo = (b: any) =>
+    formatOrderNumber(
+      {
+        id: b?.booking_id || b?.id,
+        listing_type: b?.booking_source || 'cab',
+        booking_source: b?.booking_source,
+        booking_channel: b?.bookings?.booking_channel,
+        notes: b?.bookings?.notes,
+        created_at: b?.created_at,
+      },
+      orderConfig || DEFAULT_ORDER_NUMBER_CONFIG
+    );
 
   const { data: bookings, isLoading } = useQuery({
     queryKey: ['admin', 'cab-bookings', typeFilter, statusFilter],
@@ -154,7 +173,7 @@ export default function AdminCabBookings() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <code className="text-[11px] font-mono text-muted-foreground">XPA-{b.booking_id?.slice(0, 6).toUpperCase()}</code>
+                            <code className="text-[11px] font-mono text-muted-foreground">{formatCabOrderNo(b)}</code>
                             <Badge variant="outline" className="text-[10px] capitalize">{b.booking_type || 'Cab'}</Badge>
                           </div>
                           <p className="font-semibold text-sm truncate mt-0.5">{b.customer_name || b.traveller?.full_name || '—'}</p>
@@ -206,7 +225,7 @@ export default function AdminCabBookings() {
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => navigate(`/admin/cab-bookings/${b.booking_id}`)}
                   >
-                    <TableCell><code className="text-xs font-mono text-muted-foreground">XPA-{b.booking_id?.slice(0, 6).toUpperCase()}</code></TableCell>
+                    <TableCell><code className="text-xs font-mono text-muted-foreground">{formatCabOrderNo(b)}</code></TableCell>
                     <TableCell className="text-xs font-medium">
                       <div className="flex flex-col">
                         <span>{b.customer_name || b.traveller?.full_name || '—'}</span>
@@ -244,7 +263,7 @@ export default function AdminCabBookings() {
               Cab Booking Details
             </DialogTitle>
             <DialogDescription>
-              Booking ID: XPA-{selectedBooking?.booking_id?.slice(0, 8).toUpperCase()}
+              Order ID: {selectedBooking ? formatCabOrderNo(selectedBooking) : '—'}
             </DialogDescription>
           </DialogHeader>
           

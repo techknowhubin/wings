@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Maximize2 } from "lucide-react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { ensureMapLibreWorker } from "@/lib/maplibreWorker";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { getOlaMapsRenderConfig } from "@/lib/olaMaps";
 
@@ -41,6 +42,7 @@ export default function CabCircuitMap({
 
     getOlaMapsRenderConfig().then(({ apiKey, bearerToken, styleUrl }) => {
       if (cancelled || !containerRef.current) return;
+      ensureMapLibreWorker();
       if ((!apiKey && !bearerToken) || !styleUrl) {
         setMapError("Ola Maps API key not configured. Configure it in Admin → Cab Studio (and redeploy ola-maps function if using OAuth).");
         return;

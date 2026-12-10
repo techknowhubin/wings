@@ -177,6 +177,7 @@ const CabFareCard = ({
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [isVehicleSelectOpen, setIsVehicleSelectOpen] = useState(false);
   const [isSplitBookingOpen, setIsSplitBookingOpen] = useState(false);
+  const [isSplitMapExpanded, setIsSplitMapExpanded] = useState(false);
   const [selectedCabType, setSelectedCabType] = useState<"Sedan" | "MUV" | "SUV">("Sedan");
   const [pickedVehicle, setPickedVehicle] = useState<"Sedan" | "MUV" | "SUV" | null>(null);
   const [travelTime, setTravelTime] = useState("06:00");
@@ -818,8 +819,18 @@ const CabFareCard = ({
 
     return (
       <>
-        <Dialog open={isSplitBookingOpen} onOpenChange={setIsSplitBookingOpen}>
-          <DialogContent className="w-[92vw] sm:w-full max-w-[92vw] sm:max-w-[540px] max-h-[95dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden">
+        <Dialog
+          open={isSplitBookingOpen}
+          onOpenChange={(open) => {
+            setIsSplitBookingOpen(open);
+            if (!open) setIsSplitMapExpanded(false);
+          }}
+        >
+          <DialogContent
+            className={`w-[92vw] sm:w-full max-w-[92vw] ${
+              isSplitMapExpanded ? "sm:max-w-[540px] lg:max-w-[940px]" : "sm:max-w-[540px]"
+            } max-h-[95dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden transition-[max-width] duration-200`}
+          >
             <OutstationBookingModalCard
               fromCity={fromCity}
               toCity={toCity}
@@ -831,7 +842,11 @@ const CabFareCard = ({
               }
               fareSettings={effectiveFareSettings}
               timingSettings={timeSettings}
-              onClose={() => setIsSplitBookingOpen(false)}
+              onMapPickerOpenChange={setIsSplitMapExpanded}
+              onClose={() => {
+                setIsSplitMapExpanded(false);
+                setIsSplitBookingOpen(false);
+              }}
             />
           </DialogContent>
         </Dialog>

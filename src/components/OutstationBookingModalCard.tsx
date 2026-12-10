@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
+import InlineMapPickerPanel from "@/components/InlineMapPickerPanel";
 import {
   CabFareSettings,
   OutstationCabCategory,
@@ -93,6 +94,7 @@ interface OutstationBookingModalCardProps {
   initialDropCoords?: { lat: number; lng: number; placeId?: string };
   fareSettings: CabFareSettings;
   timingSettings?: CabTimingSettings;
+  onMapPickerOpenChange?: (isOpen: boolean) => void;
   onClose?: () => void;
 }
 
@@ -109,9 +111,18 @@ export default function OutstationBookingModalCard({
   initialDropCoords,
   fareSettings,
   timingSettings = DEFAULT_CAB_TIMING_SETTINGS,
+  onMapPickerOpenChange,
   onClose,
 }: OutstationBookingModalCardProps) {
   const navigate = useNavigate();
+
+  const [mapPickerTarget, setMapPickerTarget] = useState<
+    null | { kind: "pickup" } | { kind: "drop" } | { kind: "stop"; stopId: string; index: number }
+  >(null);
+
+  useEffect(() => {
+    onMapPickerOpenChange?.(mapPickerTarget !== null);
+  }, [mapPickerTarget, onMapPickerOpenChange]);
 
   const [cabFleetConfig, setCabFleetConfig] = useState<CabFleetConfig>(() =>
     readCachedCabFleetConfig()
@@ -539,8 +550,13 @@ export default function OutstationBookingModalCard({
         </div>
       </div>
 
-      {/* Inner Rounded Card Search Surface */}
-      <div className="w-full min-w-0 overflow-hidden rounded-[15px] sm:rounded-[16px] bg-card text-foreground p-2 sm:p-3 shadow-xl space-y-1.5 sm:space-y-2">
+      {/* Inner Rounded Card Search Surface + Responsive Side-by-Side / View-Switch Map Picker */}
+      <div className={mapPickerTarget ? "lg:flex lg:items-stretch lg:gap-2" : ""}>
+      <div
+        className={`w-full min-w-0 overflow-hidden rounded-[15px] sm:rounded-[16px] bg-card text-foreground p-2 sm:p-3 shadow-xl space-y-1.5 sm:space-y-2 ${
+          mapPickerTarget ? "hidden lg:block lg:w-[490px] lg:shrink-0" : ""
+        }`}
+      >
         {/* Outstation Trip Type + Add Stop */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex gap-1.5">
@@ -609,6 +625,7 @@ export default function OutstationBookingModalCard({
                 allowMapModal={true}
                 compact={true}
                 selectedCoords={pickup}
+                onRequestMapPicker={() => setMapPickerTarget({ kind: "pickup" })}
                 onClear={() => {
                   setPickup(null);
                   setPickupText("");
@@ -630,6 +647,7 @@ export default function OutstationBookingModalCard({
                 allowMapModal={true}
                 compact={true}
                 selectedCoords={drop}
+                onRequestMapPicker={() => setMapPickerTarget({ kind: "drop" })}
                 onClear={() => {
                   setDrop(null);
                   setDropText("");
@@ -656,6 +674,9 @@ export default function OutstationBookingModalCard({
                       allowMapModal={true}
                       compact={true}
                       selectedCoords={s.data}
+                      onRequestMapPicker={() =>
+                        setMapPickerTarget({ kind: "stop", stopId: s.id, index: idx })
+                      }
                       onClear={() =>
                         setStops((prev) =>
                           prev.map((item) =>
@@ -950,6 +971,59 @@ export default function OutstationBookingModalCard({
             Checkout
           </Button>
         </div>
+      </div>
+
+      {mapPickerTarget && (() => {
+        const stopItem =
+          mapPickerTarget.kind === "stop"
+            ? stops.find((st) => st.id === mapPickerTarget.stopId)
+            : null;
+        const pickerTitle =
+          mapPickerTarget.kind === "pickup"
+            ? "Pick Pickup Location"
+            : mapPickerTarget.kind === "drop"
+            ? `Pick Drop in ${toCity}`
+            : `Pick Stop ${mapPickerTarget.index + 1}`;
+        const initialCoords =
+          mapPickerTarget.kind === "pickup"
+            ? pickup
+            : mapPickerTarget.kind === "drop"
+            ? drop
+            : stopItem?.data ?? null;
+
+        return (
+          <div className="flex-1 min-w-0">
+            <InlineMapPickerPanel
+              key={
+                mapPickerTarget.kind === "stop"
+                  ? `stop-${mapPickerTarget.stopId}`
+                  : mapPickerTarget.kind
+              }
+              title={pickerTitle}
+              initialCoords={initialCoords}
+              onCancel={() => setMapPickerTarget(null)}
+              onConfirm={(loc) => {
+                if (mapPickerTarget.kind === "pickup") {
+                  setPickup(loc);
+                  setPickupText(loc.address);
+                } else if (mapPickerTarget.kind === "drop") {
+                  setDrop(loc);
+                  setDropText(loc.address);
+                } else {
+                  setStops((prev) =>
+                    prev.map((item) =>
+                      item.id === mapPickerTarget.stopId
+                        ? { ...item, text: loc.address, data: loc }
+                        : item
+                    )
+                  );
+                }
+                setMapPickerTarget(null);
+              }}
+            />
+          </div>
+        );
+      })()}
       </div>
     </div>
   );

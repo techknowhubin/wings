@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "@/lib/maplibreWorker";
 import { loadGoogleMaps, isWithinCityArea, HYDERABAD_BBOX, BANGALORE_BBOX } from "@/lib/googleMaps";
 import { getOlaMapsRenderConfig, olaAutocomplete, olaPlaceDetails, olaReverseGeocode } from "@/lib/olaMaps";
 
@@ -39,6 +40,7 @@ interface LocationAutocompleteProps {
   allowMapModal?: boolean;
   compact?: boolean;
   selectedCoords?: { lat: number; lng: number; address?: string } | null;
+  onRequestMapPicker?: () => void;
   onClear?: () => void;
   onError?: (error: string | null) => void;
 }
@@ -241,6 +243,7 @@ export default function LocationAutocomplete({
   allowMapModal = false,
   compact = false,
   selectedCoords = null,
+  onRequestMapPicker,
   onClear,
   onError,
 }: LocationAutocompleteProps) {
@@ -1258,7 +1261,13 @@ export default function LocationAutocomplete({
           {allowMapModal && (
             <button
               type="button"
-              onClick={() => setMapModalOpen(true)}
+              onClick={() => {
+                if (onRequestMapPicker) {
+                  onRequestMapPicker();
+                } else {
+                  setMapModalOpen(true);
+                }
+              }}
               title="Pick on Map"
               aria-label="Pick on Map"
               className={

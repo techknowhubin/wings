@@ -36,8 +36,8 @@ import { getReferralCode, clearReferral } from "@/lib/referral";
 
 import { createNotification } from "@/lib/supabase-helpers";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
-import { DatePickerPopover } from "@/components/DatePickerPopover";
-import { CabTimeSlotPicker } from "@/components/CabTimeSlotPicker";
+import { DatePickerPopover } from "@/components/ui/date-picker";
+import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import {
   DEFAULT_CAB_TIMING_SETTINGS,
   getFilteredCabTimeSlots,

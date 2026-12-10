@@ -6,6 +6,8 @@ import {
   ArrowUpDown,
   BadgeCheck,
   Car,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Compass,
   FileText,
@@ -133,6 +135,15 @@ const CAB_FEATURES = [
 
 interface PremiumCabsSplitShowcaseProps {
   rightColumnExtra?: ReactNode;
+  customSlides?: PremiumCabSlideItem[];
+  rightColumnBelowSlider?: ReactNode;
+  showRightFeaturesAndRules?: boolean;
+  showSlideshowOnMobile?: boolean;
+  stickyLeftCard?: boolean;
+  cardBadgeText?: string;
+  fullWidthDesktop?: boolean;
+  cardOnRight?: boolean;
+  preserveSlideAspectRatio?: boolean;
 }
 
 function TransparentCarImg({
@@ -166,6 +177,15 @@ function TransparentCarImg({
 
 export default function PremiumCabsSplitShowcase({
   rightColumnExtra,
+  customSlides,
+  rightColumnBelowSlider,
+  showRightFeaturesAndRules = true,
+  showSlideshowOnMobile = false,
+  stickyLeftCard = true,
+  cardBadgeText = "Instant Quote",
+  fullWidthDesktop = false,
+  cardOnRight = false,
+  preserveSlideAspectRatio = false,
 }: PremiumCabsSplitShowcaseProps = {}) {
   const navigate = useNavigate();
   const { selectedCity: _contextCity } = useCity();
@@ -223,8 +243,13 @@ export default function PremiumCabsSplitShowcase({
   const sliderCfg = fareSettings.premium_cabs_slider ?? DEFAULT_PREMIUM_CABS_SLIDER;
 
   const activeSlides = useMemo<ResolvedSlideItem[]>(() => {
-    const enabled = (sliderCfg.slides ?? []).filter((s) => s.enabled !== false);
-    const source = enabled.length > 0 ? enabled : DEFAULT_PREMIUM_CABS_SLIDER.slides;
+    const source =
+      customSlides && customSlides.length > 0
+        ? customSlides.filter((s) => s.enabled !== false)
+        : (() => {
+            const enabled = (sliderCfg.slides ?? []).filter((s) => s.enabled !== false);
+            return enabled.length > 0 ? enabled : DEFAULT_PREMIUM_CABS_SLIDER.slides;
+          })();
     return source.map((s) => ({
       ...s,
       src:
@@ -233,7 +258,7 @@ export default function PremiumCabsSplitShowcase({
         FALLBACK_SLIDE_BY_SERVICE[s.service] ||
         airportCabsOriginalImg,
     }));
-  }, [sliderCfg.slides]);
+  }, [customSlides, sliderCfg.slides]);
 
   // Auto-advance desktop slideshow using configured interval
   useEffect(() => {
@@ -945,12 +970,32 @@ export default function PremiumCabsSplitShowcase({
 
   return (
     <section className="w-full pt-4 pb-6 md:pt-6 md:pb-10">
-      <div className="container mx-auto px-3 sm:px-4 max-w-7xl">
-        <div className="grid grid-cols-1 lg:grid-cols-[385px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)] gap-5 lg:gap-7 items-start">
+      <div
+        className={
+          fullWidthDesktop
+            ? "w-[94%] sm:w-[92%] lg:w-[90%] max-w-[1640px] mx-auto"
+            : "container mx-auto px-3 sm:px-4 max-w-7xl"
+        }
+      >
+        <div
+          className={`grid grid-cols-1 ${
+            cardOnRight
+              ? "lg:grid-cols-[minmax(0,1fr)_385px] xl:grid-cols-[minmax(0,1fr)_410px]"
+              : "lg:grid-cols-[385px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]"
+          } gap-5 lg:gap-7 items-start`}
+        >
           {/* ═══════════════════════════════════════════════════════════════
-              LEFT COLUMN: STICKY COMPACT BOOKING CARD (OUTSTATION BASELINE HEIGHT)
+              BOOKING CARD COLUMN (LEFT BY DEFAULT, RIGHT WHEN cardOnRight=true)
              ═══════════════════════════════════════════════════════════════ */}
-          <div className="w-full max-w-md mx-auto lg:max-w-none lg:sticky lg:top-[104px] xl:top-[108px] lg:max-h-[calc(100dvh-116px)] lg:overflow-y-auto hide-scrollbar rounded-[22px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-2 shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)]">
+          <div
+            className={`w-full max-w-md mx-auto lg:max-w-none rounded-[22px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-2 shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)] ${
+              cardOnRight ? "order-2 lg:order-2" : ""
+            } ${
+              stickyLeftCard
+                ? "lg:sticky lg:top-[104px] xl:top-[108px] lg:max-h-[calc(100dvh-116px)] lg:overflow-y-auto hide-scrollbar"
+                : ""
+            }`}
+          >
             {/* Header + Segmented Pill Switcher */}
             <div className="px-1 pt-0.5 pb-1.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -961,7 +1006,7 @@ export default function PremiumCabsSplitShowcase({
                   variant="secondary"
                   className="bg-white/15 text-[#E5F76D] border-0 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
                 >
-                  Instant Quote
+                  {cardBadgeText}
                 </Badge>
               </div>
 
@@ -1465,30 +1510,97 @@ export default function PremiumCabsSplitShowcase({
           </div>
 
           {/* ═══════════════════════════════════════════════════════════════
-              RIGHT COLUMN: CORNER-ROUNDED SLIDESHOW (DESKTOP ONLY)
-                            + SERVICE DETAILS, CAB FEATURES & BOOKING RULES
+              SLIDESHOW & DETAILS COLUMN (RIGHT BY DEFAULT, LEFT WHEN cardOnRight=true)
              ═══════════════════════════════════════════════════════════════ */}
-          <div className="space-y-6 min-w-0">
-            {/* Corner-Rounded Image Slideshow — HIDDEN ON MOBILE DEVICES (< lg) */}
-            <div className="hidden lg:block relative rounded-3xl overflow-hidden border border-border/60 shadow-medium h-[420px] xl:h-[460px] bg-muted">
+          <div className={`space-y-5 min-w-0 ${cardOnRight ? "order-1 lg:order-1" : ""}`}>
+            {/* Image Slideshow — preserves natural aspect ratio when preserveSlideAspectRatio=true */}
+            <div
+              className={`${
+                showSlideshowOnMobile ? "block" : "hidden lg:block"
+              } relative w-full ${
+                preserveSlideAspectRatio
+                  ? "rounded-2xl overflow-hidden border border-border/50 shadow-medium bg-muted"
+                  : `rounded-3xl overflow-hidden border border-border/60 shadow-medium ${
+                      fullWidthDesktop
+                        ? "h-[240px] sm:h-[340px] lg:h-[470px] xl:h-[520px]"
+                        : showSlideshowOnMobile
+                        ? "h-[240px] sm:h-[320px] lg:h-[400px] xl:h-[430px]"
+                        : "h-[420px] xl:h-[460px]"
+                    } bg-muted`
+              }`}
+            >
+              {preserveSlideAspectRatio && (
+                <img
+                  src={activeSlide.src}
+                  alt=""
+                  aria-hidden="true"
+                  className="w-full h-auto block opacity-0 pointer-events-none select-none"
+                />
+              )}
+
               <AnimatePresence mode="sync">
                 <motion.img
                   key={activeSlide.id}
                   src={activeSlide.src}
                   alt={activeSlide.alt}
-                  initial={{ opacity: 0, scale: 1.03 }}
-                  animate={{ opacity: 1, scale: 1 }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.7, ease: "easeOut" }}
-                  className="absolute inset-0 w-full h-full object-cover object-center"
+                  className={`absolute inset-0 w-full h-full ${
+                    preserveSlideAspectRatio ? "object-fill" : "object-cover object-center"
+                  }`}
                 />
               </AnimatePresence>
 
-              {/* Soft vignette for crisp foreground pills */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent pointer-events-none" />
+              {/* Soft vignette for foreground pills (skipped on full-banner natural-aspect slider) */}
+              {!preserveSlideAspectRatio && (
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent pointer-events-none" />
+              )}
+
+              {activeSlides.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSlideIdx((prev) => (prev - 1 + activeSlides.length) % activeSlides.length)
+                    }
+                    aria-label="Previous slide"
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 z-10 bg-black/30 hover:bg-black/50 text-white rounded-full p-2 backdrop-blur-sm transition-all"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSlideIdx((prev) => (prev + 1) % activeSlides.length)}
+                    aria-label="Next slide"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 z-10 bg-black/30 hover:bg-black/50 text-white rounded-full p-2 backdrop-blur-sm transition-all"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </>
+              )}
+
+              {/* Subtle bottom-center dots on natural-aspect banner slider */}
+              {preserveSlideAspectRatio && activeSlides.length > 1 && (
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex gap-2">
+                  {activeSlides.map((slide, idx) => (
+                    <button
+                      key={`dot-${slide.id}`}
+                      type="button"
+                      onClick={() => setSlideIdx(idx)}
+                      aria-label={`Go to slide ${idx + 1}`}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        idx === slideIdx ? "w-6 bg-white" : "w-2 bg-white/50 hover:bg-white/75"
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
 
               {/* Bottom-Left Service Pill Buttons & Optional Custom Slide CTA */}
-              {(sliderCfg.show_service_pills || Boolean(activeSlide.ctaLabel?.trim())) && (
+              {!preserveSlideAspectRatio &&
+                (sliderCfg.show_service_pills || Boolean(activeSlide.ctaLabel?.trim())) && (
                 <div className="absolute left-5 bottom-5 flex flex-wrap items-center gap-2 z-10 max-w-[60%]">
                   {sliderCfg.show_service_pills &&
                     activeSlides.map((slide, idx) => {
@@ -1522,7 +1634,7 @@ export default function PremiumCabsSplitShowcase({
               )}
 
               {/* Bottom-Right Frosted Thumbnail Carousel Dock */}
-              {sliderCfg.show_thumbnails && activeSlides.length > 1 && (
+              {!preserveSlideAspectRatio && sliderCfg.show_thumbnails && activeSlides.length > 1 && (
                 <div className="absolute right-5 bottom-5 z-10 rounded-2xl bg-black/35 backdrop-blur-md border border-white/25 p-1.5 flex items-center gap-1.5 shadow-lg">
                   {activeSlides.slice(0, 5).map((slide, idx) => {
                     const active = idx === slideIdx;
@@ -1563,56 +1675,62 @@ export default function PremiumCabsSplitShowcase({
               </p>
             </div>
 
-            {/* Cab Features 3-Column Icon Grid (matching screenshot's Hotel Feature section) */}
-            <div className="pt-4 border-t border-border/80 space-y-4">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">
-                Cab Features
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-y-4 gap-x-6">
-                {CAB_FEATURES.map((feat) => (
-                  <div key={feat.label} className="flex items-center gap-2.5 text-sm text-foreground/90">
-                    <feat.icon className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] shrink-0" />
-                    <span className="font-medium text-xs sm:text-sm">{feat.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            {rightColumnBelowSlider}
 
-            {/* Booking Rules Section (matching screenshot's Booking Rules footer row) */}
-            <div className="pt-4 border-t border-border/80 space-y-3">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">
-                Booking Rules &amp; Terms
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-muted-foreground">
-                <div className="flex items-start gap-2">
-                  <Clock className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
-                  <span>
-                    Minimum advance notice: {timingSettings.min_advance_hours} hours prior to pickup
-                  </span>
+            {showRightFeaturesAndRules && (
+              <>
+                {/* Cab Features 3-Column Icon Grid (matching screenshot's Hotel Feature section) */}
+                <div className="pt-4 border-t border-border/80 space-y-4">
+                  <h2 className="text-base sm:text-lg font-bold text-foreground">
+                    Cab Features
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-y-4 gap-x-6">
+                    {CAB_FEATURES.map((feat) => (
+                      <div key={feat.label} className="flex items-center gap-2.5 text-sm text-foreground/90">
+                        <feat.icon className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                        <span className="font-medium text-xs sm:text-sm">{feat.label}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex items-start gap-2">
-                  <Route className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
-                  <span>
-                    Outstation minimum: {fareSettings.min_km_per_day} km/day + ₹
-                    {fareSettings.driver_bata_per_day}/day driver allowance
-                  </span>
+
+                {/* Booking Rules Section (matching screenshot's Booking Rules footer row) */}
+                <div className="pt-4 border-t border-border/80 space-y-3">
+                  <h2 className="text-base sm:text-lg font-bold text-foreground">
+                    Booking Rules &amp; Terms
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-muted-foreground">
+                    <div className="flex items-start gap-2">
+                      <Clock className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
+                      <span>
+                        Minimum advance notice: {timingSettings.min_advance_hours} hours prior to pickup
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Route className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
+                      <span>
+                        Outstation minimum: {fareSettings.min_km_per_day} km/day + ₹
+                        {fareSettings.driver_bata_per_day}/day driver allowance
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Plane className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
+                      <span>
+                        Airport pickup parking (₹
+                        {fareSettings.airport_rates.pickup_parking_charge}) included for arrival pickups
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <ShieldCheck className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
+                      <span>
+                        Night allowance (₹{fareSettings.night_charge}) applies between{" "}
+                        {fareSettings.night_start_hour}:00 and {fareSettings.night_end_hour}:00 hrs
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-start gap-2">
-                  <Plane className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
-                  <span>
-                    Airport pickup parking (₹
-                    {fareSettings.airport_rates.pickup_parking_charge}) included for arrival pickups
-                  </span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
-                  <span>
-                    Night allowance (₹{fareSettings.night_charge}) applies between{" "}
-                    {fareSettings.night_start_hour}:00 and {fareSettings.night_end_hour}:00 hrs
-                  </span>
-                </div>
-              </div>
-            </div>
+              </>
+            )}
 
             {rightColumnExtra && (
               <div className="pt-4 space-y-10 border-t border-border/70">

@@ -13,6 +13,7 @@ import muvImg from "@/assets/muv.png";
 import suvImg from "@/assets/suv.png";
 import airportCabsImg from "@/assets/airport-cabs1.png";
 import airportCabsOriginalImg from "@/assets/airport-cabs.png";
+import outstationCabsCardImg from "@/assets/hero-outstation-cabs-1.jpg";
 import { useAuth } from "@/hooks/useAuth";
 import { Loader2, ChevronRight } from "lucide-react";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
@@ -69,12 +70,16 @@ interface LocalAirportCabsSectionProps {
   externalPrefill?: CalculatorPrefillPayload | null;
   calculatorAllowedModes?: CalculatorMode[];
   showAutomatedCalculator?: boolean;
+  hideBookButtons?: boolean;
+  showOutstationCard?: boolean;
 }
 
 export default function LocalAirportCabsSection({
   externalPrefill = null,
   calculatorAllowedModes = ["local", "airport"],
   showAutomatedCalculator = true,
+  hideBookButtons = false,
+  showOutstationCard = false,
 }: LocalAirportCabsSectionProps = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -920,23 +925,31 @@ export default function LocalAirportCabsSection({
 
   return (
     <section id="book-a-cab" className="py-6 md:py-10 px-4 scroll-mt-24">
-      <div className="w-full md:w-[90%] max-w-5xl mx-auto">
+      <div className={`w-full md:w-[90%] ${showOutstationCard ? "max-w-6xl" : "max-w-5xl"} mx-auto`}>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
           className="text-center mb-5 md:mb-7"
         >
-          <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-2">Local & Airport Transfer</h2>
+          <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-2">
+            {showOutstationCard ? "Airport, Local & Outstation Cabs" : "Local & Airport Transfer"}
+          </h2>
           <p className="text-sm md:text-base text-muted-foreground max-w-xl mx-auto">
-            Hassle-free airport drops, pickups, and local hourly rentals. Choose your vehicle and book instantly.
+            {showOutstationCard
+              ? "Seamless airport pickups, flexible local hourly rentals, and verified intercity outstation rides."
+              : "Hassle-free airport drops, pickups, and local hourly rentals. Choose your vehicle and book instantly."}
           </p>
         </motion.div>
 
         {vehicleSelectDialog}
 
-        {/* Clean 2-column responsive grid (no swipe) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+        {/* Clean responsive grid */}
+        <div
+          className={`grid grid-cols-1 ${
+            showOutstationCard ? "md:grid-cols-3" : "md:grid-cols-2"
+          } gap-4 md:gap-6`}
+        >
           {/* Airport Transfer card */}
           <div className="w-full">
             <div className="relative w-full h-[220px] sm:h-[230px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
@@ -954,13 +967,15 @@ export default function LocalAirportCabsSection({
                     ₹{(fareSettings.airport_rates?.rates?.Sedan?.base_fare || 1099).toLocaleString("en-IN")}
                   </p>
                 </div>
-                <button
-                  onClick={() => openBookingFor("Airport Transfer")}
-                  className="inline-flex items-center justify-center gap-1 bg-white/25 hover:bg-white/35 group-hover:bg-white/35 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0"
-                >
-                  <span>Book Airport Transfer</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                {!hideBookButtons && (
+                  <button
+                    onClick={() => openBookingFor("Airport Transfer")}
+                    className="inline-flex items-center justify-center gap-1 bg-white/25 hover:bg-white/35 group-hover:bg-white/35 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0"
+                  >
+                    <span>Book Airport Transfer</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -982,16 +997,46 @@ export default function LocalAirportCabsSection({
                     ₹{(fareSettings.local_rates?.Sedan?.pkg_4h_40km || 1399).toLocaleString("en-IN")}
                   </p>
                 </div>
-                <button
-                  onClick={() => openBookingFor("4 Hours Local")}
-                  className="inline-flex items-center justify-center gap-1 bg-white/25 hover:bg-white/35 group-hover:bg-white/35 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0"
-                >
-                  <span>Book Local Rental</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                {!hideBookButtons && (
+                  <button
+                    onClick={() => openBookingFor("4 Hours Local")}
+                    className="inline-flex items-center justify-center gap-1 bg-white/25 hover:bg-white/35 group-hover:bg-white/35 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0"
+                  >
+                    <span>Book Local Rental</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
+
+          {/* Outstation Cabs card (Startup Community & multi-service showcase) */}
+          {showOutstationCard && (
+            <div className="w-full">
+              <div className="relative w-full h-[220px] sm:h-[230px] md:h-[235px] rounded-2xl overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-1 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 dark:border dark:border-white/10 dark:ring-1 dark:ring-white/5 group">
+                <img
+                  src={outstationCabsCardImg}
+                  alt="Outstation Intercity Cabs"
+                  className="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#005445] text-[11px] font-bold shadow-sm">
+                  🛣️ Outstation Intercity
+                </span>
+                <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2">
+                  <div className="text-white flex items-end gap-1">
+                    <span className="text-[7.5px] sm:text-[9px] font-medium leading-[1.05] text-white/90 drop-shadow-sm shrink-0 pb-[2px] sm:pb-[3px]">
+                      Starting<br />from
+                    </span>
+                    <p className="text-[27px] sm:text-[32px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">
+                      ₹{(fareSettings.outstation_rates?.Sedan?.round_trip_per_km || 13).toLocaleString("en-IN")}
+                      <span className="text-xs sm:text-sm font-bold text-white/90 ml-0.5">/km</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {showAutomatedCalculator && (

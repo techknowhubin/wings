@@ -348,16 +348,36 @@ export default function OutstationBookingModalCard({
   const effectiveTripType: "one_way" | "round_trip" =
     fareSettings.outstation_one_way_enabled ? tripType : "round_trip";
 
+  const activeOneWayKm = routeInfo?.distanceKm ?? fallbackDistanceKm;
+  const MAX_OUTSTATION_KM_PER_DAY = 400;
+  const totalOutstationTripKm =
+    effectiveTripType === "round_trip" ? activeOneWayKm * 2 : activeOneWayKm;
+  const minRequiredDays =
+    effectiveTripType === "round_trip"
+      ? Math.max(1, Math.ceil(totalOutstationTripKm / MAX_OUTSTATION_KM_PER_DAY))
+      : 1;
+  const minReturnDate = useMemo(() => {
+    const base = travelDate || minDate;
+    return format(
+      addDays(new Date(base + "T00:00:00"), Math.max(0, minRequiredDays - 1)),
+      "yyyy-MM-dd"
+    );
+  }, [travelDate, minDate, minRequiredDays]);
+
+  useEffect(() => {
+    if (effectiveTripType === "round_trip" && returnDate < minReturnDate) {
+      setReturnDate(minReturnDate);
+    }
+  }, [effectiveTripType, minReturnDate, returnDate]);
+
   const tripDays = useMemo(() => {
     if (effectiveTripType === "one_way" || !travelDate || !returnDate) return 1;
     const diff = differenceInCalendarDays(
       new Date(returnDate + "T00:00:00"),
       new Date(travelDate + "T00:00:00")
     );
-    return Math.max(1, diff + 1);
-  }, [effectiveTripType, travelDate, returnDate]);
-
-  const activeOneWayKm = routeInfo?.distanceKm ?? fallbackDistanceKm;
+    return Math.max(minRequiredDays, diff + 1);
+  }, [effectiveTripType, travelDate, returnDate, minRequiredDays]);
 
   const breakdown = useMemo(
     () =>
@@ -708,6 +728,15 @@ export default function OutstationBookingModalCard({
           )}
         </div>
 
+        {effectiveTripType === "round_trip" && minRequiredDays > 1 && (
+          <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-800 dark:text-amber-300">
+            <Info className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              {Math.round(totalOutstationTripKm)} km round trip exceeds 400 km/day limit — minimum {minRequiredDays} days required (return auto-configured).
+            </span>
+          </div>
+        )}
+
         {/* Merged Pickup & Return Date+Time (2 Compact Side-by-Side Boxes) */}
         <div
           className={`grid gap-1.5 ${
@@ -723,7 +752,11 @@ export default function OutstationBookingModalCard({
                 value={travelDate}
                 onChange={(next) => {
                   setTravelDate(next);
-                  if (returnDate < next) setReturnDate(next);
+                  const nextMinReturn = format(
+                    addDays(new Date(next + "T00:00:00"), Math.max(0, minRequiredDays - 1)),
+                    "yyyy-MM-dd"
+                  );
+                  if (returnDate < nextMinReturn) setReturnDate(nextMinReturn);
                 }}
                 minDate={new Date(minDate + "T00:00:00")}
                 placeholder="Date"
@@ -751,7 +784,7 @@ export default function OutstationBookingModalCard({
                 <DatePickerPopover
                   value={returnDate}
                   onChange={setReturnDate}
-                  minDate={new Date(travelDate + "T00:00:00")}
+                  minDate={new Date(minReturnDate + "T00:00:00")}
                   placeholder="Date"
                   compact={true}
                   portalled={false}
@@ -769,6 +802,15 @@ export default function OutstationBookingModalCard({
             </div>
           )}
         </div>
+
+        {effectiveTripType === "round_trip" && minRequiredDays > 1 && (
+          <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-800 dark:text-amber-300">
+            <Info className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              {Math.round(totalOutstationTripKm)} km round trip exceeds 400 km/day limit — minimum {minRequiredDays} days required (return auto-configured).
+            </span>
+          </div>
+        )}
 
         {/* Transparent Car Cards + Color Dots */}
         <div className="space-y-1.5">

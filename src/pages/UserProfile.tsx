@@ -29,8 +29,9 @@ import { uploadImage } from "@/lib/r2-upload";
 import { useTheme } from "@/components/ThemeProvider";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { generateInvoicePDF } from "@/lib/invoice";
+import { generateInvoicePDF, isBookingInvoiceEligible } from "@/lib/invoice";
 import { formatOrderNumber, getChannelBadgeLabel } from "@/lib/orderNumber";
+import { getCategoryModelMeta, type OutstationCabCategory } from "@/lib/cabFleetConfig";
 import { DynamicLogo } from "@/components/DynamicLogo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO, isValid } from "date-fns";
@@ -526,8 +527,70 @@ export default function UserProfile() {
       if (bErr) throw bErr;
       if (!bookingsData) return [];
 
+      // Batch-fetch cab_bookings metadata for any cab/vehicle/outstation bookings
+      const cabBookingIds = bookingsData
+        .filter((b) => ["cab", "vehicle", "outstation", "cab_package"].includes(String(b.listing_type)))
+        .map((b) => b.id);
+      const cabBookingMap = new Map<string, any>();
+      if (cabBookingIds.length > 0) {
+        try {
+          const { data: cabRows } = await supabase
+            .from("cab_bookings")
+            .select("booking_id, pickup_location, drop_location, cab_category, booking_source, distance_km, travel_date, return_date")
+            .in("booking_id", cabBookingIds);
+          (cabRows || []).forEach((row: any) => {
+            if (row?.booking_id) cabBookingMap.set(row.booking_id, row);
+          });
+        } catch (cabErr) {
+          console.warn("[UserProfile] cab_bookings fetch failed:", cabErr);
+        }
+      }
+
       // Fetch details in parallel groups for efficiency
       const results = await Promise.all(bookingsData.map(async (b) => {
+        let parsedNotes: any = null;
+        try {
+          if (b.notes) parsedNotes = JSON.parse(b.notes);
+        } catch {
+          /* plain text notes */
+        }
+
+        if (
+          ["cab", "vehicle", "outstation", "cab_package"].includes(String(b.listing_type)) ||
+          Boolean(parsedNotes?.cabDetails) ||
+          cabBookingMap.has(b.id)
+        ) {
+          const cabDetails = parsedNotes?.cabDetails;
+          const cabRow = cabBookingMap.get(b.id);
+          const pickup = cabDetails?.pickup_location || cabRow?.pickup_location || "";
+          const drop = cabDetails?.drop_location || cabRow?.drop_location || "";
+          const rawCabType = String(cabDetails?.cab_type || cabRow?.cab_category || "Sedan");
+          const matchedCategory: OutstationCabCategory =
+            rawCabType === "MUV" || rawCabType === "SUV" || rawCabType === "Tempo Traveller" || rawCabType === "Urbania"
+              ? rawCabType
+              : "Sedan";
+          const source = cabDetails?.booking_source || cabRow?.booking_source || parsedNotes?.orderServiceType || "";
+          const title =
+            cabDetails?.package_name
+              ? `${cabDetails.package_name}${rawCabType ? ` (${rawCabType})` : ""}`
+              : cabDetails?.booking_type
+              ? cabDetails.booking_type
+              : pickup && drop
+              ? `${pickup} → ${drop}${rawCabType ? ` (${rawCabType})` : ""}`
+              : source === "cab_package"
+              ? `Cab Package (${rawCabType})`
+              : source === "outstation_cab" || source === "outstation"
+              ? `Outstation Cab (${rawCabType})`
+              : `Cab Booking (${rawCabType})`;
+
+          return {
+            ...b,
+            listing_title: title,
+            listing_image: getCategoryModelMeta(null, matchedCategory).img,
+            listing_location: pickup && drop ? `${pickup} → ${drop}` : pickup || drop || "Bengaluru",
+          };
+        }
+
         let table = "";
         if (b.listing_type === "stay") table = "stays";
         else if (b.listing_type === "car") table = "cars";
@@ -815,6 +878,7 @@ export default function UserProfile() {
     pending: "bg-yellow-100 text-yellow-700 border-yellow-200 dark:bg-yellow-950/40 dark:text-yellow-400 dark:border-yellow-800",
     completed: "bg-green-100 text-green-800 border-green-200 dark:bg-green-950/40 dark:text-green-400 dark:border-green-800",
     cancelled: "bg-destructive/10 text-destructive border-destructive/20",
+    failed: "bg-destructive/10 text-destructive border-destructive/20",
   };
 
   return (
@@ -1410,8 +1474,16 @@ export default function UserProfile() {
                                         {booking.booking_ref || booking.id}
                                       </p>
                                     </div>
-                                    <Badge variant="outline" className={cn("text-[10px] capitalize shrink-0", statusColor[booking.booking_status] || "bg-muted text-muted-foreground")}>
-                                      {booking.booking_status}
+                                    <Badge
+                                      variant="outline"
+                                      className={cn(
+                                        "text-[10px] capitalize shrink-0",
+                                        booking.payment_status === "failed"
+                                          ? statusColor.failed
+                                          : statusColor[booking.booking_status] || "bg-muted text-muted-foreground"
+                                      )}
+                                    >
+                                      {booking.payment_status === "failed" ? "Payment Failed" : booking.booking_status}
                                     </Badge>
                                   </div>
                                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-muted-foreground">
@@ -1651,25 +1723,35 @@ export default function UserProfile() {
                             </div>
 
                             <Separator />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="w-full gap-2"
-                              onClick={() =>
-                                generateInvoicePDF({
-                                  ...selectedBooking,
-                                  service_title: selectedBooking.listing_title,
-                                  base_amount:
-                                    selectedBooking.base_amount ??
-                                    Number(selectedBooking.total_price || 0) + Number(selectedBooking.wing_credits_used || 0),
-                                  wing_credits_used: Number(selectedBooking.wing_credits_used || 0),
-                                  final_amount: Number(selectedBooking.total_price || 0),
-                                })
-                              }
-                            >
-                              <FileText className="h-4 w-4" />
-                              Download GST Invoice
-                            </Button>
+                            {isBookingInvoiceEligible(selectedBooking) ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="w-full gap-2"
+                                onClick={() =>
+                                  generateInvoicePDF({
+                                    ...selectedBooking,
+                                    service_title: selectedBooking.listing_title,
+                                    base_amount:
+                                      selectedBooking.base_amount ??
+                                      Number(selectedBooking.total_price || 0) + Number(selectedBooking.wing_credits_used || 0),
+                                    wing_credits_used: Number(selectedBooking.wing_credits_used || 0),
+                                    final_amount: Number(selectedBooking.total_price || 0),
+                                  })
+                                }
+                              >
+                                <FileText className="h-4 w-4" />
+                                Download GST Invoice
+                              </Button>
+                            ) : (
+                              <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                                GST invoice is generated only after payment is confirmed (current payment status:{" "}
+                                <span className="font-semibold capitalize text-foreground">
+                                  {selectedBooking.payment_status || "pending"}
+                                </span>
+                                ).
+                              </div>
+                            )}
 
                             {/* Booking ID and Actions */}
                             <div className="pt-3 border-t border-border flex flex-col gap-3">
@@ -1693,20 +1775,25 @@ export default function UserProfile() {
                                       View Package
                                     </Button>
                                   )}
-                                  {!selectedBooking.is_package_booking && (selectedBooking.booking_status === "pending" || selectedBooking.booking_status === "confirmed") && !isModifyingDates && (
+                                  {!selectedBooking.is_package_booking &&
+                                    selectedBooking.payment_status !== "failed" &&
+                                    (selectedBooking.booking_status === "pending" || selectedBooking.booking_status === "confirmed") &&
+                                    !isModifyingDates && (
                                     <>
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-8 text-xs border-primary text-primary-text hover:bg-primary/5"
-                                        onClick={() => {
-                                          setNewStartDate(new Date(selectedBooking.start_date));
-                                          setNewEndDate(new Date(selectedBooking.end_date));
-                                          setIsModifyingDates(true);
-                                        }}
-                                      >
-                                        Modify Dates
-                                      </Button>
+                                      {!["cab", "vehicle", "outstation", "cab_package"].includes(String(selectedBooking.listing_type)) && (
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-8 text-xs border-primary text-primary-text hover:bg-primary/5"
+                                          onClick={() => {
+                                            setNewStartDate(new Date(selectedBooking.start_date));
+                                            setNewEndDate(new Date(selectedBooking.end_date));
+                                            setIsModifyingDates(true);
+                                          }}
+                                        >
+                                          Modify Dates
+                                        </Button>
+                                      )}
                                       <Button
                                         variant="destructive"
                                         size="sm"

@@ -357,6 +357,19 @@ const CabFareCard = ({
   // Distance values — auto-calculated live road distance on split cards, falling back to sheet KM
   const numericDistance = autoDistanceKm ?? (parseInt(distance) || 300);
   const roundTripDistance = numericDistance * 2;             // round trip = one-way × 2
+  const minRoundTripDays = Math.max(1, Math.ceil(roundTripDistance / 400));
+
+  useEffect(() => {
+    if (travelDate) {
+      const minRet = format(
+        addDays(new Date(travelDate + "T00:00:00"), Math.max(0, minRoundTripDays - 1)),
+        "yyyy-MM-dd"
+      );
+      if (!returnDate || returnDate < minRet) {
+        setReturnDate(minRet);
+      }
+    }
+  }, [travelDate, returnDate, minRoundTripDays]);
   const oneWayDistance = numericDistance;                    // one-way = as-is from sheet
   const bufferDistance = roundTripBufferKm && roundTripBufferKm > 0 ? roundTripBufferKm : 50;
   const oneWayBuffer = oneWayBufferKm && oneWayBufferKm > 0 ? oneWayBufferKm : bufferDistance;
@@ -375,7 +388,7 @@ const CabFareCard = ({
     calculateOutstationFare({
       oneWayDistanceKm: numericDistance,
       tripType: trip,
-      days: 1,
+      days: trip === "round_trip" ? minRoundTripDays : 1,
       pickupTime: travelTime || "08:00",
       category: cat,
       settings: effectiveFareSettings,

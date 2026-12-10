@@ -34,7 +34,19 @@ async function loadLogoPng(src: string): Promise<{ dataUrl: string; aspect: numb
   });
 }
 
+export function isBookingInvoiceEligible(booking: any): boolean {
+  if (!booking) return false;
+  const payStatus = String(booking.payment_status || "").toLowerCase().trim();
+  const bookStatus = String(booking.booking_status || "").toLowerCase().trim();
+  const isPaid = ["paid", "completed", "captured", "success"].includes(payStatus);
+  const isConfirmed = ["confirmed", "completed"].includes(bookStatus);
+  return isPaid && isConfirmed;
+}
+
 export async function generateInvoicePDF(booking: any) {
+  if (!isBookingInvoiceEligible(booking)) {
+    throw new Error("GST invoice is only available after payment is confirmed.");
+  }
   const doc = new jsPDF();
 
   // Fetch company GSTIN, state & invoice template from GLOBAL gst_settings if not already attached

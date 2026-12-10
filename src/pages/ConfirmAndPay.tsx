@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { format } from "date-fns";
+import { addDays, differenceInCalendarDays, format } from "date-fns";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Marquee from "@/components/Marquee";
@@ -12,13 +12,46 @@ import { toast } from "sonner";
 import { initiateRazorpayPayment } from "@/lib/razorpay";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { CalendarDays, CreditCard, MapPin, Plus, Receipt, ShieldCheck, Trash2, UserPlus, UserRound, X, Wallet, Ticket } from "lucide-react";
+import {
+  CalendarDays,
+  Clock,
+  CreditCard,
+  Edit3,
+  Info,
+  MapPin,
+  Plus,
+  Receipt,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  UserRound,
+  Users,
+  X,
+  Wallet,
+  Ticket,
+} from "lucide-react";
 import type { BookingDetails } from "@/types/booking";
 import type { CouponOffer } from "@/lib/discounts";
 import { getReferralCode, clearReferral } from "@/lib/referral";
 
 import { createNotification } from "@/lib/supabase-helpers";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
+import { DatePickerPopover } from "@/components/DatePickerPopover";
+import { CabTimeSlotPicker } from "@/components/CabTimeSlotPicker";
+import {
+  DEFAULT_CAB_TIMING_SETTINGS,
+  getFilteredCabTimeSlots,
+  getMinCabBookingDate,
+  type CabTimingSettings,
+} from "@/lib/cabTiming";
+import {
+  calculateCabPlatformFee,
+  calculateOutstationFare,
+  DEFAULT_CAB_FARE_SETTINGS,
+  fetchCabFareSettings,
+  type CabFareSettings,
+  type OutstationCabCategory,
+} from "@/lib/olaMaps";
 import {
   DEFAULT_ORDER_NUMBER_CONFIG,
   OrderNumberConfig,
@@ -156,6 +189,224 @@ const ConfirmAndPay = () => {
   const [orderNumberConfig, setOrderNumberConfig] = useState<OrderNumberConfig>(
     DEFAULT_ORDER_NUMBER_CONFIG
   );
+
+  // Editable Cab Trip Details (Outstation Cabs & Cab Packages)
+  const [editingTripDetails, setEditingTripDetails] = useState(false);
+  const [cabTimingSettings, setCabTimingSettings] = useState<CabTimingSettings>(
+    DEFAULT_CAB_TIMING_SETTINGS
+  );
+  const [cabFareSettings, setCabFareSettings] = useState<CabFareSettings>(
+    DEFAULT_CAB_FARE_SETTINGS
+  );
+
+  const isCabPackageBooking = Boolean(
+    booking?.cabDetails &&
+      ((booking.cabDetails as any).package_id ||
+        booking.cabDetails.booking_source === "cab_package")
+  );
+  const isOutstationCabBooking = Boolean(
+    booking?.cabDetails &&
+      (booking.listingType === "outstation_cab" ||
+        booking.listingType === "outstation" ||
+        booking.cabDetails.booking_source === "outstation_cab" ||
+        (booking.cabDetails.booking_source !== "local_cab" &&
+          booking.cabDetails.booking_source !== "airport_cab" &&
+          booking.listingTitle?.toLowerCase().includes("outstation")))
+  );
+  const canEditCabTripDetails = isCabPackageBooking || isOutstationCabBooking;
+
+  useEffect(() => {
+    if (!booking?.cabDetails) return;
+    let active = true;
+    (async () => {
+      try {
+        const [{ data: ps }, loadedFare] = await Promise.all([
+          supabase
+            .from("platform_settings" as any)
+            .select(
+              "same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots"
+            )
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          fetchCabFareSettings(),
+        ]);
+        if (!active) return;
+        if (ps) {
+          const p: any = ps;
+          setCabTimingSettings({
+            same_day_restrictions_enabled: p.same_day_restrictions_enabled !== false,
+            min_advance_hours: Number(p.min_advance_hours ?? 1),
+            available_time_slots: Array.isArray(p.available_time_slots)
+              ? p.available_time_slots
+              : [],
+            blocked_time_slots: Array.isArray(p.blocked_time_slots)
+              ? p.blocked_time_slots
+              : [],
+          });
+        }
+        setCabFareSettings(loadedFare);
+      } catch (err) {
+        console.warn("[ConfirmAndPay] Failed to load cab timing/fare settings:", err);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [Boolean(booking?.cabDetails)]);
+
+  const effectiveCabTiming = useMemo<CabTimingSettings>(() => {
+    if (isCabPackageBooking) {
+      return {
+        ...cabTimingSettings,
+        same_day_restrictions_enabled: true,
+        min_advance_hours: Math.max(15, cabTimingSettings.min_advance_hours ?? 15),
+      };
+    }
+    return cabTimingSettings;
+  }, [cabTimingSettings, isCabPackageBooking]);
+
+  const minCabBookingDate = useMemo(
+    () => getMinCabBookingDate(effectiveCabTiming),
+    [effectiveCabTiming]
+  );
+
+  const cabTravelDateStr = useMemo(() => {
+    const raw = booking?.cabDetails?.travel_date || booking?.startDate;
+    if (!raw) return minCabBookingDate;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    try {
+      return format(new Date(raw), "yyyy-MM-dd");
+    } catch {
+      return minCabBookingDate;
+    }
+  }, [booking?.cabDetails?.travel_date, booking?.startDate, minCabBookingDate]);
+
+  const isCabRoundTrip = useMemo(() => {
+    if (!booking?.cabDetails) return false;
+    if (booking.cabDetails.return_date) return true;
+    if (isCabPackageBooking) return Boolean((booking.cabDetails as any).return_to_pickup ?? true);
+    const titleLower = booking.listingTitle?.toLowerCase() || "";
+    return titleLower.includes("round trip") || titleLower.includes("round_trip");
+  }, [booking?.cabDetails, booking?.listingTitle, isCabPackageBooking]);
+
+  const cabTotalDistanceKm = Number(booking?.cabDetails?.distance_km || 0);
+  const minRequiredCabDays = useMemo(() => {
+    if (!isCabRoundTrip || cabTotalDistanceKm <= 0) return 1;
+    return Math.max(1, Math.ceil(cabTotalDistanceKm / 400));
+  }, [isCabRoundTrip, cabTotalDistanceKm]);
+
+  const cabReturnDateStr = useMemo(() => {
+    const raw = booking?.cabDetails?.return_date || booking?.endDate;
+    const minRet = format(
+      addDays(new Date(cabTravelDateStr + "T00:00:00"), Math.max(0, minRequiredCabDays - 1)),
+      "yyyy-MM-dd"
+    );
+    if (!raw) return minRet;
+    let formatted = minRet;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) formatted = raw;
+    else {
+      try {
+        formatted = format(new Date(raw), "yyyy-MM-dd");
+      } catch {
+        formatted = minRet;
+      }
+    }
+    return formatted < minRet ? minRet : formatted;
+  }, [booking?.cabDetails?.return_date, booking?.endDate, cabTravelDateStr, minRequiredCabDays]);
+
+  const cabPickupTimeSlots = useMemo(
+    () => getFilteredCabTimeSlots(cabTravelDateStr, effectiveCabTiming),
+    [cabTravelDateStr, effectiveCabTiming]
+  );
+
+  const updateCabTripDetails = (patch: {
+    travelDate?: string;
+    returnDate?: string;
+    pickupTime?: string;
+    travellers?: number;
+  }) => {
+    setBooking((prev) => {
+      if (!prev || !prev.cabDetails) return prev;
+      const nextTravel = patch.travelDate ?? cabTravelDateStr;
+      const minRet = format(
+        addDays(new Date(nextTravel + "T00:00:00"), Math.max(0, minRequiredCabDays - 1)),
+        "yyyy-MM-dd"
+      );
+      let nextReturn = patch.returnDate ?? cabReturnDateStr;
+      if (nextReturn < minRet) nextReturn = minRet;
+
+      const nextTime = patch.pickupTime ?? (prev.cabDetails.pickup_time || "08:00");
+      const nextTravellers =
+        patch.travellers != null
+          ? Math.max(1, Math.min(20, patch.travellers))
+          : Number((prev.cabDetails as any).travellers || 1);
+
+      const nextDays = isCabRoundTrip
+        ? Math.max(
+            minRequiredCabDays,
+            differenceInCalendarDays(
+              new Date(nextReturn + "T00:00:00"),
+              new Date(nextTravel + "T00:00:00")
+            ) + 1
+          )
+        : 1;
+
+      let nextSubtotal = prev.subtotal;
+      let nextServiceFee = prev.serviceFee;
+      let nextTotal = prev.total;
+
+      // Live recalculate fare for standard Outstation Cabs when days/dates/time change
+      if (!isCabPackageBooking && isOutstationCabBooking && Number(prev.cabDetails.distance_km) > 0) {
+        const oneWayKm = isCabRoundTrip
+          ? Math.round(Number(prev.cabDetails.distance_km) / 2)
+          : Number(prev.cabDetails.distance_km);
+        const rawCat = String(prev.cabDetails.cab_type || "Sedan");
+        const category: OutstationCabCategory =
+          rawCat === "MUV" || rawCat === "SUV" || rawCat === "Tempo Traveller" || rawCat === "Urbania"
+            ? rawCat
+            : "Sedan";
+        const breakdown = calculateOutstationFare({
+          oneWayDistanceKm: Math.max(1, oneWayKm),
+          tripType: isCabRoundTrip ? "round_trip" : "one_way",
+          days: nextDays,
+          pickupTime: nextTime,
+          travelDate: nextTravel,
+          returnDate: isCabRoundTrip ? nextReturn : undefined,
+          category,
+          settings: cabFareSettings,
+        });
+        nextSubtotal = breakdown.totalFare;
+        nextServiceFee = calculateCabPlatformFee(breakdown.totalFare, cabFareSettings, "outstation");
+        nextTotal = nextSubtotal + nextServiceFee;
+      }
+
+      const nextUnitLabel = isCabPackageBooking
+        ? `${nextDays} Day${nextDays > 1 ? "s" : ""}${nextDays > 1 ? ` / ${nextDays - 1} Night${nextDays - 1 > 1 ? "s" : ""}` : ""}`
+        : isCabRoundTrip
+        ? `${nextDays} Day${nextDays > 1 ? "s" : ""} Round Trip`
+        : prev.unitLabel;
+
+      return {
+        ...prev,
+        startDate: new Date(nextTravel + "T00:00:00").toISOString(),
+        endDate: new Date((isCabRoundTrip ? nextReturn : nextTravel) + "T00:00:00").toISOString(),
+        unitLabel: nextUnitLabel,
+        subtotal: nextSubtotal,
+        serviceFee: nextServiceFee,
+        total: nextTotal,
+        cabDetails: {
+          ...prev.cabDetails,
+          travel_date: nextTravel,
+          return_date: isCabRoundTrip ? nextReturn : undefined,
+          pickup_time: nextTime,
+          fare_amount: nextTotal,
+          platform_fee: nextServiceFee,
+          ...( { days: nextDays, travellers: nextTravellers } as any ),
+        },
+      };
+    });
+  };
 
   useEffect(() => {
     async function fetchPlatformCommissionAndWallet() {
@@ -1114,57 +1365,103 @@ const ConfirmAndPay = () => {
     <div className="min-h-screen flex flex-col">
       <Marquee />
       <Header />
-      <main className="max-w-7xl mx-auto w-full px-4 py-10 flex-grow">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <main className="max-w-7xl mx-auto w-full px-3 sm:px-4 py-5 sm:py-10 flex-grow">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
           {/* Left — Review & Customer Details */}
-          <Card className="lg:col-span-2 rounded-2xl border-border shadow-sm bg-white dark:bg-card p-6">
-            <h1 className="text-3xl font-bold text-foreground mb-1">Review your items</h1>
-            <p className="text-sm text-muted-foreground mb-5">
+          <Card className="lg:col-span-2 rounded-2xl border-border shadow-sm bg-white dark:bg-card p-4 sm:p-6">
+            <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-1">Review your items</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground mb-4 sm:mb-5">
               Please carefully review the dates and details before completing payment.
             </p>
 
             {/* Listing Summary */}
-            <div className="rounded-2xl border border-border bg-background p-4 mb-5">
-              <div className="flex items-start gap-3">
-                {/* Car image */}
-                <div className="h-20 w-28 sm:h-28 sm:w-36 rounded-xl overflow-hidden border border-border bg-white shrink-0 flex items-center justify-center">
+            <div className="rounded-2xl border border-border bg-background p-3.5 sm:p-4 mb-5">
+              <div className={`flex ${isCabPackageBooking ? "flex-col sm:flex-row" : "items-start"} gap-3.5 sm:gap-4`}>
+                {/* Listing / Cab / Package Image */}
+                <div
+                  className={
+                    isCabPackageBooking
+                      ? "w-full h-44 sm:h-28 sm:w-44 rounded-xl overflow-hidden border border-border bg-muted shrink-0"
+                      : "h-20 w-28 sm:h-28 sm:w-36 rounded-xl overflow-hidden border border-border bg-white shrink-0 flex items-center justify-center"
+                  }
+                >
                   {booking.listingImage ? (
                     <img
                       src={booking.listingImage}
                       alt={booking.listingTitle}
-                      className="h-full w-full object-contain mix-blend-multiply"
+                      className={
+                        isCabPackageBooking
+                          ? "h-full w-full object-cover"
+                          : "h-full w-full object-contain mix-blend-multiply"
+                      }
                     />
                   ) : null}
                 </div>
 
                 {/* Details */}
                 <div className="flex-1 min-w-0 flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-sm sm:text-lg font-semibold text-foreground leading-snug">{booking.listingTitle}</p>
-                    <p className="text-xs sm:text-sm text-muted-foreground mt-1 flex items-center gap-1">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm sm:text-lg font-semibold text-foreground leading-snug">
+                        {booking.listingTitle}
+                      </p>
+                      {canEditCabTripDetails && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditingTripDetails((v) => !v)}
+                          className="h-7 px-2.5 rounded-full text-[11px] font-semibold gap-1 shrink-0"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          {editingTripDetails ? "Done" : "Edit Trip"}
+                        </Button>
+                      )}
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-muted-foreground mt-1 flex items-center gap-1.5">
                       <CalendarDays className="h-3.5 w-3.5 text-accent shrink-0" />
-                      {stayDates}
+                      <span>{stayDates}</span>
+                      {booking.unitLabel && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-secondary text-foreground">
+                          {booking.unitLabel}
+                        </span>
+                      )}
                     </p>
+
                     {booking.cabDetails && (
-                      <>
-                        <p className="text-xs sm:text-sm font-medium text-foreground mt-1">
+                      <div className="mt-1.5 space-y-1">
+                        <p className="text-xs sm:text-sm font-medium text-foreground break-words">
                           📍 {booking.cabDetails.pickup_location} → {booking.cabDetails.drop_location}
                         </p>
-                        {booking.cabDetails.pickup_time && (
-                          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 flex items-center gap-1">
-                            🕐 Pickup at {booking.cabDetails.pickup_time}
-                          </p>
-                        )}
-                      </>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          {booking.cabDetails.pickup_time && (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-accent" />
+                              Pickup at {booking.cabDetails.pickup_time}
+                            </span>
+                          )}
+                          {Number(booking.cabDetails.distance_km) > 0 && (
+                            <span>• {Math.round(Number(booking.cabDetails.distance_km))} km</span>
+                          )}
+                          {Number((booking.cabDetails as any).travellers) > 0 && (
+                            <span className="inline-flex items-center gap-1">
+                              <Users className="h-3 w-3" />
+                              {(booking.cabDetails as any).travellers} Travellers
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     )}
+
                     {/* Total — shown below on mobile only */}
-                    <p className="sm:hidden text-sm font-bold text-foreground mt-2">
+                    <p className="sm:hidden text-sm font-bold text-foreground mt-2.5">
                       Total — {booking.currencySymbol}{formatAmount(booking.total)}
                     </p>
                   </div>
 
                   {/* Total — shown on the right on desktop only */}
-                  <div className="hidden sm:block text-right shrink-0">
+                  <div className="hidden sm:block text-right shrink-0 pl-2">
                     <p className="text-xs text-muted-foreground">Total</p>
                     <p className="text-2xl font-bold text-foreground whitespace-nowrap">
                       {booking.currencySymbol}{formatAmount(booking.total)}
@@ -1172,6 +1469,109 @@ const ConfirmAndPay = () => {
                   </div>
                 </div>
               </div>
+
+              {/* Inline Editable Trip Details for Outstation Cabs & Cab Packages */}
+              {canEditCabTripDetails && editingTripDetails && (
+                <div className="mt-4 pt-3.5 border-t border-border space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <div className="rounded-xl border border-border bg-secondary/20 px-3 py-2 space-y-1">
+                      <Label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                        Pickup Date
+                      </Label>
+                      <DatePickerPopover
+                        value={cabTravelDateStr}
+                        onChange={(next) => updateCabTripDetails({ travelDate: next })}
+                        minDate={new Date(minCabBookingDate + "T00:00:00")}
+                        placeholder="Pickup date"
+                        compact={true}
+                      />
+                    </div>
+
+                    <div className="rounded-xl border border-border bg-secondary/20 px-3 py-2 space-y-1">
+                      <Label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                        Pickup Time
+                      </Label>
+                      <CabTimeSlotPicker
+                        value={booking?.cabDetails?.pickup_time || "08:00"}
+                        onChange={(next) => updateCabTripDetails({ pickupTime: next })}
+                        slots={cabPickupTimeSlots}
+                        placeholder="Select time"
+                        compact={true}
+                      />
+                    </div>
+
+                    {isCabRoundTrip && (
+                      <div className="rounded-xl border border-border bg-secondary/20 px-3 py-2 space-y-1">
+                        <Label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                          Return Date
+                        </Label>
+                        <DatePickerPopover
+                          value={cabReturnDateStr}
+                          onChange={(next) => updateCabTripDetails({ returnDate: next })}
+                          minDate={addDays(
+                            new Date(cabTravelDateStr + "T00:00:00"),
+                            Math.max(0, minRequiredCabDays - 1)
+                          )}
+                          placeholder="Return date"
+                          compact={true}
+                        />
+                      </div>
+                    )}
+
+                    <div className="rounded-xl border border-border bg-secondary/20 px-3 py-2 space-y-1">
+                      <Label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                        Travellers
+                      </Label>
+                      <div className="flex items-center justify-between gap-2 h-7">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-7 w-7 rounded-lg"
+                          onClick={() =>
+                            updateCabTripDetails({
+                              travellers: Math.max(
+                                1,
+                                Number((booking?.cabDetails as any)?.travellers || 1) - 1
+                              ),
+                            })
+                          }
+                        >
+                          -
+                        </Button>
+                        <span className="text-sm font-semibold text-foreground">
+                          {Number((booking?.cabDetails as any)?.travellers || 1)}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-7 w-7 rounded-lg"
+                          onClick={() =>
+                            updateCabTripDetails({
+                              travellers: Math.min(
+                                20,
+                                Number((booking?.cabDetails as any)?.travellers || 1) + 1
+                              ),
+                            })
+                          }
+                        >
+                          +
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {isCabRoundTrip && minRequiredCabDays > 1 && (
+                    <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                      <Info className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span>
+                        {Math.round(cabTotalDistanceKm)} km trip exceeds 400 km/day driver limit — minimum {minRequiredCabDays} days required.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Primary Customer Details */}
@@ -1417,7 +1817,7 @@ const ConfirmAndPay = () => {
           </Card>
 
           {/* Right — Checkout Summary */}
-          <Card className="rounded-2xl border-border shadow-sm bg-white dark:bg-card p-6 h-fit">
+          <Card className="rounded-2xl border-border shadow-sm bg-white dark:bg-card p-4 sm:p-6 h-fit lg:sticky lg:top-24">
             <h2 className="text-xl font-semibold text-foreground mb-4">Checkout Summary</h2>
 
             {/* Wing Credits */}

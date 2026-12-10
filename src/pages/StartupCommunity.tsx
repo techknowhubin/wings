@@ -8,8 +8,8 @@ import PremiumCabsSplitShowcase from "@/components/PremiumCabsSplitShowcase";
 import EcosystemPartnersStrip from "@/components/EcosystemPartnersStrip";
 import OffersSection from "@/components/OffersSection";
 import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
-import CabFareSection from "@/components/CabFareSection";
 import ExperiencesSection from "@/components/ExperiencesSection";
+import StartupCommunityPortal from "@/components/startup/StartupCommunityPortal";
 import CustomerTestimonials from "@/components/CustomerTestimonials";
 import HomeFAQ from "@/components/HomeFAQ";
 import JourneyCTA from "@/components/JourneyCTA";
@@ -85,14 +85,13 @@ export default function StartupCommunity() {
       <EcosystemPartnersStrip />
 
       <main className="flex-grow flex flex-col">
-        <OffersSection variant="startup-community" />
+        <StartupCommunityPortal />
         <LocalAirportCabsSection
           hideBookButtons={true}
           showOutstationCard={true}
+          showAutomatedCalculator={false}
         />
-        <div className="pt-2 md:pt-16">
-          <CabFareSection />
-        </div>
+        <OffersSection variant="startup-community" />
         <ExperiencesSection />
       </main>
 

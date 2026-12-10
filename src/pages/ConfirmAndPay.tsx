@@ -58,6 +58,10 @@ import {
   formatOrderNumber,
   mergeOrderNumberConfig,
 } from "@/lib/orderNumber";
+import {
+  fetchUserStartupEligibleCoupons,
+  type ExistingOfferCouponItem,
+} from "@/lib/startupCommunity";
 
 type ConfirmAndPayState = {
   booking?: BookingDetails;
@@ -170,6 +174,7 @@ const ConfirmAndPay = () => {
   const [promoCode, setPromoCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<HostedCoupon | null>(null);
   const [globalCoupons, setGlobalCoupons] = useState<HostedCoupon[]>([]);
+  const [startupMemberCoupons, setStartupMemberCoupons] = useState<ExistingOfferCouponItem[]>([]);
   const [bookingFeeRate, setBookingFeeRate] = useState(10);
 
 
@@ -447,9 +452,10 @@ const ConfirmAndPay = () => {
       }
 
       if (user) {
-        const [walletRes, settingsRes] = await Promise.all([
+        const [walletRes, settingsRes, startupRes] = await Promise.all([
           supabase.from('wallets').select('balance').eq('user_id', user.id).maybeSingle(),
-          supabase.from('wallet_settings').select('max_redemption_percentage, max_redemption_cap, min_booking_value, program_enabled').maybeSingle()
+          supabase.from('wallet_settings').select('max_redemption_percentage, max_redemption_cap, min_booking_value, program_enabled').maybeSingle(),
+          fetchUserStartupEligibleCoupons(user.id),
         ]);
         if (walletRes.data) setWalletBalance(Number(walletRes.data.balance || 0));
         if (settingsRes.data) {
@@ -458,6 +464,9 @@ const ConfirmAndPay = () => {
           setMaxRedemptionCap(Number(ws.max_redemption_cap ?? 0));
           setMinBookingValue(Number(ws.min_booking_value ?? 0));
           setProgramEnabled(Boolean(ws.program_enabled ?? true));
+        }
+        if (startupRes?.coupons?.length) {
+          setStartupMemberCoupons(startupRes.coupons);
         }
       }
 
@@ -1881,6 +1890,38 @@ const ConfirmAndPay = () => {
                 Applied {appliedCoupon.code} ({appliedCoupon.type === "flat" ? `₹${appliedCoupon.value} off` : `${appliedCoupon.value}% off`}).
               </p>
             ) : null}
+
+            {/* Startup Community Member Perks */}
+            {user && startupMemberCoupons.length > 0 && !appliedCoupon && (
+              <div className="mb-4">
+                <p className="text-xs font-semibold text-primary mb-2">🚀 Startup Community Member Perks</p>
+                <div className="flex flex-col gap-2">
+                  {startupMemberCoupons.map((sc) => (
+                    <div
+                      key={`${sc.source_table}-${sc.id}`}
+                      className="flex items-center justify-between bg-primary/5 border border-primary/25 rounded-md px-3 py-2"
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-foreground tracking-wide">{sc.code}</p>
+                        <p className="text-[11px] text-primary font-medium">{sc.discountLabel}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-xs"
+                        onClick={() => {
+                          setPromoCode(sc.code);
+                          handleApplyCoupon(sc.code);
+                        }}
+                      >
+                        Apply
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Available Coupons */}
             {user && availableCoupons.length > 0 && !appliedCoupon && (

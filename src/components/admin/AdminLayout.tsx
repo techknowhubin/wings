@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { DashboardPageTransition } from '@/components/dashboard/DashboardTransitions';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useAdminMetrics } from '@/hooks/useAdmin';
@@ -11,7 +10,7 @@ import NotificationBell from '@/components/NotificationBell';
 import {
   LayoutDashboard, ShieldCheck, CheckSquare, Store, Users,
   CalendarCheck, Building2, Wallet, BarChart3, Settings,
-  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity, Smartphone, PlusCircle, Compass, Sparkles, Image as ImageIcon, Palette
+  LogOut, FileText, Menu, X, Bell, Search, Mail, Lock, QrCode, Map, Globe, Receipt, Tag, Car, ShoppingBag, Activity, Smartphone, PlusCircle, Compass, Sparkles, Image as ImageIcon, Palette, Rocket, Gift, CreditCard, UserCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -89,6 +88,22 @@ export default function AdminLayout() {
         { label: 'Experience Bookings', to: '/admin/package-bookings', icon: CalendarCheck },
         { label: 'Manual Experience Bookings', to: '/admin/experiences/manual-bookings', icon: CalendarCheck },
         { label: 'Flocks & Group Trips', to: '/admin/flocks', icon: Users },
+      ],
+    },
+    {
+      title: 'Startup Community',
+      items: [
+        { label: 'Overview', to: '/admin/startup-community', icon: Rocket },
+        { label: 'Organisations', to: '/admin/startup-community/organisations', icon: Building2 },
+        { label: 'Members', to: '/admin/startup-community/members', icon: UserCheck },
+        { label: 'Membership Plans', to: '/admin/startup-community/plans', icon: Tag },
+        { label: 'Subscriptions', to: '/admin/startup-community/subscriptions', icon: CreditCard },
+        { label: 'Verification', to: '/admin/startup-community/verification', icon: ShieldCheck },
+        { label: 'Member Benefits', to: '/admin/startup-community/benefits', icon: Gift },
+        { label: 'Team Management', to: '/admin/startup-community/teams', icon: Users },
+        { label: 'Community Activities', to: '/admin/startup-community/activities', icon: CalendarCheck },
+        { label: 'Community Reports', to: '/admin/startup-community/reports', icon: BarChart3 },
+        { label: 'Configuration', to: '/admin/startup-community/settings', icon: Settings },
       ],
     },
     {
@@ -314,9 +329,7 @@ export default function AdminLayout() {
 
         {/* Page Content */}
         <div className="p-4 pb-24 lg:p-8 lg:pb-8">
-          <DashboardPageTransition routeKey={location.pathname}>
-            <Outlet />
-          </DashboardPageTransition>
+          <Outlet />
         </div>
 
         {/* Mobile Bottom Operations Bar */}

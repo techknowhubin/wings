@@ -110,6 +110,7 @@ import Departures from "./pages/Admin/Packages/Departures";
 import PackageCoupons from "./pages/Admin/Packages/PackageCoupons";
 import AdminCities from "./pages/Admin/AdminCities";
 import AdminPackageBookings from "./pages/Admin/AdminPackageBookings";
+import AdminStartupCommunity from "./pages/Admin/StartupCommunity/AdminStartupCommunity";
 import AdminLiveTraffic from "./pages/Admin/AdminLiveTraffic";
 import AdminMobileOps from "./pages/Admin/AdminMobileOps";
 import AdminExclusiveFeatures from "./pages/Admin/AdminExclusiveFeatures";
@@ -373,6 +374,9 @@ const App = () =>
               <Route path="package-bookings" element={<AdminPackageBookings />} />
               <Route path="package-bookings/:id" element={<AdminPackageBookings />} />
               <Route path="experiences/manual-bookings" element={<AdminManualBookings defaultTab="experience" lockedTab />} />
+
+              {/* Startup Community Admin Category (single persistent route for smooth switching) */}
+              <Route path="startup-community/*" element={<AdminStartupCommunity />} />
             </Route>
 
             {/* Hub Partner Dashboard */}

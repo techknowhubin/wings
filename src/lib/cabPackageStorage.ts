@@ -64,19 +64,25 @@ export interface CabPackageCatalogData {
 const SEED_DEST_BY_SLUG = new Map(SEED_DESTINATIONS.map((d) => [d.slug, d]));
 const SEED_PKG_BY_SLUG = new Map(SEED_ITINERARY_PACKAGES.map((p) => [p.slug, p]));
 
+function isStaleBuildOrDevAssetUrl(url?: string | null): boolean {
+  if (!url) return true;
+  const u = url.trim();
+  if (!u) return true;
+  // Vite dev-mode paths (/src/...) or hashed /assets/... paths stored in DB break across builds/environments
+  return u.startsWith("/src/") || u.startsWith("/assets/");
+}
+
 function enrichDestination(d: CabDestination): CabDestination {
   const seed = SEED_DEST_BY_SLUG.get(d.slug);
-  const seedHasSpotAsset = Boolean(seed?.image_url && String(seed.image_url).includes("xw-spot-"));
-  const dbIsGenericOrEmpty =
-    !d.image_url ||
-    (!d.image_url.includes("xw-spot-") &&
-      (d.image_url.includes("/assets/") || d.image_url.startsWith("data:")));
+  const seedImg = seed?.image_url || null;
+  const dbImg = d.image_url?.trim() || "";
+  const useSeed =
+    Boolean(seedImg) &&
+    (isStaleBuildOrDevAssetUrl(dbImg) ||
+      (String(seedImg).includes("xw-spot-") && !dbImg.includes("xw-spot-")));
   return {
     ...d,
-    image_url:
-      seedHasSpotAsset && dbIsGenericOrEmpty
-        ? seed!.image_url!
-        : d.image_url || seed?.image_url || null,
+    image_url: useSeed ? seedImg : dbImg || seedImg,
     best_time_to_visit: d.best_time_to_visit || seed?.best_time_to_visit || null,
     opening_timings: d.opening_timings || seed?.opening_timings || null,
     highlights: d.highlights || seed?.highlights || null,
@@ -85,9 +91,14 @@ function enrichDestination(d: CabDestination): CabDestination {
 
 function enrichPackage(p: CabItineraryPackage): CabItineraryPackage {
   const seed = SEED_PKG_BY_SLUG.get(p.slug);
+  const firstStopImg = p.stops?.find((s) => s.destination?.image_url)?.destination?.image_url || null;
+  const dbImg = p.image_url?.trim() || "";
+  const resolvedImg = !isStaleBuildOrDevAssetUrl(dbImg)
+    ? dbImg
+    : seed?.image_url || firstStopImg || null;
   return {
     ...p,
-    image_url: p.image_url || seed?.image_url || null,
+    image_url: resolvedImg,
     highlights: p.highlights?.length ? p.highlights : seed?.highlights || null,
     inclusions: p.inclusions?.length ? p.inclusions : seed?.inclusions || null,
     exclusions: p.exclusions?.length ? p.exclusions : seed?.exclusions || null,

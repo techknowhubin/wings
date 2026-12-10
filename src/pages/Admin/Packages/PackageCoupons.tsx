@@ -56,6 +56,7 @@ interface CouponForm {
   total_usage_limit: string;
   per_user_limit: string;
   first_booking_only: boolean;
+  disable_wing_credits: boolean;
   auto_display: boolean;
   auto_apply: boolean;
   is_featured: boolean;
@@ -98,6 +99,7 @@ const emptyCouponForm = (): CouponForm => {
     total_usage_limit: "",
     per_user_limit: "1",
     first_booking_only: false,
+    disable_wing_credits: false,
     auto_display: true,
     auto_apply: false,
     is_featured: false,
@@ -259,6 +261,7 @@ export default function PackageCoupons() {
         total_usage_limit: form.total_usage_limit ? Number(form.total_usage_limit) : null,
         per_user_limit: form.per_user_limit ? Number(form.per_user_limit) : null,
         first_booking_only: form.first_booking_only,
+        disable_wing_credits: form.disable_wing_credits,
         auto_display: form.auto_display,
         auto_apply: form.auto_apply,
         is_featured: form.is_featured,
@@ -268,13 +271,25 @@ export default function PackageCoupons() {
       };
 
       let couponId = form.id;
-      if (couponId) {
-        const { error } = await supabase.from("coupons" as any).update(payload).eq("id", couponId);
-        if (error) throw error;
-      } else {
-        const { data, error } = await supabase.from("coupons" as any).insert(payload).select("id").single();
-        if (error) throw error;
-        couponId = (data as any).id;
+      const saveMutation = async (body: any) => {
+        if (couponId) {
+          const { error } = await supabase.from("coupons" as any).update(body).eq("id", couponId);
+          return { data: null, error };
+        }
+        return await supabase.from("coupons" as any).insert(body).select("id").single();
+      };
+
+      let res = await saveMutation(payload);
+      if (res.error && String(res.error.message || "").includes("disable_wing_credits")) {
+        const { disable_wing_credits: _omit, ...fallbackPayload } = payload;
+        res = await saveMutation(fallbackPayload);
+        if (!res.error) {
+          toast.info("Saved coupon (run migration 20261210000000_coupon_disable_wing_credits.sql to persist Disable Wing Credits in DB).");
+        }
+      }
+      if (res.error) throw res.error;
+      if (!couponId && res.data) {
+        couponId = (res.data as any).id;
       }
 
       await supabase.from("coupon_packages" as any).delete().eq("coupon_id", couponId);
@@ -342,6 +357,7 @@ export default function PackageCoupons() {
       total_usage_limit: c.total_usage_limit ? String(c.total_usage_limit) : "",
       per_user_limit: c.per_user_limit ? String(c.per_user_limit) : "1",
       first_booking_only: Boolean(c.first_booking_only),
+      disable_wing_credits: Boolean(c.disable_wing_credits),
       auto_display: Boolean(c.auto_display),
       auto_apply: Boolean(c.auto_apply),
       is_featured: false,
@@ -580,6 +596,7 @@ export default function PackageCoupons() {
                                       total_usage_limit: c.total_usage_limit ? String(c.total_usage_limit) : "",
                                       per_user_limit: c.per_user_limit ? String(c.per_user_limit) : "1",
                                       first_booking_only: Boolean(c.first_booking_only),
+                                      disable_wing_credits: Boolean(c.disable_wing_credits),
                                       auto_display: Boolean(c.auto_display),
                                       auto_apply: Boolean(c.auto_apply),
                                       is_featured: Boolean(c.is_featured),
@@ -1015,6 +1032,19 @@ export default function PackageCoupons() {
                 <Switch checked={form.is_featured} onCheckedChange={(v) => setForm({ ...form, is_featured: v })} />
               </label>
             </div>
+
+            <label className="flex items-center justify-between border border-amber-500/30 bg-amber-500/5 rounded-lg p-3 text-xs">
+              <div>
+                <p className="font-semibold text-foreground">Disable Wing Credits Redemption</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Prevent travellers from using Wing Credits at checkout when this coupon is applied (avoids double-discount loss).
+                </p>
+              </div>
+              <Switch
+                checked={form.disable_wing_credits}
+                onCheckedChange={(v) => setForm({ ...form, disable_wing_credits: v })}
+              />
+            </label>
 
             <div className="space-y-1">
               <Label className="text-xs">Terms (press Enter for a new line)</Label>

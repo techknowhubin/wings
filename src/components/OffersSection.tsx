@@ -166,6 +166,7 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
                 c.min_booking_amount && Number(c.min_booking_amount) > 0
                   ? `Minimum booking amount ₹${Number(c.min_booking_amount).toLocaleString("en-IN")}.`
                   : null,
+                c.disable_wing_credits ? "* Wing Credits cannot be redeemed on top of this coupon." : null,
                 ...(c.terms_text ? String(c.terms_text).split(/\r?\n/) : []),
               ].filter(Boolean) as string[],
               ctaLink: "/experiences",

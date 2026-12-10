@@ -524,7 +524,11 @@ const ConfirmAndPay = () => {
     return Math.min(Math.round(capped * 100) / 100, walletBalance);
   }, [baseTotal, maxRedemptionPercentage, maxRedemptionCap, meetsMinBookingValue, programEnabled, walletBalance, booking]);
 
-  const wingCreditsDiscountAmount = useWingCredits && programEnabled && meetsMinBookingValue ? maxRedeemableCredits : 0;
+  const couponDisablesWingCredits = Boolean((appliedCoupon as any)?.disable_wing_credits);
+  const wingCreditsDiscountAmount =
+    !couponDisablesWingCredits && useWingCredits && programEnabled && meetsMinBookingValue
+      ? maxRedeemableCredits
+      : 0;
 
   const fullBaseAmount = baseTotal;
   // Section 15 CGST Act: Coupon & Wing Credits discounts reduce the taxable value before GST
@@ -1429,7 +1433,11 @@ const ConfirmAndPay = () => {
                       Available: <span className="font-semibold text-foreground">{booking?.currencySymbol}{formatAmount(walletBalance)}</span>
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {!meetsMinBookingValue ? (
+                      {couponDisablesWingCredits ? (
+                        <span className="font-medium text-amber-700 dark:text-amber-300">
+                          * Wing Credits cannot be redeemed on top of coupon <span className="font-semibold">{appliedCoupon?.code}</span>.
+                        </span>
+                      ) : !meetsMinBookingValue ? (
                         <>Min booking value <span className="font-semibold">{booking?.currencySymbol}{formatAmount(minBookingValue)}</span> required to redeem.</>
                       ) : (
                         <>
@@ -1438,7 +1446,7 @@ const ConfirmAndPay = () => {
                       )}
                     </p>
                   </div>
-                  {meetsMinBookingValue && maxRedeemableCredits > 0 && (
+                  {!couponDisablesWingCredits && meetsMinBookingValue && maxRedeemableCredits > 0 && (
                     <div className="flex items-center gap-2">
                       <input
                         type="checkbox"

@@ -68,6 +68,7 @@ export default function PackageBookingFlow() {
   const [minBookingValue, setMinBookingValue] = useState(0);
   const [programEnabled, setProgramEnabled] = useState(true);
   const [useWingCredits, setUseWingCredits] = useState(false);
+  const [couponDisablesCredits, setCouponDisablesCredits] = useState(false);
   const [earnedCreditsOnBooking, setEarnedCreditsOnBooking] = useState(0);
   const [gstEnabled, setGstEnabled] = useState(false);
   const [gstPercentage, setGstPercentage] = useState(0);
@@ -88,7 +89,10 @@ export default function PackageBookingFlow() {
   const allowedCredits          = meetsMinBookingValue
     ? (maxRedemptionCap > 0 ? Math.min(pctAllowedCredits, maxRedemptionCap) : pctAllowedCredits)
     : 0;
-  const wingCreditsDiscountAmount = useWingCredits && programEnabled && meetsMinBookingValue ? Math.min(walletBalance, allowedCredits) : 0;
+  const wingCreditsDiscountAmount =
+    !couponDisablesCredits && useWingCredits && programEnabled && meetsMinBookingValue
+      ? Math.min(walletBalance, allowedCredits)
+      : 0;
   // Section 15 CGST Act: Wing Credits & coupon discounts reduce the taxable value before GST
   const taxableValue            = Math.max(payNowBase - wingCreditsDiscountAmount, 0);
   const gstAmount =
@@ -174,6 +178,29 @@ export default function PackageBookingFlow() {
 
     init();
   }, [id]);
+
+  useEffect(() => {
+    const code = effectiveState?.couponCode?.trim();
+    if (!code) {
+      setCouponDisablesCredits(false);
+      return;
+    }
+    let cancelled = false;
+    supabase
+      .from("coupons" as any)
+      .select("disable_wing_credits")
+      .eq("code", code.toUpperCase())
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled) return;
+        const disabled = Boolean((data as any)?.disable_wing_credits);
+        setCouponDisablesCredits(disabled);
+        if (disabled) setUseWingCredits(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveState?.couponCode]);
 
   const fetchWallet = async (userId: string) => {
     const [walletRes, settingsRes, gstRes] = await Promise.all([
@@ -608,19 +635,26 @@ export default function PackageBookingFlow() {
                     <p className="font-bold text-[#005445] text-base mb-0.5">Wing Credits</p>
                     <p className="text-sm text-muted-foreground">
                       Available: <strong>₹{walletBalance.toLocaleString("en-IN")}</strong>
-                      {!meetsMinBookingValue
-                        ? ` • Min booking value ₹${minBookingValue.toLocaleString("en-IN")} required to redeem`
-                        : walletBalance > 0
-                          ? ` • You can use up to ₹${allowedCredits.toLocaleString("en-IN")} (${cappedRedemptionPct}% of booking${maxRedemptionCap > 0 ? `, max ₹${maxRedemptionCap.toLocaleString("en-IN")}` : ""})`
-                          : ` • You can use up to ${cappedRedemptionPct}% of this booking${maxRedemptionCap > 0 ? ` (max ₹${maxRedemptionCap.toLocaleString("en-IN")})` : ""}`}
+                      {couponDisablesCredits
+                        ? ""
+                        : !meetsMinBookingValue
+                          ? ` • Min booking value ₹${minBookingValue.toLocaleString("en-IN")} required to redeem`
+                          : walletBalance > 0
+                            ? ` • You can use up to ₹${allowedCredits.toLocaleString("en-IN")} (${cappedRedemptionPct}% of booking${maxRedemptionCap > 0 ? `, max ₹${maxRedemptionCap.toLocaleString("en-IN")}` : ""})`
+                            : ` • You can use up to ${cappedRedemptionPct}% of this booking${maxRedemptionCap > 0 ? ` (max ₹${maxRedemptionCap.toLocaleString("en-IN")})` : ""}`}
                     </p>
+                    {couponDisablesCredits && (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-300 mt-1">
+                        * Wing Credits cannot be redeemed on top of coupon {effectiveState?.couponCode}.
+                      </p>
+                    )}
                     {expectedCouponWingCredits > 0 && (
                       <p className="text-xs text-emerald-700 font-semibold mt-1">
                         Coupon {effectiveState?.couponCode} will credit +₹{expectedCouponWingCredits.toLocaleString("en-IN")} Wing Credits on confirmation
                       </p>
                     )}
                   </div>
-                  {walletBalance > 0 && allowedCredits > 0 && meetsMinBookingValue && (
+                  {!couponDisablesCredits && walletBalance > 0 && allowedCredits > 0 && meetsMinBookingValue && (
                     <div className="flex items-center gap-2 shrink-0">
                       <input
                         type="checkbox"

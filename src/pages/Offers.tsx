@@ -159,6 +159,7 @@ export default function Offers() {
                   ? `Minimum booking value: ₹${Number(c.min_booking_amount).toLocaleString("en-IN")}.`
                   : null,
                 c.first_booking_only ? "Valid on first package booking only." : null,
+                c.disable_wing_credits ? "* Wing Credits cannot be redeemed on top of this coupon." : null,
                 ...(c.terms_text ? String(c.terms_text).split(/\r?\n/) : []),
               ].filter(Boolean) as string[],
               ctaLink: "/experiences",

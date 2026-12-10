@@ -116,7 +116,7 @@ import AdminExclusiveFeatures from "./pages/Admin/AdminExclusiveFeatures";
 import AdminXplorwingFeed from "./pages/Admin/AdminXplorwingFeed";
 import AdminThemeSettings from "./pages/Admin/AdminThemeSettings";
 import AdminCabManagement from "./pages/Admin/AdminCabManagement";
-import AdminCabPackages from "./pages/admin/AdminCabPackages";
+import AdminCabPackages from "./pages/Admin/AdminCabPackages";
 import AdminDestinationImages from "./pages/Admin/AdminDestinationImages";
 import CabPackages from "./pages/CabPackages";
 import CabPackageDetail from "./pages/CabPackageDetail";

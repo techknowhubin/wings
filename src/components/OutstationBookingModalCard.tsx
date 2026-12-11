@@ -4,6 +4,7 @@ import { addDays, differenceInCalendarDays, format } from "date-fns";
 import {
   Car,
   Compass,
+  Info,
   Loader2,
   MessageCircle,
   Navigation,
@@ -184,7 +185,8 @@ export default function OutstationBookingModalCard({
     let active = true;
 
     const resolveQueryToLocation = async (query: string): Promise<LocationData | null> => {
-      const matches = await olaAutocomplete(query);
+      const res = await olaAutocomplete(query);
+      const matches = res?.predictions || [];
       if (!matches.length) return null;
       const direct = matches.find((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
       if (direct) {
@@ -727,15 +729,6 @@ export default function OutstationBookingModalCard({
             </div>
           )}
         </div>
-
-        {effectiveTripType === "round_trip" && minRequiredDays > 1 && (
-          <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-800 dark:text-amber-300">
-            <Info className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>
-              {Math.round(totalOutstationTripKm)} km round trip exceeds 400 km/day limit — minimum {minRequiredDays} days required (return auto-configured).
-            </span>
-          </div>
-        )}
 
         {/* Merged Pickup & Return Date+Time (2 Compact Side-by-Side Boxes) */}
         <div

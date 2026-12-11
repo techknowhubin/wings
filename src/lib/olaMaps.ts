@@ -376,6 +376,7 @@ function approxDistanceKm(
 
 let cachedSettings: CabFareSettings | null = null;
 let cachedSettingsAt = 0;
+let inFlightSettingsPromise: Promise<CabFareSettings> | null = null;
 
 function mergeFareSettings(raw: Partial<CabFareSettings>): CabFareSettings {
   const rawOut = (raw.outstation_rates ?? {}) as Partial<
@@ -518,23 +519,32 @@ export async function fetchCabFareSettings(
   if (!forceRefresh && cachedSettings && Date.now() - cachedSettingsAt < 60_000) {
     return cachedSettings;
   }
-
-  try {
-    const { data, error } = await getUntypedTable("cab_fare_settings")
-      .select("*")
-      .eq("id", CAB_FARE_SETTINGS_ID)
-      .maybeSingle();
-
-    if (!error && data && typeof data === "object") {
-      cachedSettings = mergeFareSettings(data as Partial<CabFareSettings>);
-      cachedSettingsAt = Date.now();
-      return cachedSettings;
-    }
-  } catch {
-    // Fallback to defaults if migration hasn't run yet
+  if (!forceRefresh && inFlightSettingsPromise) {
+    return inFlightSettingsPromise;
   }
 
-  return DEFAULT_CAB_FARE_SETTINGS;
+  inFlightSettingsPromise = (async () => {
+    try {
+      const { data, error } = await getUntypedTable("cab_fare_settings")
+        .select("*")
+        .eq("id", CAB_FARE_SETTINGS_ID)
+        .maybeSingle();
+
+      if (!error && data && typeof data === "object") {
+        cachedSettings = mergeFareSettings(data as Partial<CabFareSettings>);
+        cachedSettingsAt = Date.now();
+        return cachedSettings;
+      }
+    } catch {
+      // Fallback to defaults if migration hasn't run yet
+    } finally {
+      inFlightSettingsPromise = null;
+    }
+
+    return DEFAULT_CAB_FARE_SETTINGS;
+  })();
+
+  return inFlightSettingsPromise;
 }
 
 export async function saveCabFareSettings(

@@ -81,6 +81,7 @@ interface CabFareCardProps {
   dropPlaceId?: string;
   fareSettings?: CabFareSettings;
   destinationImages?: DestinationImagesMap;
+  useLiveCalculator?: boolean;
 }
 
 // Map destination codes to high-quality images for the ticket layout
@@ -169,7 +170,9 @@ const CabFareCard = ({
   dropPlaceId,
   fareSettings: fareSettingsProp,
   destinationImages,
+  useLiveCalculator = false,
 }: CabFareCardProps) => {
+  const effectiveLiveCalculator = Boolean(useLiveCalculator || variant === "split");
   const effectiveFareSettings = fareSettingsProp ?? DEFAULT_CAB_FARE_SETTINGS;
   const oneWayAllowed = effectiveFareSettings.outstation_one_way_enabled;
   const navigate = useNavigate();
@@ -290,7 +293,7 @@ const CabFareCard = ({
   }, [travelDate, timeSettings, minBookingDate]);
 
   useEffect(() => {
-    if (variant !== "split" || !fromCity || !toCity) {
+    if (!effectiveLiveCalculator || !fromCity || !toCity) {
       return;
     }
     const hasCoords = Number.isFinite(dropLat) && Number.isFinite(dropLng);
@@ -320,16 +323,16 @@ const CabFareCard = ({
         };
         let origCoords = originFallback[fromCity.toLowerCase().trim()] ?? null;
         if (!origCoords) {
-          const fromMatches = await olaAutocomplete(fromCity);
-          const orig = fromMatches.find((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
+          const fromRes = await olaAutocomplete(fromCity);
+          const orig = fromRes?.predictions?.find((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
           if (orig) origCoords = { lat: orig.lat!, lng: orig.lng! };
         }
 
         let destCoords = hasCoords ? { lat: dropLat as number, lng: dropLng as number } : null;
         if (!destCoords) {
           const normalizedTo = toCity.split("/")[0]?.split("&")[0]?.trim() || toCity;
-          const toMatches = await olaAutocomplete(normalizedTo);
-          const dest = toMatches.find((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
+          const toRes = await olaAutocomplete(normalizedTo);
+          const dest = toRes?.predictions?.find((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng));
           if (dest) destCoords = { lat: dest.lat!, lng: dest.lng! };
         }
 
@@ -352,9 +355,9 @@ const CabFareCard = ({
     return () => {
       active = false;
     };
-  }, [variant, fromCity, toCity, dropLat, dropLng]);
+  }, [effectiveLiveCalculator, fromCity, toCity, dropLat, dropLng]);
 
-  // Distance values — auto-calculated live road distance on split cards, falling back to sheet KM
+  // Distance values — auto-calculated live road distance when live calculator active, falling back to sheet KM
   const numericDistance = autoDistanceKm ?? (parseInt(distance) || 300);
   const roundTripDistance = numericDistance * 2;             // round trip = one-way × 2
   const minRoundTripDays = Math.max(1, Math.ceil(roundTripDistance / 400));
@@ -377,9 +380,9 @@ const CabFareCard = ({
   const minToll = Math.max(150, Math.round((numericDistance * 0.5) / 50) * 50);
   const maxToll = minToll + 150;
 
-  // Use real-time automated fare calculation on /premium-cabs (split) or whenever automated fares are primary
+  // Use real-time automated fare calculation on /premium-cabs, live calculator mode, or whenever automated fares are primary
   const useAutomatedFares =
-    variant === "split" || effectiveFareSettings.prefer_automated_outstation_fares;
+    effectiveLiveCalculator || effectiveFareSettings.prefer_automated_outstation_fares;
 
   const autoBreakdown = (
     cat: "Sedan" | "MUV" | "SUV",
@@ -815,6 +818,40 @@ const CabFareCard = ({
     </Dialog>
   );
 
+  const splitBookingDialog = (
+    <Dialog
+      open={isSplitBookingOpen}
+      onOpenChange={(open) => {
+        setIsSplitBookingOpen(open);
+        if (!open) setIsSplitMapExpanded(false);
+      }}
+    >
+      <DialogContent
+        className={`w-[92vw] sm:w-full max-w-[92vw] ${
+          isSplitMapExpanded ? "sm:max-w-[540px] lg:max-w-[940px]" : "sm:max-w-[540px]"
+        } max-h-[95dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden transition-[max-width] duration-200`}
+      >
+        <OutstationBookingModalCard
+          fromCity={fromCity}
+          toCity={toCity}
+          fallbackDistanceKm={numericDistance}
+          initialDropCoords={
+            Number.isFinite(dropLat) && Number.isFinite(dropLng)
+              ? { lat: dropLat as number, lng: dropLng as number, placeId: dropPlaceId }
+              : undefined
+          }
+          fareSettings={effectiveFareSettings}
+          timingSettings={timeSettings}
+          onMapPickerOpenChange={setIsSplitMapExpanded}
+          onClose={() => {
+            setIsSplitMapExpanded(false);
+            setIsSplitBookingOpen(false);
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+
   // ────────────────────────────────────────────────────────────────
   // COMPACT SPLIT-WIDTH STYLE RENDERER (variant === "split")
   // Preserves exact 3-part card design with automated distance & fare
@@ -832,37 +869,7 @@ const CabFareCard = ({
 
     return (
       <>
-        <Dialog
-          open={isSplitBookingOpen}
-          onOpenChange={(open) => {
-            setIsSplitBookingOpen(open);
-            if (!open) setIsSplitMapExpanded(false);
-          }}
-        >
-          <DialogContent
-            className={`w-[92vw] sm:w-full max-w-[92vw] ${
-              isSplitMapExpanded ? "sm:max-w-[540px] lg:max-w-[940px]" : "sm:max-w-[540px]"
-            } max-h-[95dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden transition-[max-width] duration-200`}
-          >
-            <OutstationBookingModalCard
-              fromCity={fromCity}
-              toCity={toCity}
-              fallbackDistanceKm={numericDistance}
-              initialDropCoords={
-                Number.isFinite(dropLat) && Number.isFinite(dropLng)
-                  ? { lat: dropLat as number, lng: dropLng as number, placeId: dropPlaceId }
-                  : undefined
-              }
-              fareSettings={effectiveFareSettings}
-              timingSettings={timeSettings}
-              onMapPickerOpenChange={setIsSplitMapExpanded}
-              onClose={() => {
-                setIsSplitMapExpanded(false);
-                setIsSplitBookingOpen(false);
-              }}
-            />
-          </DialogContent>
-        </Dialog>
+        {splitBookingDialog}
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
@@ -988,10 +995,30 @@ const CabFareCard = ({
   // PREVIOUS (ORIGINAL) STYLE RENDERER
   // ────────────────────────────────────────────────────────────────
   if (variant === "previous") {
+    const displayCardOrig = effectiveLiveCalculator
+      ? oneWayAllowed
+        ? displaySedanOneWayOriginal
+        : displaySedanRoundOriginal
+      : displaySedanOneWayOriginal;
+    const displayCardFare = effectiveLiveCalculator
+      ? oneWayAllowed
+        ? effectiveSedanOneWay
+        : effectiveSedanRound
+      : effectiveSedanOneWay;
+    const displayCardDist = effectiveLiveCalculator
+      ? oneWayAllowed
+        ? `${oneWayDistance} km`
+        : `${roundTripDistance} km`
+      : distance;
+
     return (
       <>
-        {vehicleSelectDialog}
-        {bookingDialog}
+        {effectiveLiveCalculator ? splitBookingDialog : (
+          <>
+            {vehicleSelectDialog}
+            {bookingDialog}
+          </>
+        )}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -1007,14 +1034,16 @@ const CabFareCard = ({
 
             {/* Car icon + distance */}
             <div className="flex flex-col items-center px-0.5 md:px-2 py-4 shrink-0">
-              <p className="text-[7px] md:text-[10px] font-bold text-muted-foreground tracking-tighter md:tracking-widest uppercase mb-1">ONE WAY</p>
+              <p className="text-[7px] md:text-[10px] font-bold text-muted-foreground tracking-tighter md:tracking-widest uppercase mb-1">
+                {effectiveLiveCalculator && !oneWayAllowed ? "ROUND TRIP" : "ONE WAY"}
+              </p>
               <div className="flex items-center gap-0.5 md:gap-1">
                 <div className="w-2 md:w-8 h-[1px] border-t border-dashed border-primary/30" />
                 <img src={carIcon} alt="Car" className="h-5 w-8 md:h-10 md:w-16 object-contain shrink-0" />
                 <div className="w-2 md:w-8 h-[1px] border-t border-dashed border-primary/30" />
               </div>
               <p className="text-[8px] md:text-xs text-muted-foreground mt-1 font-medium whitespace-nowrap">
-                {distance}
+                {displayCardDist}
               </p>
             </div>
 
@@ -1045,15 +1074,22 @@ const CabFareCard = ({
               <div className="flex flex-col items-center text-center text-white w-full">
                 <span className="opacity-80 text-[8px] md:text-[10px] font-semibold whitespace-nowrap">Base Fare</span>
                 <span className="text-[8px] md:text-[10px] text-white/60 line-through mt-0.5 whitespace-nowrap">
-                  ₹{displaySedanOneWayOriginal.toLocaleString()}
+                  ₹{displayCardOrig.toLocaleString("en-IN")}
                 </span>
                 <span className="font-bold text-[#E5F76E] whitespace-nowrap leading-tight"
-                  style={{ fontSize: effectiveSedanOneWay >= 10000 ? 'clamp(0.75rem, 2.5vw, 1rem)' : 'clamp(0.85rem, 3vw, 1.125rem)' }}>
-                  ₹{effectiveSedanOneWay.toLocaleString()}
+                  style={{ fontSize: displayCardFare >= 10000 ? 'clamp(0.75rem, 2.5vw, 1rem)' : 'clamp(0.85rem, 3vw, 1.125rem)' }}>
+                  ₹{displayCardFare.toLocaleString("en-IN")}
                 </span>
               </div>
               <button
-                onClick={(e) => { e.stopPropagation(); openVehicleSelect("Round Trip"); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (effectiveLiveCalculator) {
+                    setIsSplitBookingOpen(true);
+                  } else {
+                    openVehicleSelect("Round Trip");
+                  }
+                }}
                 className="w-full px-2 md:px-4 py-1 md:py-1.5 bg-[#E5F76E] text-gray-900 text-[9px] md:text-xs font-bold rounded-full hover:bg-[#d4e85e] transition-colors whitespace-nowrap"
               >
                 Book Now

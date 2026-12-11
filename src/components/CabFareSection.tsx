@@ -576,12 +576,14 @@ interface CabFareSectionProps {
   variant?: "previous" | "ticket" | "split";
   withContainer?: boolean;
   showAutomatedCalculator?: boolean;
+  useLiveCalculator?: boolean;
 }
 
 const CabFareSection = ({
   variant = "previous",
   withContainer = false,
   showAutomatedCalculator = true,
+  useLiveCalculator = false,
 }: CabFareSectionProps) => {
   const { selectedCity } = useCity();
   // Outstation cab journeys originate from Bangalore
@@ -889,6 +891,7 @@ const CabFareSection = ({
                       variant={variant}
                       fareSettings={fareSettings}
                       destinationImages={destinationImages}
+                      useLiveCalculator={useLiveCalculator}
                     />
                   ))}
               </div>
@@ -904,6 +907,7 @@ const CabFareSection = ({
                       variant={variant}
                       fareSettings={fareSettings}
                       destinationImages={destinationImages}
+                      useLiveCalculator={useLiveCalculator}
                     />
                   ))}
               </div>
@@ -942,6 +946,7 @@ const CabFareSection = ({
                   variant={variant}
                   fareSettings={fareSettings}
                   destinationImages={destinationImages}
+                  useLiveCalculator={useLiveCalculator}
                 />
               ))}
             </motion.div>

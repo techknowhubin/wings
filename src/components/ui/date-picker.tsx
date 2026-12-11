@@ -43,7 +43,7 @@ export function DatePickerPopover({
           type="button"
           className={cn(
             compact
-              ? "flex items-center gap-1 min-w-0 text-[11px] font-medium text-foreground text-left focus-visible:outline-none"
+              ? "flex items-center gap-1 min-w-0 text-xs font-bold text-foreground text-left focus-visible:outline-none transition-colors hover:text-[#005445]"
               : "flex items-center gap-2.5 h-10 w-full rounded-xl border border-[#e2e8f0] dark:border-border bg-white dark:bg-card px-3.5 py-2 text-sm text-foreground text-left hover:border-[#005445]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005445]/30",
             !isValidDate && "text-muted-foreground",
             className

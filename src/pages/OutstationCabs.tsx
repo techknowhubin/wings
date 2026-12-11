@@ -12,6 +12,7 @@ import LocalAirportCabsSection from "@/components/LocalAirportCabsSection";
 import ExperiencesSection from "@/components/ExperiencesSection";
 import OffersSection from "@/components/OffersSection";
 import MobileExclusiveCarousel from "@/components/MobileExclusiveCarousel";
+import PremiumCabsSplitShowcase from "@/components/PremiumCabsSplitShowcase";
 import JourneyCTA from "@/components/JourneyCTA";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -338,70 +339,74 @@ const OutstationCabs = () => {
       {/* Mobile-Only Exclusive Instagram-Style Carousel */}
       <MobileExclusiveCarousel />
 
-      {/* Hero Section with Slider — desktop only */}
-      <section
-        className="hidden md:block w-full mx-auto pt-4 px-4"
-        style={{ maxWidth: "min(1440px, calc((100dvh - 140px) * 2))" }}
-      >
-        <div className="relative w-full aspect-[2/1] rounded-2xl overflow-hidden">
-          {/* Slides — stacked absolutely inside exact 2:1 viewport-fitted frame */}
-          {heroSlides.map((slide, i) => (
-            <motion.div
-              key={slide.src}
-              initial={false}
-              animate={{ opacity: i === heroSlide ? 1 : 0 }}
-              transition={{ duration: 1.2, ease: "easeInOut" }}
-              className="absolute inset-0"
-            >
-              <img
-                src={slide.src}
-                alt={slide.alt}
-                loading="eager"
-                decoding="async"
-                fetchPriority={i === 0 ? "high" : "auto"}
-                className="w-full h-full object-contain"
-              />
-            </motion.div>
-          ))}
-
-          {/* Navigation Arrows */}
-          <button
-            onClick={() => setHeroSlide((heroSlide - 1 + heroImages.length) % heroImages.length)}
-            aria-label="Previous slide"
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-20 bg-black/30 hover:bg-black/50 text-white rounded-full p-2 backdrop-blur-sm transition-all duration-200"
-          >
-            <ChevronLeft className="h-6 w-6" />
-          </button>
-          <button
-            onClick={() => setHeroSlide((heroSlide + 1) % heroImages.length)}
-            aria-label="Next slide"
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-20 bg-black/30 hover:bg-black/50 text-white rounded-full p-2 backdrop-blur-sm transition-all duration-200"
-          >
-            <ChevronRight className="h-6 w-6" />
-          </button>
-
-          {/* Slide indicators */}
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex gap-2">
-            {heroImages.map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setHeroSlide(i)}
-                aria-label={`Go to slide ${i + 1}`}
-                className={`h-2 rounded-full transition-all duration-300 ${i === heroSlide ? "w-6 bg-white" : "w-2 bg-white/50"
-                  }`}
-              />
+      {/* Hero Section: Same 2:1 Homepage Slider on Left + Premium Cab Booking Card on Right */}
+      <PremiumCabsSplitShowcase
+        cardOnRight={true}
+        stickyLeftCard={false}
+        showRightFeaturesAndRules={false}
+        hideSlideCopy={true}
+        containerClassName="w-[96%] max-w-[1620px] mx-auto px-2 sm:px-4"
+        customHeroSlider={
+          <div className="hidden md:block relative w-full aspect-[2/1] rounded-2xl overflow-hidden shadow-medium">
+            {/* Slides — stacked absolutely inside exact 2:1 frame */}
+            {heroSlides.map((slide, i) => (
+              <motion.div
+                key={slide.src}
+                initial={false}
+                animate={{ opacity: i === heroSlide ? 1 : 0 }}
+                transition={{ duration: 1.2, ease: "easeInOut" }}
+                className="absolute inset-0"
+              >
+                <img
+                  src={slide.src}
+                  alt={slide.alt}
+                  loading="eager"
+                  decoding="async"
+                  fetchPriority={i === 0 ? "high" : "auto"}
+                  className="w-full h-full object-contain"
+                />
+              </motion.div>
             ))}
-          </div>
-        </div>
-      </section>
 
+            {/* Navigation Arrows */}
+            <button
+              onClick={() => setHeroSlide((heroSlide - 1 + heroImages.length) % heroImages.length)}
+              aria-label="Previous slide"
+              className="absolute left-4 top-1/2 -translate-y-1/2 z-20 bg-black/30 hover:bg-black/50 text-white rounded-full p-2 backdrop-blur-sm transition-all duration-200"
+            >
+              <ChevronLeft className="h-6 w-6" />
+            </button>
+            <button
+              onClick={() => setHeroSlide((heroSlide + 1) % heroImages.length)}
+              aria-label="Next slide"
+              className="absolute right-4 top-1/2 -translate-y-1/2 z-20 bg-black/30 hover:bg-black/50 text-white rounded-full p-2 backdrop-blur-sm transition-all duration-200"
+            >
+              <ChevronRight className="h-6 w-6" />
+            </button>
+
+            {/* Slide indicators */}
+            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex gap-2">
+              {heroImages.map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setHeroSlide(i)}
+                  aria-label={`Go to slide ${i + 1}`}
+                  className={`h-2 rounded-full transition-all duration-300 ${
+                    i === heroSlide ? "w-6 bg-white" : "w-2 bg-white/50"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+        }
+      />
 
       <main className="flex-grow flex flex-col">
         <ExperiencesSection />
         <OffersSection />
         <LocalAirportCabsSection showAutomatedCalculator={false} />
         <div className="pt-2 md:pt-16">
-          <CabFareSection showAutomatedCalculator={false} />
+          <CabFareSection showAutomatedCalculator={false} useLiveCalculator={true} />
         </div>
       </main>
 

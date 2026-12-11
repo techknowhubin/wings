@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { addDays, differenceInCalendarDays, format } from "date-fns";
 import { AnimatePresence, motion } from "framer-motion";
@@ -144,6 +144,9 @@ interface PremiumCabsSplitShowcaseProps {
   fullWidthDesktop?: boolean;
   cardOnRight?: boolean;
   preserveSlideAspectRatio?: boolean;
+  customHeroSlider?: ReactNode;
+  hideSlideCopy?: boolean;
+  containerClassName?: string;
 }
 
 function TransparentCarImg({
@@ -186,8 +189,12 @@ export default function PremiumCabsSplitShowcase({
   fullWidthDesktop = false,
   cardOnRight = false,
   preserveSlideAspectRatio = false,
+  customHeroSlider,
+  hideSlideCopy = false,
+  containerClassName,
 }: PremiumCabsSplitShowcaseProps = {}) {
   const navigate = useNavigate();
+  const tabLayoutId = useId();
   const { selectedCity: _contextCity } = useCity();
   const selectedCity = "bangalore" as const;
 
@@ -518,6 +525,13 @@ export default function PremiumCabsSplitShowcase({
   const effectiveOutstationTripType: "one_way" | "round_trip" =
     fareSettings.outstation_one_way_enabled ? outstationTripType : "round_trip";
 
+  // Standard baseline preview considers 300 km total (150 km one-way x 2 for round trip, or 300 km one-way)
+  const standardOutstationTotalKm = Math.max(100, fareSettings.min_km_per_day || 300);
+  const defaultOutstationOneWayKm =
+    effectiveOutstationTripType === "round_trip"
+      ? Math.round(standardOutstationTotalKm / 2)
+      : standardOutstationTotalKm;
+
   const localCat: LocalCabCategory =
     selectedCategory === "Sedan" ||
     selectedCategory === "MUV" ||
@@ -528,7 +542,7 @@ export default function PremiumCabsSplitShowcase({
   const outstationBreakdown = useMemo(
     () =>
       calculateOutstationFare({
-        oneWayDistanceKm: routeInfo?.distanceKm ?? Math.max(100, fareSettings.min_km_per_day),
+        oneWayDistanceKm: routeInfo?.distanceKm ?? defaultOutstationOneWayKm,
         tripType: effectiveOutstationTripType,
         days: tripDays,
         pickupTime,
@@ -542,6 +556,7 @@ export default function PremiumCabsSplitShowcase({
     [
       routeInfo?.distanceKm,
       routeInfo?.durationMins,
+      defaultOutstationOneWayKm,
       effectiveOutstationTripType,
       tripDays,
       pickupTime,
@@ -929,7 +944,7 @@ export default function PremiumCabsSplitShowcase({
   const getQuickCategoryPrice = (cat: OutstationCabCategory): number => {
     if (activeTab === "outstation") {
       return calculateOutstationFare({
-        oneWayDistanceKm: routeInfo?.distanceKm ?? Math.max(100, fareSettings.min_km_per_day),
+        oneWayDistanceKm: routeInfo?.distanceKm ?? defaultOutstationOneWayKm,
         tripType: effectiveOutstationTripType,
         days: tripDays,
         pickupTime,
@@ -972,7 +987,9 @@ export default function PremiumCabsSplitShowcase({
     <section className="w-full pt-4 pb-6 md:pt-6 md:pb-10">
       <div
         className={
-          fullWidthDesktop
+          containerClassName
+            ? containerClassName
+            : fullWidthDesktop
             ? "w-[94%] sm:w-[92%] lg:w-[90%] max-w-[1640px] mx-auto"
             : "container mx-auto px-3 sm:px-4 max-w-7xl"
         }
@@ -1010,7 +1027,7 @@ export default function PremiumCabsSplitShowcase({
                 </Badge>
               </div>
 
-              {/* Clean Segmented Pill Service Selector Tabs (Click/Tap only — no swipe) */}
+              {/* Clean Segmented Pill Service Selector Tabs with Buttery Spring Indicator */}
               <div className="flex items-center gap-1 p-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/15">
                 {visibleServiceTabs.map((tab) => {
                   const active = activeTab === tab.id;
@@ -1020,14 +1037,19 @@ export default function PremiumCabsSplitShowcase({
                       key={tab.id}
                       type="button"
                       onClick={() => selectService(tab.id)}
-                      className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-full text-[11px] font-bold transition-all ${
-                        active
-                          ? "bg-[#E5F76D] text-[#005445] shadow-sm"
-                          : "text-white/85 hover:text-white"
+                      className={`relative flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-full text-[11px] font-bold transition-colors ${
+                        active ? "text-[#005445]" : "text-white/85 hover:text-white"
                       }`}
                     >
-                      <Icon className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{tab.label}</span>
+                      {active && (
+                        <motion.span
+                          layoutId={`${tabLayoutId}-service-pill`}
+                          transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-full bg-[#E5F76D] shadow-sm"
+                        />
+                      )}
+                      <Icon className="relative z-10 h-3 w-3 shrink-0" />
+                      <span className="relative z-10 truncate">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -1036,112 +1058,135 @@ export default function PremiumCabsSplitShowcase({
 
             {/* Inner Rounded Card Search Surface */}
             <div className="rounded-[16px] bg-card text-foreground p-2.5 sm:p-3 shadow-xl space-y-2">
-              {/* Mode-Specific Controls */}
-              {activeTab === "airport" && (
-                <div className="space-y-1.5">
-                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-full bg-muted/70 border border-border/60">
-                    <button
-                      type="button"
-                      onClick={() => setAirportSubType("drop")}
-                      className={`py-1 rounded-full text-[11px] font-bold transition ${
-                        airportSubType === "drop"
-                          ? "bg-[#005445] text-white shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      ✈ Airport Drop
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAirportSubType("pickup")}
-                      className={`py-1 rounded-full text-[11px] font-bold transition ${
-                        airportSubType === "pickup"
-                          ? "bg-[#005445] text-white shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      🛬 Airport Pickup
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === "outstation" && (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setOutstationTripType("round_trip")}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
-                        effectiveOutstationTripType === "round_trip"
-                          ? "bg-[#005445] text-white border-[#005445]"
-                          : "bg-background text-foreground border-border"
-                      }`}
-                    >
-                      Round Trip
-                    </button>
-                    {fareSettings.outstation_one_way_enabled ? (
+              {/* Smooth Animated Mode-Specific Controls */}
+              <AnimatePresence mode="wait" initial={false}>
+                {activeTab === "airport" && (
+                  <motion.div
+                    key="mode-airport"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-1.5"
+                  >
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-full bg-muted/70 border border-border/60">
                       <button
                         type="button"
-                        onClick={() => {
-                          setOutstationTripType("one_way");
-                          if (!isVehicleOneWayAllowed(selectedCategory, fareSettings)) {
-                            setSelectedCategory("Sedan");
-                            toast.info(
-                              `${selectedCategory} is Round Trip only. Switched to Sedan for One Way.`
-                            );
-                          }
-                        }}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
-                          effectiveOutstationTripType === "one_way"
+                        onClick={() => setAirportSubType("drop")}
+                        className={`py-1 rounded-full text-[11px] font-bold transition-all duration-200 ${
+                          airportSubType === "drop"
+                            ? "bg-[#005445] text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        ✈ Airport Drop
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAirportSubType("pickup")}
+                        className={`py-1 rounded-full text-[11px] font-bold transition-all duration-200 ${
+                          airportSubType === "pickup"
+                            ? "bg-[#005445] text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        🛬 Airport Pickup
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeTab === "outstation" && (
+                  <motion.div
+                    key="mode-outstation"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setOutstationTripType("round_trip")}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all duration-200 ${
+                          effectiveOutstationTripType === "round_trip"
                             ? "bg-[#005445] text-white border-[#005445]"
                             : "bg-background text-foreground border-border"
                         }`}
                       >
-                        One Way
+                        Round Trip
                       </button>
-                    ) : (
-                      <Badge variant="outline" className="text-[10px]">
-                        Round Trip Only
-                      </Badge>
+                      {fareSettings.outstation_one_way_enabled ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOutstationTripType("one_way");
+                            if (!isVehicleOneWayAllowed(selectedCategory, fareSettings)) {
+                              setSelectedCategory("Sedan");
+                              toast.info(
+                                `${selectedCategory} is Round Trip only. Switched to Sedan for One Way.`
+                              );
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all duration-200 ${
+                            effectiveOutstationTripType === "one_way"
+                              ? "bg-[#005445] text-white border-[#005445]"
+                              : "bg-background text-foreground border-border"
+                          }`}
+                        >
+                          One Way
+                        </button>
+                      ) : (
+                        <Badge variant="outline" className="text-[10px]">
+                          Round Trip Only
+                        </Badge>
+                      )}
+                    </div>
+
+                    {stops.length < 5 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setStops((prev) => [
+                            ...prev,
+                            { id: `split-stop-${Date.now()}-${prev.length}`, text: "", data: null },
+                          ])
+                        }
+                        className="text-[11px] font-bold text-[#005445] dark:text-[#E5F76D] hover:underline inline-flex items-center gap-0.5"
+                      >
+                        <Plus className="h-3 w-3" /> Add Stop
+                      </button>
                     )}
-                  </div>
+                  </motion.div>
+                )}
 
-                  {stops.length < 5 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setStops((prev) => [
-                          ...prev,
-                          { id: `split-stop-${Date.now()}-${prev.length}`, text: "", data: null },
-                        ])
-                      }
-                      className="text-[11px] font-bold text-[#005445] dark:text-[#E5F76D] hover:underline inline-flex items-center gap-0.5"
-                    >
-                      <Plus className="h-3 w-3" /> Add Stop
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {activeTab === "local" && visibleLocalPackages.length > 0 && (
-                <div className="grid grid-cols-3 gap-1.5">
-                  {visibleLocalPackages.map((pkg) => (
-                    <button
-                      key={pkg.key}
-                      type="button"
-                      onClick={() => setLocalPkg(pkg.key)}
-                      className={`py-1 rounded-full text-[11px] font-bold border transition ${
-                        localPkg === pkg.key
-                          ? "bg-[#005445] text-white border-[#005445]"
-                          : "bg-background text-foreground border-border"
-                      }`}
-                    >
-                      {pkg.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+                {activeTab === "local" && visibleLocalPackages.length > 0 && (
+                  <motion.div
+                    key="mode-local"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="grid grid-cols-3 gap-1.5"
+                  >
+                    {visibleLocalPackages.map((pkg) => (
+                      <button
+                        key={pkg.key}
+                        type="button"
+                        onClick={() => setLocalPkg(pkg.key)}
+                        className={`py-1 rounded-full text-[11px] font-bold border transition-all duration-200 ${
+                          localPkg === pkg.key
+                            ? "bg-[#005445] text-white border-[#005445]"
+                            : "bg-background text-foreground border-border"
+                        }`}
+                      >
+                        {pkg.label}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Stacked From / To Field Boxes with Floating Swap Button */}
               <div className="relative space-y-1.5">
@@ -1372,10 +1417,10 @@ export default function PremiumCabsSplitShowcase({
                           alt={meta.name}
                           className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
                         />
-                        <span className="text-xs sm:text-[13px] font-extrabold text-foreground leading-tight">
+                        <span className="text-sm sm:text-[15px] font-black text-foreground leading-tight">
                           ₹{tierPrice.toLocaleString("en-IN")}
                         </span>
-                        <span className="text-[10px] font-medium text-muted-foreground leading-tight mt-0.5">
+                        <span className="text-[11px] font-bold text-muted-foreground leading-tight mt-0.5">
                           {cat} · {seatCount}-seater
                         </span>
                         {meta.colorVariants.length > 0 && (
@@ -1426,13 +1471,13 @@ export default function PremiumCabsSplitShowcase({
                           }`}
                         >
                           <div className="min-w-0">
-                            <p className="text-[10px] font-bold text-foreground truncate">{cat}</p>
-                            <p className="text-[9px] text-muted-foreground">
+                            <p className="text-[11px] font-extrabold text-foreground truncate">{cat}</p>
+                            <p className="text-[10px] font-semibold text-muted-foreground">
                               {meta.seats}
                               {oneWayBlocked ? " · RT" : ""}
                             </p>
                           </div>
-                          <span className="text-[10px] font-extrabold text-[#005445] dark:text-[#E5F76D] shrink-0">
+                          <span className="text-xs font-black text-[#005445] dark:text-[#E5F76D] shrink-0">
                             ₹{tierPrice.toLocaleString("en-IN")}
                           </span>
                         </button>
@@ -1444,19 +1489,19 @@ export default function PremiumCabsSplitShowcase({
 
               {/* Compact Route Distance Pill */}
               {(calculatingRoute || routeInfo) && (
-                <div className="flex items-center justify-between text-[11px] px-2.5 py-1 rounded-full bg-muted/50 border border-border/70">
+                <div className="flex items-center justify-between text-xs px-3 py-1.5 rounded-full bg-muted/60 border border-border/70">
                   {calculatingRoute ? (
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <Loader2 className="h-3 w-3 animate-spin text-[#005445]" />
+                    <span className="flex items-center gap-1.5 text-muted-foreground font-semibold">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#005445]" />
                       Calculating route distance...
                     </span>
                   ) : routeInfo ? (
                     <>
-                      <span className="font-semibold text-[#005445] dark:text-[#E5F76D] flex items-center gap-1">
-                        <Navigation className="h-3 w-3" />
+                      <span className="font-extrabold text-[#005445] dark:text-[#E5F76D] flex items-center gap-1.5">
+                        <Navigation className="h-3.5 w-3.5" />
                         {routeInfo.distanceKm} km • ~{routeInfo.durationMins} mins
                       </span>
-                      <span className="text-muted-foreground">
+                      <span className="text-[11px] font-bold text-muted-foreground">
                         {routeInfo.provider === "ola_maps" ||
                         routeInfo.provider === "ola_cache"
                           ? "Live Route"
@@ -1467,20 +1512,33 @@ export default function PremiumCabsSplitShowcase({
                 </div>
               )}
 
-              {/* Streamlined Single-Row Fare Total */}
-              <div className="pt-1.5 border-t border-border/80 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="font-bold text-xs text-foreground block leading-tight">
-                    {activeFareInfo.needsRoute ? "Est. Total" : "Total Payable"}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground truncate block">
+              {/* Highlighted Kilometers + Bold Estimated Total */}
+              <div className="pt-2 border-t border-border/80 flex items-center justify-between gap-2.5">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-extrabold text-xs sm:text-sm text-foreground leading-tight">
+                      {activeFareInfo.needsRoute ? "Est. Total" : "Total Payable"}
+                    </span>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#E5F76D]/55 dark:bg-[#005445]/60 text-[#005445] dark:text-[#E5F76D] text-[11px] sm:text-xs font-extrabold tracking-tight">
+                      {activeTab === "outstation"
+                        ? `${outstationBreakdown.effectiveBillableKm} km Included`
+                        : activeTab === "local"
+                        ? localHourlyBreakdown.label
+                        : activeTab === "airport"
+                        ? `${airportBreakdown.includedKm} km Slab`
+                        : routeInfo
+                        ? `${routeInfo.distanceKm} km Route`
+                        : p2pBreakdown.label}
+                    </span>
+                  </div>
+                  <span className="text-[11px] sm:text-xs font-bold text-muted-foreground truncate block">
                     {activeFareInfo.labelLine1}
                     {activeFareInfo.platformFee > 0
                       ? ` + ₹${activeFareInfo.platformFee} fee`
                       : ""}
                   </span>
                 </div>
-                <span className="font-black text-lg text-[#005445] dark:text-[#E5F76D] shrink-0">
+                <span className="font-black text-xl sm:text-2xl tracking-tight text-[#005445] dark:text-[#E5F76D] shrink-0">
                   ₹{activeFareInfo.grandTotal.toLocaleString("en-IN")}
                 </span>
               </div>
@@ -1512,8 +1570,14 @@ export default function PremiumCabsSplitShowcase({
           {/* ═══════════════════════════════════════════════════════════════
               SLIDESHOW & DETAILS COLUMN (RIGHT BY DEFAULT, LEFT WHEN cardOnRight=true)
              ═══════════════════════════════════════════════════════════════ */}
-          <div className={`space-y-5 min-w-0 ${cardOnRight ? "order-1 lg:order-1" : ""}`}>
-            {/* Image Slideshow — preserves natural aspect ratio when preserveSlideAspectRatio=true */}
+          <div
+            className={`space-y-5 min-w-0 ${cardOnRight ? "order-1 lg:order-1" : ""} ${
+              customHeroSlider && hideSlideCopy ? "hidden md:block" : ""
+            }`}
+          >
+            {customHeroSlider ? (
+              customHeroSlider
+            ) : (
             <div
               className={`${
                 showSlideshowOnMobile ? "block" : "hidden lg:block"
@@ -1661,19 +1725,22 @@ export default function PremiumCabsSplitShowcase({
                 </div>
               )}
             </div>
+            )}
 
             {/* Service Headline & Overview directly below slideshow */}
-            <div className="space-y-3">
-              <h1 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-foreground">
-                {activeSlide.headline}
-              </h1>
-              <p className="text-xs sm:text-sm font-medium text-muted-foreground">
-                {activeSlide.subline}
-              </p>
-              <p className="text-sm sm:text-base text-foreground/85 leading-relaxed max-w-3xl">
-                {activeSlide.description}
-              </p>
-            </div>
+            {!hideSlideCopy && (
+              <div className="space-y-3">
+                <h1 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-foreground">
+                  {activeSlide.headline}
+                </h1>
+                <p className="text-xs sm:text-sm font-medium text-muted-foreground">
+                  {activeSlide.subline}
+                </p>
+                <p className="text-sm sm:text-base text-foreground/85 leading-relaxed max-w-3xl">
+                  {activeSlide.description}
+                </p>
+              </div>
+            )}
 
             {rightColumnBelowSlider}
 

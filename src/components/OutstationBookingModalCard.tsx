@@ -145,7 +145,7 @@ export default function OutstationBookingModalCard({
     format(addDays(new Date(), 1), "yyyy-MM-dd")
   );
   const [pickupTime, setPickupTime] = useState<string>("08:00");
-  const [returnTime, setReturnTime] = useState<string>("21:00");
+  const [returnTime, setReturnTime] = useState<string>("17:00");
 
   const [pickup, setPickup] = useState<LocationData | null>(null);
   const [pickupText, setPickupText] = useState("");
@@ -1021,10 +1021,26 @@ export default function OutstationBookingModalCard({
         {/* Fare Total & Transparent Time/Distance Estimation */}
         <div className="pt-1.5 border-t border-border/80 space-y-1 min-w-0">
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0 flex-1">
-              <span className="font-bold text-xs text-foreground block leading-tight">
-                Total Payable
-              </span>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-bold text-xs text-foreground leading-tight">
+                  Total Payable
+                </span>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#E5F76D]/55 dark:bg-[#005445]/60 text-[#005445] dark:text-[#E5F76D] text-[10px] font-extrabold tracking-tight">
+                  {breakdown.unusedKmDiscount > 0
+                    ? Math.round(breakdown.actualTripKm)
+                    : breakdown.effectiveBillableKm}{" "}
+                  km / {breakdown.includedHours} hrs Included
+                </span>
+              </div>
+              <div className="text-[10px] font-semibold leading-snug space-y-0.5">
+                <p className="text-[#005445] dark:text-[#E5F76D]">
+                  Incl. driver allowance, night allowance &amp; GST
+                </p>
+                <p className="text-rose-500/80 dark:text-rose-300/80">
+                  Excl. toll &amp; parking
+                </p>
+              </div>
             </div>
             <div className="flex flex-col items-end shrink-0">
               {breakdown.unusedKmDiscount > 0 && (

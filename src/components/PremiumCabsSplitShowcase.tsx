@@ -238,7 +238,7 @@ export default function PremiumCabsSplitShowcase({
     format(addDays(new Date(), 1), "yyyy-MM-dd")
   );
   const [pickupTime, setPickupTime] = useState<string>("08:00");
-  const [returnTime, setReturnTime] = useState<string>("21:00");
+  const [returnTime, setReturnTime] = useState<string>("17:00");
 
   // Locations & Stops
   const [pickup, setPickup] = useState<LocationData | null>(null);
@@ -720,8 +720,11 @@ export default function PremiumCabsSplitShowcase({
         val1: outstationBreakdown.distanceCharge,
         extraLabel: `Driver Bata (${outstationBreakdown.days}d)`,
         extraVal: outstationBreakdown.driverBataTotal,
-        secondaryLabel: null,
-        secondaryVal: 0,
+        secondaryLabel:
+          outstationBreakdown.extraHourCharge > 0
+            ? `Extra (${outstationBreakdown.extraHours}h)`
+            : null,
+        secondaryVal: outstationBreakdown.extraHourCharge,
         nightCharge: outstationBreakdown.nightCharge,
         platformFee: outstationBreakdown.platformFee,
         subtotal: outstationBreakdown.totalFare,
@@ -1834,7 +1837,7 @@ export default function PremiumCabsSplitShowcase({
                             outstationBreakdown.unusedKmDiscount > 0
                               ? Math.round(outstationBreakdown.actualTripKm)
                               : outstationBreakdown.effectiveBillableKm
-                          } km Included`
+                          } km / ${outstationBreakdown.includedHours} hrs Included`
                         : activeTab === "local"
                         ? localHourlyBreakdown.label
                         : activeTab === "airport"
@@ -1843,6 +1846,20 @@ export default function PremiumCabsSplitShowcase({
                         ? `${routeInfo.distanceKm} km Route`
                         : p2pBreakdown.label}
                     </span>
+                  </div>
+                  <div className="text-[10.5px] font-semibold leading-snug space-y-0.5">
+                    <p className="text-[#005445] dark:text-[#E5F76D]">
+                      {activeTab === "outstation"
+                        ? "Incl. driver allowance, night allowance & GST"
+                        : activeTab === "airport" && airportSubType === "pickup"
+                        ? "Incl. airport parking & GST"
+                        : "Incl. GST"}
+                    </p>
+                    <p className="text-rose-500/80 dark:text-rose-300/80">
+                      {activeTab === "airport" && airportSubType === "pickup"
+                        ? "Excl. toll"
+                        : "Excl. toll & parking"}
+                    </p>
                   </div>
                 </div>
                 <div className="flex flex-col items-end shrink-0">

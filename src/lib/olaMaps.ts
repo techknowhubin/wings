@@ -201,7 +201,7 @@ export const DEFAULT_CAB_FARE_SETTINGS: CabFareSettings = {
     airport: { enabled: true, mode: "percent", value: 5 },
   },
   min_km_per_day: 250,
-  outstation_included_hours_per_day: 12,
+  outstation_included_hours_per_day: 24,
   driver_bata_per_day: 500,
   night_charge: 300,
   night_start_hour: 22,
@@ -460,7 +460,7 @@ function mergeFareSettings(raw: Partial<CabFareSettings>): CabFareSettings {
       raw.outstation_included_hours_per_day ??
         rawOut.Sedan?.included_hours_per_day ??
         DEFAULT_CAB_FARE_SETTINGS.outstation_included_hours_per_day ??
-        12
+        24
     ),
     unused_km_discount_enabled:
       raw.unused_km_discount_enabled ??
@@ -1412,7 +1412,7 @@ export function calculateOutstationFare(
   const estimatedOneWayDurationMins =
     typeof input.oneWayDurationMins === "number" && input.oneWayDurationMins > 0
       ? Math.round(input.oneWayDurationMins)
-      : Math.max(30, Math.round((Math.max(1, input.oneWayDistanceKm) / 45) * 60));
+      : Math.max(30, Math.round((Math.max(1, input.oneWayDistanceKm) / 40) * 60));
 
   const driverBataTotal = Math.round(settings.driver_bata_per_day * days);
   // Outstation night allowance applies automatically only when the trip spans > 1 day
@@ -1431,38 +1431,32 @@ export function calculateOutstationFare(
     0,
     Number(rule.extra_hr_rate ?? extraHourRateMap[input.category] ?? 150)
   );
-  const includedHoursPerDay = Math.max(
-    1,
-    Number(
-      settings.outstation_included_hours_per_day ??
-        settings.outstation_rates?.Sedan?.included_hours_per_day ??
-        12
-    )
-  );
+  // Standard 6 hours waiting included at destination for round trips (+24h per extra day)
+  const STANDARD_INCLUDED_WAIT_HOURS = 6;
+  const includedWaitHours = isRoundTrip
+    ? STANDARD_INCLUDED_WAIT_HOURS + Math.max(0, days - 1) * 24
+    : 0;
   const includedHours = isRoundTrip
-    ? days * includedHoursPerDay
-    : Math.max(4, Math.ceil(estimatedOneWayDurationMins / 60) + 1);
+    ? Math.round((estimatedOneWayDurationMins * 2) / 60) + includedWaitHours
+    : Math.max(STANDARD_INCLUDED_WAIT_HOURS, Math.ceil(estimatedOneWayDurationMins / 60));
 
   let totalTripHours = Math.round((estimatedOneWayDurationMins / 60) * 10) / 10;
+  let extraHours = 0;
   if (isRoundTrip && input.travelDate && input.returnDate && input.pickupTime && input.returnTime) {
     const startMs = new Date(`${input.travelDate}T${input.pickupTime}:00`).getTime();
     const returnDepartMs = new Date(`${input.returnDate}T${input.returnTime}:00`).getTime();
     if (Number.isFinite(startMs) && Number.isFinite(returnDepartMs)) {
-      const stayAndOutboundMins = Math.max(
-        estimatedOneWayDurationMins,
-        Math.round((returnDepartMs - startMs) / 60000)
-      );
-      const totalMins = stayAndOutboundMins + estimatedOneWayDurationMins;
+      const arrivalAtDestMs = startMs + estimatedOneWayDurationMins * 60000;
+      const waitMins = Math.max(0, Math.round((returnDepartMs - arrivalAtDestMs) / 60000));
+      const totalMins = estimatedOneWayDurationMins * 2 + waitMins;
       totalTripHours = Math.round((totalMins / 60) * 10) / 10;
+      const extraWaitMins = Math.max(0, waitMins - includedWaitHours * 60);
+      extraHours = Math.ceil(extraWaitMins / 60);
     }
   } else if (isRoundTrip) {
     totalTripHours = Math.min(includedHours, Math.round(((estimatedOneWayDurationMins * 2) / 60) * 10) / 10);
   }
 
-  const extraHours =
-    isRoundTrip && input.returnTime
-      ? Math.max(0, Math.ceil(totalTripHours - includedHours))
-      : 0;
   const extraHourCharge = extraHours * extraHourRate;
 
   const totalFare = distanceCharge + driverBataTotal + nightCharge + extraHourCharge;

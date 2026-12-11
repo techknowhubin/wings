@@ -1167,8 +1167,8 @@ export default function LocationAutocomplete({
   return (
     <div className={compact ? "relative space-y-0.5" : "relative space-y-2"}>
       {(Boolean(label) || Boolean(restrictToCity)) && (
-        <div className="flex justify-between items-center gap-1.5 min-w-0">
-          {label ? (
+        <div className="flex items-center justify-start gap-1.5 min-w-0">
+          {label && (
             <Label
               className={
                 compact
@@ -1178,12 +1178,10 @@ export default function LocationAutocomplete({
             >
               {label}
             </Label>
-          ) : (
-            <span />
           )}
           {restrictToCity && (
             <span
-              className={`font-bold text-white bg-[#005445] rounded-md shrink-0 ${
+              className={`font-bold text-white bg-[#005445] rounded-md shrink-0 leading-none ${
                 compact ? "text-[9px] px-1.5 py-0.5" : "text-[10px] px-2 py-0.5"
               }`}
             >

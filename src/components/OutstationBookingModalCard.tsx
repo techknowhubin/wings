@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { addDays, differenceInCalendarDays, format } from "date-fns";
 import {
@@ -21,9 +21,13 @@ import LocationAutocomplete, { LocationData } from "@/components/LocationAutocom
 import InlineMapPickerPanel from "@/components/InlineMapPickerPanel";
 import {
   CabFareSettings,
+  CabGstRates,
+  DEFAULT_CAB_GST_RATES,
   OutstationCabCategory,
   OlaRouteDistance,
   calculateOutstationFare,
+  computeCabDisplayGst,
+  fetchCabGstRates,
   isVehicleOneWayAllowed,
   olaAutocomplete,
   olaPlaceDetails,
@@ -152,11 +156,15 @@ export default function OutstationBookingModalCard({
   const [locatingPickup, setLocatingPickup] = useState(true);
   const [routeInfo, setRouteInfo] = useState<OlaRouteDistance | null>(null);
   const [calculatingRoute, setCalculatingRoute] = useState(false);
+  const [gstRates, setGstRates] = useState<CabGstRates>(DEFAULT_CAB_GST_RATES);
 
   useEffect(() => {
     let active = true;
     fetchCabFleetConfig().then(({ config }) => {
       if (active) setCabFleetConfig(config);
+    });
+    fetchCabGstRates().then((g) => {
+      if (active) setGstRates(g);
     });
     const onFleetUpdate = (e: Event) => {
       const detail = (e as CustomEvent<CabFleetConfig>).detail;
@@ -299,33 +307,70 @@ export default function OutstationBookingModalCard({
     [stops]
   );
 
-  // Automatic real-time Ola Maps road distance calculation when pickup/drop/stops change
+  const routeCacheRef = useRef<Map<string, OlaRouteDistance>>(new Map());
+  const lastRouteKeyRef = useRef<string>("");
+
+  const routeKey = useMemo(() => {
+    if (!pickup || !drop) return "";
+    const wpKey = resolvedWaypoints
+      .map((w) => `${w.lat.toFixed(5)},${w.lng.toFixed(5)}`)
+      .join(";");
+    return `${pickup.lat.toFixed(5)},${pickup.lng.toFixed(5)}->${drop.lat.toFixed(5)},${drop.lng.toFixed(5)}|${wpKey}`;
+  }, [pickup, drop, resolvedWaypoints]);
+
+  // Automatic real-time Ola Maps road distance calculation (debounced + cached by coordinates)
   useEffect(() => {
-    if (!pickup || !drop) {
-      setRouteInfo(null);
+    if (!routeKey || !pickup || !drop) {
+      if (lastRouteKeyRef.current !== "") {
+        lastRouteKeyRef.current = "";
+        setRouteInfo(null);
+      }
+      setCalculatingRoute(false);
       return;
     }
+
+    const cached = routeCacheRef.current.get(routeKey);
+    if (cached) {
+      if (lastRouteKeyRef.current !== routeKey) {
+        lastRouteKeyRef.current = routeKey;
+        setRouteInfo(cached);
+      }
+      setCalculatingRoute(false);
+      return;
+    }
+
+    if (lastRouteKeyRef.current === routeKey) {
+      return;
+    }
+
     let active = true;
-    setCalculatingRoute(true);
-    olaRouteDistance(
-      { lat: pickup.lat, lng: pickup.lng },
-      { lat: drop.lat, lng: drop.lng },
-      resolvedWaypoints.map((w) => ({ lat: w.lat, lng: w.lng }))
-    )
-      .then((res) => {
-        if (active) setRouteInfo(res);
-      })
-      .catch(() => {
-        if (active) setRouteInfo(null);
-      })
-      .finally(() => {
-        if (active) setCalculatingRoute(false);
-      });
+    const originSnapshot = { lat: pickup.lat, lng: pickup.lng };
+    const destSnapshot = { lat: drop.lat, lng: drop.lng };
+    const wpSnapshot = resolvedWaypoints.map((w) => ({ lat: w.lat, lng: w.lng }));
+
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      lastRouteKeyRef.current = routeKey;
+      setCalculatingRoute(true);
+      olaRouteDistance(originSnapshot, destSnapshot, wpSnapshot)
+        .then((res) => {
+          if (!active) return;
+          routeCacheRef.current.set(routeKey, res);
+          setRouteInfo(res);
+        })
+        .catch(() => {
+          if (active) setRouteInfo(null);
+        })
+        .finally(() => {
+          if (active) setCalculatingRoute(false);
+        });
+    }, 250);
 
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [pickup, drop, resolvedWaypoints]);
+  }, [routeKey, pickup, drop, resolvedWaypoints]);
 
   useEffect(() => {
     setTravelDate((prev) => (prev < minDate ? minDate : prev));
@@ -352,12 +397,14 @@ export default function OutstationBookingModalCard({
 
   const activeOneWayKm = routeInfo?.distanceKm ?? fallbackDistanceKm;
   const MAX_OUTSTATION_KM_PER_DAY = 400;
+  const hardMaxDays = effectiveTripType === "round_trip" ? 5 : 2;
   const totalOutstationTripKm =
     effectiveTripType === "round_trip" ? activeOneWayKm * 2 : activeOneWayKm;
-  const minRequiredDays =
-    effectiveTripType === "round_trip"
-      ? Math.max(1, Math.ceil(totalOutstationTripKm / MAX_OUTSTATION_KM_PER_DAY))
-      : 1;
+  const minRequiredDays = Math.min(
+    hardMaxDays,
+    Math.max(1, Math.ceil(totalOutstationTripKm / MAX_OUTSTATION_KM_PER_DAY))
+  );
+
   const minReturnDate = useMemo(() => {
     const base = travelDate || minDate;
     return format(
@@ -366,20 +413,33 @@ export default function OutstationBookingModalCard({
     );
   }, [travelDate, minDate, minRequiredDays]);
 
+  const maxReturnDate = useMemo(() => {
+    const base = travelDate || minDate;
+    return format(
+      addDays(new Date(base + "T00:00:00"), Math.max(0, hardMaxDays - 1)),
+      "yyyy-MM-dd"
+    );
+  }, [travelDate, minDate, hardMaxDays]);
+
   useEffect(() => {
-    if (effectiveTripType === "round_trip" && returnDate < minReturnDate) {
-      setReturnDate(minReturnDate);
+    if (effectiveTripType === "round_trip") {
+      if (returnDate < minReturnDate) {
+        setReturnDate(minReturnDate);
+      } else if (returnDate > maxReturnDate) {
+        setReturnDate(maxReturnDate);
+      }
     }
-  }, [effectiveTripType, minReturnDate, returnDate]);
+  }, [effectiveTripType, minReturnDate, maxReturnDate, returnDate]);
 
   const tripDays = useMemo(() => {
-    if (effectiveTripType === "one_way" || !travelDate || !returnDate) return 1;
+    if (effectiveTripType === "one_way") return minRequiredDays;
+    if (!travelDate || !returnDate) return minRequiredDays;
     const diff = differenceInCalendarDays(
       new Date(returnDate + "T00:00:00"),
       new Date(travelDate + "T00:00:00")
     );
-    return Math.max(minRequiredDays, diff + 1);
-  }, [effectiveTripType, travelDate, returnDate, minRequiredDays]);
+    return Math.min(hardMaxDays, Math.max(minRequiredDays, diff + 1));
+  }, [effectiveTripType, travelDate, returnDate, minRequiredDays, hardMaxDays]);
 
   const breakdown = useMemo(
     () =>
@@ -778,6 +838,7 @@ export default function OutstationBookingModalCard({
                   value={returnDate}
                   onChange={setReturnDate}
                   minDate={new Date(minReturnDate + "T00:00:00")}
+                  maxDate={new Date(maxReturnDate + "T00:00:00")}
                   placeholder="Date"
                   compact={true}
                   portalled={false}
@@ -796,11 +857,12 @@ export default function OutstationBookingModalCard({
           )}
         </div>
 
-        {effectiveTripType === "round_trip" && minRequiredDays > 1 && (
+        {minRequiredDays > 1 && (
           <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-800 dark:text-amber-300">
             <Info className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
-              {Math.round(totalOutstationTripKm)} km round trip exceeds 400 km/day limit — minimum {minRequiredDays} days required (return auto-configured).
+              {Math.round(totalOutstationTripKm)} km{" "}
+              {effectiveTripType === "round_trip" ? "round trip" : "one-way"} exceeds 400 km/day limit — {minRequiredDays} days driver allowance applied.
             </span>
           </div>
         )}
@@ -963,22 +1025,25 @@ export default function OutstationBookingModalCard({
               <span className="font-bold text-xs text-foreground block leading-tight">
                 Total Payable
               </span>
-              <span className="text-[10px] text-muted-foreground leading-snug break-words block">
-                {breakdown.effectiveBillableKm} km × ₹{breakdown.perKmRate} + Bata ₹{breakdown.driverBataTotal}
-                {breakdown.extraHourCharge > 0
-                  ? ` + ${breakdown.extraHours}h extra (₹${breakdown.extraHourCharge})`
-                  : ""}
-                {bufferPrice > 0 ? ` + ₹${bufferPrice} (${bufferKm}km buf)` : ""}
-                {breakdown.platformFee > 0 ? ` + ₹${breakdown.platformFee} fee` : ""}
+            </div>
+            <div className="flex flex-col items-end shrink-0">
+              {breakdown.unusedKmDiscount > 0 && (
+                <span className="text-xs font-bold text-muted-foreground line-through leading-none">
+                  ₹{(finalGrandTotal + computeCabDisplayGst(finalGrandTotal, gstRates.outstation_cabs) + breakdown.unusedKmDiscount).toLocaleString("en-IN")}
+                </span>
+              )}
+              <span className="font-black text-lg text-[#005445] dark:text-[#E5F76D] leading-tight">
+                ₹{(finalGrandTotal + computeCabDisplayGst(finalGrandTotal, gstRates.outstation_cabs)).toLocaleString("en-IN")}
               </span>
             </div>
-            <span className="font-black text-lg text-[#005445] dark:text-[#E5F76D] shrink-0">
-              ₹{finalGrandTotal.toLocaleString("en-IN")}
-            </span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9.5px] text-muted-foreground bg-muted/45 rounded-lg px-2 py-1">
             <span>
-              Est. <strong>{breakdown.totalTripHours}h</strong> trip ({breakdown.includedHours}h &amp; {breakdown.effectiveBillableKm}km incl.)
+              Est. <strong>{breakdown.totalTripHours}h</strong> trip ({breakdown.includedHours}h &amp;{" "}
+              {breakdown.unusedKmDiscount > 0
+                ? Math.round(breakdown.actualTripKm)
+                : breakdown.effectiveBillableKm}
+              km incl.)
             </span>
             <span>
               Extra: ₹{breakdown.perKmRate}/km · ₹{breakdown.extraHourRate}/hr

@@ -382,15 +382,20 @@ export default function AutomatedCabFareCalculator({
     };
   }, [resolvedOrigin, resolvedDestination, resolvedWaypoints]);
 
+  const hardMaxDays = tripType === "round_trip" ? 5 : 2;
   const tripDays = useMemo(() => {
-    if (mode !== "outstation" || tripType === "one_way") return 1;
-    if (!travelDate || !returnDate) return 1;
+    if (mode !== "outstation") return 1;
+    const oneWayKm = routeInfo?.distanceKm ?? 0;
+    const totalKm = tripType === "round_trip" ? oneWayKm * 2 : oneWayKm;
+    const minReqDays = Math.min(hardMaxDays, Math.max(1, Math.ceil(totalKm / 400)));
+    if (tripType === "one_way") return minReqDays;
+    if (!travelDate || !returnDate) return minReqDays;
     const diff = differenceInCalendarDays(
       new Date(returnDate + "T00:00:00"),
       new Date(travelDate + "T00:00:00")
     );
-    return Math.max(1, diff + 1);
-  }, [mode, tripType, travelDate, returnDate]);
+    return Math.min(hardMaxDays, Math.max(minReqDays, diff + 1));
+  }, [mode, tripType, travelDate, returnDate, routeInfo?.distanceKm, hardMaxDays]);
 
   const displayedOutstationCategories = useMemo<OutstationCabCategory[]>(
     () =>

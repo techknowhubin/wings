@@ -361,6 +361,7 @@ const CabFareCard = ({
   const numericDistance = autoDistanceKm ?? (parseInt(distance) || 300);
   const roundTripDistance = numericDistance * 2;             // round trip = one-way × 2
   const minRoundTripDays = Math.max(1, Math.ceil(roundTripDistance / 400));
+  const minOneWayDays = Math.max(1, Math.ceil(numericDistance / 400));
 
   useEffect(() => {
     if (travelDate) {
@@ -391,7 +392,7 @@ const CabFareCard = ({
     calculateOutstationFare({
       oneWayDistanceKm: numericDistance,
       tripType: trip,
-      days: trip === "round_trip" ? minRoundTripDays : 1,
+      days: trip === "round_trip" ? minRoundTripDays : minOneWayDays,
       pickupTime: travelTime || "08:00",
       category: cat,
       settings: effectiveFareSettings,
@@ -400,7 +401,7 @@ const CabFareCard = ({
   const autoFare = (
     cat: "Sedan" | "MUV" | "SUV",
     trip: "round_trip" | "one_way"
-  ) => autoBreakdown(cat, trip).totalFare;
+  ) => autoBreakdown(cat, trip).grandTotal;
 
   // ── Shared pricing variables (needed by both variants and the Dialog) ──
   // Standard (strike-through) fare is always strictly higher than the displayed discounted fare

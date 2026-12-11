@@ -170,6 +170,11 @@ export interface CabFareSettings {
   night_start_hour: number;
   night_end_hour: number;
   outstation_buffer_km: number;
+  unused_km_discount_enabled: boolean;
+  unused_km_discount_percent: number;
+  low_utilization_threshold_km_per_day: number;
+  min_outstation_round_trip_km: number;
+  min_outstation_one_way_km: number;
   outstation_rates: Record<OutstationCabCategory, OutstationRateRule>;
   local_rates: Record<LocalCabCategory, LocalRateRule>;
   airport_rates: AirportRatesConfig;
@@ -195,13 +200,18 @@ export const DEFAULT_CAB_FARE_SETTINGS: CabFareSettings = {
     local: { enabled: true, mode: "percent", value: 5 },
     airport: { enabled: true, mode: "percent", value: 5 },
   },
-  min_km_per_day: 300,
+  min_km_per_day: 250,
   outstation_included_hours_per_day: 12,
   driver_bata_per_day: 500,
   night_charge: 300,
   night_start_hour: 22,
   night_end_hour: 5,
   outstation_buffer_km: 0,
+  unused_km_discount_enabled: true,
+  unused_km_discount_percent: 50,
+  low_utilization_threshold_km_per_day: 200,
+  min_outstation_round_trip_km: 250,
+  min_outstation_one_way_km: 150,
   outstation_rates: {
     Sedan: {
       round_trip_per_km: 13,
@@ -320,6 +330,7 @@ export interface OlaMapsStatus {
 interface UntypedQuery {
   select: (cols: string) => UntypedQuery;
   eq: (col: string, val: string) => UntypedQuery;
+  in: (col: string, vals: string[]) => Promise<{ data: unknown; error: { message?: string } | null }>;
   maybeSingle: () => Promise<{ data: unknown; error: { message?: string } | null }>;
   upsert: (
     values: Record<string, unknown>,
@@ -451,6 +462,40 @@ function mergeFareSettings(raw: Partial<CabFareSettings>): CabFareSettings {
         DEFAULT_CAB_FARE_SETTINGS.outstation_included_hours_per_day ??
         12
     ),
+    unused_km_discount_enabled:
+      raw.unused_km_discount_enabled ??
+      DEFAULT_CAB_FARE_SETTINGS.unused_km_discount_enabled,
+    unused_km_discount_percent: Math.min(
+      60,
+      Math.max(
+        0,
+        Number(
+          raw.unused_km_discount_percent ??
+            DEFAULT_CAB_FARE_SETTINGS.unused_km_discount_percent
+        )
+      )
+    ),
+    low_utilization_threshold_km_per_day: Math.max(
+      50,
+      Number(
+        raw.low_utilization_threshold_km_per_day ??
+          DEFAULT_CAB_FARE_SETTINGS.low_utilization_threshold_km_per_day
+      )
+    ),
+    min_outstation_round_trip_km: Math.max(
+      50,
+      Number(
+        raw.min_outstation_round_trip_km ??
+          DEFAULT_CAB_FARE_SETTINGS.min_outstation_round_trip_km
+      )
+    ),
+    min_outstation_one_way_km: Math.max(
+      50,
+      Number(
+        raw.min_outstation_one_way_km ??
+          DEFAULT_CAB_FARE_SETTINGS.min_outstation_one_way_km
+      )
+    ),
     outstation_rates: mergedOut,
     local_rates: {
       ...DEFAULT_CAB_FARE_SETTINGS.local_rates,
@@ -547,6 +592,85 @@ export async function fetchCabFareSettings(
   return inFlightSettingsPromise;
 }
 
+export interface CabGstRule {
+  enabled: boolean;
+  pct: number;
+  inclusive: boolean;
+}
+
+export interface CabGstRates {
+  outstation_cabs: CabGstRule;
+  airport_cabs: CabGstRule;
+}
+
+export const DEFAULT_CAB_GST_RATES: CabGstRates = {
+  outstation_cabs: { enabled: false, pct: 0, inclusive: false },
+  airport_cabs: { enabled: false, pct: 0, inclusive: false },
+};
+
+let cachedGstRates: CabGstRates | null = null;
+let cachedGstRatesAt = 0;
+let inFlightGstPromise: Promise<CabGstRates> | null = null;
+
+export async function fetchCabGstRates(
+  forceRefresh = false
+): Promise<CabGstRates> {
+  if (!forceRefresh && cachedGstRates && Date.now() - cachedGstRatesAt < 60_000) {
+    return cachedGstRates;
+  }
+  if (!forceRefresh && inFlightGstPromise) {
+    return inFlightGstPromise;
+  }
+
+  inFlightGstPromise = (async () => {
+    try {
+      const { data, error } = await getUntypedTable("gst_settings")
+        .select("*")
+        .in("listing_type", ["GLOBAL", "outstation_cabs", "airport_cabs"]);
+
+      if (!error && Array.isArray(data)) {
+        const rows = data as Array<{
+          listing_type?: string;
+          is_enabled?: boolean;
+          gst_percentage?: number | string;
+          gst_inclusive?: boolean;
+        }>;
+        const globalRow = rows.find((r) => r.listing_type === "GLOBAL");
+        const globalEnabled = Boolean(globalRow?.is_enabled);
+        const buildRule = (key: "outstation_cabs" | "airport_cabs"): CabGstRule => {
+          const row = rows.find((r) => r.listing_type === key);
+          if (!globalEnabled || !row?.is_enabled) {
+            return { enabled: false, pct: 0, inclusive: false };
+          }
+          return {
+            enabled: true,
+            pct: Math.max(0, Number(row.gst_percentage ?? 0)),
+            inclusive: Boolean(row.gst_inclusive),
+          };
+        };
+        cachedGstRates = {
+          outstation_cabs: buildRule("outstation_cabs"),
+          airport_cabs: buildRule("airport_cabs"),
+        };
+        cachedGstRatesAt = Date.now();
+        return cachedGstRates;
+      }
+    } catch {
+      // Fallback to defaults if gst_settings is unavailable
+    } finally {
+      inFlightGstPromise = null;
+    }
+    return DEFAULT_CAB_GST_RATES;
+  })();
+
+  return inFlightGstPromise;
+}
+
+export function computeCabDisplayGst(amount: number, rule: CabGstRule): number {
+  if (!rule.enabled || rule.inclusive || rule.pct <= 0 || amount <= 0) return 0;
+  return Math.round((amount * rule.pct) / 100);
+}
+
 export async function saveCabFareSettings(
   settings: Partial<CabFareSettings>
 ): Promise<CabFareSettings> {
@@ -569,6 +693,11 @@ export async function saveCabFareSettings(
     night_start_hour: merged.night_start_hour,
     night_end_hour: merged.night_end_hour,
     outstation_buffer_km: merged.outstation_buffer_km,
+    unused_km_discount_enabled: merged.unused_km_discount_enabled,
+    unused_km_discount_percent: merged.unused_km_discount_percent,
+    low_utilization_threshold_km_per_day: merged.low_utilization_threshold_km_per_day,
+    min_outstation_round_trip_km: merged.min_outstation_round_trip_km,
+    min_outstation_one_way_km: merged.min_outstation_one_way_km,
     outstation_rates: merged.outstation_rates,
     local_rates: merged.local_rates,
     airport_rates: merged.airport_rates,
@@ -1190,7 +1319,12 @@ export interface OutstationFareBreakdown {
   category: OutstationCabCategory;
   oneWayAllowed: boolean;
   oneWayDistanceKm: number;
+  actualTripKm: number;
   effectiveBillableKm: number;
+  unusedKm: number;
+  unusedKmDiscount: number;
+  avgKmPerDay: number;
+  isLowUtilization: boolean;
   days: number;
   perKmRate: number;
   distanceCharge: number;
@@ -1236,31 +1370,55 @@ export function calculateOutstationFare(
 
   const isRoundTrip = input.tripType === "round_trip";
   const actualTripKm = isRoundTrip ? cleanDist * 2 : cleanDist;
-  const minBillableKm = settings.min_km_per_day * days;
+  const minRoundTripFloorKm = Math.max(
+    0,
+    Number(settings.min_outstation_round_trip_km ?? 250)
+  );
+  const minOneWayFloorKm = Math.max(
+    0,
+    Number(settings.min_outstation_one_way_km ?? 150)
+  );
+  // Round-trip minimum scales at min_outstation_round_trip_km (250 km) per day
+  // (e.g. 3 days = 750 km); one-way enforces min_outstation_one_way_km (150 km).
+  const minBillableKm = isRoundTrip
+    ? minRoundTripFloorKm * days
+    : minOneWayFloorKm;
 
-  // For one-way trips, charge one_way_per_km on actual one-way km (subject to base_min_fare).
-  // For round trips, standard industry minimum is days * min_km_per_day vs actual 2x km.
-  const effectiveBillableKm = isRoundTrip
-    ? Math.max(actualTripKm, minBillableKm)
-    : cleanDist;
+  // Enforce minimum billable floor (150 km one-way, 250 km/day round trip)
+  const effectiveBillableKm = Math.max(actualTripKm, minBillableKm);
 
   const perKmRate = isRoundTrip ? rule.round_trip_per_km : rule.one_way_per_km;
   const rawDistanceCharge = Math.round(effectiveBillableKm * perKmRate);
-  const distanceCharge = Math.max(rawDistanceCharge, rule.base_min_fare);
+  const grossDistanceCharge = Math.max(rawDistanceCharge, rule.base_min_fare);
 
-  const driverBataTotal = Math.round(settings.driver_bata_per_day * days);
-  const nightCharge = isNightTimeHour(
-    input.pickupTime,
-    settings.night_start_hour,
-    settings.night_end_hour
-  )
-    ? settings.night_charge
+  const unusedKm = Math.max(0, Math.round(effectiveBillableKm - actualTripKm));
+  const discountPct = settings.unused_km_discount_enabled
+    ? Math.min(60, Math.max(0, Number(settings.unused_km_discount_percent ?? 50)))
     : 0;
+  // Unused-KM discount (50% default) applies only to the unused balance km on multi-day round trips
+  const rawUnusedDiscount =
+    isRoundTrip && days > 1 && unusedKm > 0 && discountPct > 0
+      ? Math.round(unusedKm * perKmRate * (discountPct / 100))
+      : 0;
+  const distanceCharge = Math.max(rule.base_min_fare, grossDistanceCharge - rawUnusedDiscount);
+  const unusedKmDiscount = Math.max(0, grossDistanceCharge - distanceCharge);
+  const avgKmPerDay = Math.round(actualTripKm / days);
+  const lowThreshold = Math.max(
+    50,
+    Number(settings.low_utilization_threshold_km_per_day ?? 200)
+  );
+  const isLowUtilization = days > 1 && unusedKm > 0 && avgKmPerDay < lowThreshold;
 
   const estimatedOneWayDurationMins =
     typeof input.oneWayDurationMins === "number" && input.oneWayDurationMins > 0
       ? Math.round(input.oneWayDurationMins)
       : Math.max(30, Math.round((Math.max(1, input.oneWayDistanceKm) / 45) * 60));
+
+  const driverBataTotal = Math.round(settings.driver_bata_per_day * days);
+  // Outstation night allowance applies automatically only when the trip spans > 1 day
+  // (round trip with a later return date, or one-way > 400 km/day).
+  const overnightNights = Math.max(0, days - 1);
+  const nightCharge = Math.round(overnightNights * settings.night_charge);
 
   const extraHourRateMap: Record<OutstationCabCategory, number> = {
     Sedan: settings.local_rates?.Sedan?.extra_hr_rate ?? 150,
@@ -1315,7 +1473,12 @@ export function calculateOutstationFare(
     category: input.category,
     oneWayAllowed,
     oneWayDistanceKm: Math.round(input.oneWayDistanceKm * 10) / 10,
+    actualTripKm: Math.round(actualTripKm),
     effectiveBillableKm: Math.round(effectiveBillableKm),
+    unusedKm,
+    unusedKmDiscount,
+    avgKmPerDay,
+    isLowUtilization,
     days,
     perKmRate,
     distanceCharge,

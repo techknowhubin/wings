@@ -700,6 +700,93 @@ export default function CabFareSettingsCard({
           </div>
         </div>
 
+        {/* Outstation Minimum Distance & Unused-KM Discount Rules */}
+        <div className="rounded-xl border border-[#005445]/15 bg-[#005445]/[0.03] p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-bold text-foreground">
+                Unused-KM Discount &amp; Outstation Minimum Distance
+              </h4>
+              <p className="text-xs text-muted-foreground">
+                Default 50% discount on unused balance km for multi-day round trips (calculated against {settings.min_outstation_round_trip_km || 250} km/day), plus minimum outstation distance thresholds.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Label className="text-xs font-semibold">Unused-KM Discount</Label>
+              <Switch
+                checked={settings.unused_km_discount_enabled}
+                onCheckedChange={(checked) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    unused_km_discount_enabled: checked,
+                  }))
+                }
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Unused-KM Discount (%)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={60}
+                disabled={!settings.unused_km_discount_enabled}
+                value={settings.unused_km_discount_percent}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    unused_km_discount_percent: Number(e.target.value),
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Low-Usage Notice (KM/Day)</Label>
+              <Input
+                type="number"
+                min={50}
+                value={settings.low_utilization_threshold_km_per_day}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    low_utilization_threshold_km_per_day: Number(e.target.value),
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Min Round-Trip (KM)</Label>
+              <Input
+                type="number"
+                min={50}
+                value={settings.min_outstation_round_trip_km}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    min_outstation_round_trip_km: Number(e.target.value),
+                  }))
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Min One-Way (KM)</Label>
+              <Input
+                type="number"
+                min={50}
+                value={settings.min_outstation_one_way_km}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    min_outstation_one_way_km: Number(e.target.value),
+                  }))
+                }
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Outstation Rates Table */}
         <div className="space-y-2">
           <h4 className="text-sm font-bold text-foreground">

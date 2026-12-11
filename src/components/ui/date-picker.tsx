@@ -9,6 +9,7 @@ interface DatePickerPopoverProps {
   value: string; // YYYY-MM-DD
   onChange: (ymd: string) => void;
   minDate?: Date;
+  maxDate?: Date;
   placeholder?: string;
   className?: string;
   portalled?: boolean;
@@ -26,6 +27,7 @@ export function DatePickerPopover({
   value,
   onChange,
   minDate,
+  maxDate,
   placeholder = "Select date",
   className,
   portalled = true,
@@ -66,10 +68,16 @@ export function DatePickerPopover({
             }
           }}
           disabled={(date) => {
-            if (!minDate) return false;
             const dZero = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-            const mZero = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate());
-            return dZero < mZero;
+            if (minDate) {
+              const minZero = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate());
+              if (dZero < minZero) return true;
+            }
+            if (maxDate) {
+              const maxZero = new Date(maxDate.getFullYear(), maxDate.getMonth(), maxDate.getDate());
+              if (dZero > maxZero) return true;
+            }
+            return false;
           }}
           initialFocus
         />

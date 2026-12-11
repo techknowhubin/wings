@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { addDays, differenceInCalendarDays, format } from "date-fns";
 import { AnimatePresence, motion } from "framer-motion";
@@ -33,8 +33,10 @@ import LocationAutocomplete, { LocationData } from "@/components/LocationAutocom
 import { BANGALORE_BBOX } from "@/lib/googleMaps";
 import {
   CabFareSettings,
+  CabGstRates,
   CabSliderServiceKey,
   DEFAULT_CAB_FARE_SETTINGS,
+  DEFAULT_CAB_GST_RATES,
   DEFAULT_PREMIUM_CABS_SLIDER,
   LocalCabCategory,
   LocalPackageKey,
@@ -44,7 +46,9 @@ import {
   calculateAirportFare,
   calculateLocalFare,
   calculateOutstationFare,
+  computeCabDisplayGst,
   fetchCabFareSettings,
+  fetchCabGstRates,
   isVehicleOneWayAllowed,
   olaRouteDistance,
 } from "@/lib/olaMaps";
@@ -208,6 +212,7 @@ export default function PremiumCabsSplitShowcase({
   const [fareSettings, setFareSettings] = useState<CabFareSettings>(
     DEFAULT_CAB_FARE_SETTINGS
   );
+  const [gstRates, setGstRates] = useState<CabGstRates>(DEFAULT_CAB_GST_RATES);
   const [timingSettings, setTimingSettings] = useState<CabTimingSettings>(
     DEFAULT_CAB_TIMING_SETTINGS
   );
@@ -345,6 +350,9 @@ export default function PremiumCabsSplitShowcase({
     fetchCabFareSettings().then((s) => {
       if (mounted) setFareSettings(s);
     });
+    fetchCabGstRates().then((g) => {
+      if (mounted) setGstRates(g);
+    });
 
     supabase
       .from("cab_timing_settings")
@@ -469,33 +477,70 @@ export default function PremiumCabsSplitShowcase({
     [activeTab, stops]
   );
 
-  // Automatic Ola Maps distance matrix calculation
+  const routeCacheRef = useRef<Map<string, OlaRouteDistance>>(new Map());
+  const lastRouteKeyRef = useRef<string>("");
+
+  const routeKey = useMemo(() => {
+    if (!resolvedOrigin || !resolvedDestination) return "";
+    const wpKey = resolvedWaypoints
+      .map((w) => `${w.lat.toFixed(5)},${w.lng.toFixed(5)}`)
+      .join(";");
+    return `${resolvedOrigin.lat.toFixed(5)},${resolvedOrigin.lng.toFixed(5)}->${resolvedDestination.lat.toFixed(5)},${resolvedDestination.lng.toFixed(5)}|${wpKey}`;
+  }, [resolvedOrigin, resolvedDestination, resolvedWaypoints]);
+
+  // Automatic Ola Maps distance matrix calculation (debounced + cached by coordinates)
   useEffect(() => {
-    if (!resolvedOrigin || !resolvedDestination) {
-      setRouteInfo(null);
+    if (!routeKey || !resolvedOrigin || !resolvedDestination) {
+      if (lastRouteKeyRef.current !== "") {
+        lastRouteKeyRef.current = "";
+        setRouteInfo(null);
+      }
+      setCalculatingRoute(false);
       return;
     }
+
+    const cached = routeCacheRef.current.get(routeKey);
+    if (cached) {
+      if (lastRouteKeyRef.current !== routeKey) {
+        lastRouteKeyRef.current = routeKey;
+        setRouteInfo(cached);
+      }
+      setCalculatingRoute(false);
+      return;
+    }
+
+    if (lastRouteKeyRef.current === routeKey) {
+      return;
+    }
+
     let active = true;
-    setCalculatingRoute(true);
-    olaRouteDistance(
-      { lat: resolvedOrigin.lat, lng: resolvedOrigin.lng },
-      { lat: resolvedDestination.lat, lng: resolvedDestination.lng },
-      resolvedWaypoints.map((w) => ({ lat: w.lat, lng: w.lng }))
-    )
-      .then((res) => {
-        if (active) setRouteInfo(res);
-      })
-      .catch(() => {
-        if (active) setRouteInfo(null);
-      })
-      .finally(() => {
-        if (active) setCalculatingRoute(false);
-      });
+    const originSnapshot = { lat: resolvedOrigin.lat, lng: resolvedOrigin.lng };
+    const destSnapshot = { lat: resolvedDestination.lat, lng: resolvedDestination.lng };
+    const wpSnapshot = resolvedWaypoints.map((w) => ({ lat: w.lat, lng: w.lng }));
+
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      lastRouteKeyRef.current = routeKey;
+      setCalculatingRoute(true);
+      olaRouteDistance(originSnapshot, destSnapshot, wpSnapshot)
+        .then((res) => {
+          if (!active) return;
+          routeCacheRef.current.set(routeKey, res);
+          setRouteInfo(res);
+        })
+        .catch(() => {
+          if (active) setRouteInfo(null);
+        })
+        .finally(() => {
+          if (active) setCalculatingRoute(false);
+        });
+    }, 250);
 
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [resolvedOrigin, resolvedDestination, resolvedWaypoints]);
+  }, [routeKey, resolvedOrigin, resolvedDestination, resolvedWaypoints]);
 
   const selectService = (tab: ServiceTab) => {
     setActiveTab(tab);
@@ -512,25 +557,66 @@ export default function PremiumCabsSplitShowcase({
     }
   };
 
+  const effectiveOutstationTripType: "one_way" | "round_trip" =
+    fareSettings.outstation_one_way_enabled ? outstationTripType : "round_trip";
+
+  // Standard baseline preview: 125 km one-way (2 x 125 = 250 km round trip), or 150 km one-way
+  const standardRoundTripKm = Math.max(100, fareSettings.min_outstation_round_trip_km || 250);
+  const standardOneWayKm = Math.max(100, fareSettings.min_outstation_one_way_km || 150);
+  const defaultOutstationOneWayKm =
+    effectiveOutstationTripType === "one_way"
+      ? standardOneWayKm
+      : Math.round(standardRoundTripKm / 2);
+
+  // Per-day outstation limit (400 km/day) + hard max trip caps (5d Round Trip, 2d One-Way)
+  const MAX_OUTSTATION_KM_PER_DAY = 400;
+  const hardMaxDays = effectiveOutstationTripType === "round_trip" ? 5 : 2;
+  const activeOutstationOneWayKm = routeInfo?.distanceKm ?? defaultOutstationOneWayKm;
+  const totalOutstationTripKm =
+    effectiveOutstationTripType === "round_trip"
+      ? activeOutstationOneWayKm * 2
+      : activeOutstationOneWayKm;
+  const minRequiredDays =
+    activeTab === "outstation"
+      ? Math.min(hardMaxDays, Math.max(1, Math.ceil(totalOutstationTripKm / MAX_OUTSTATION_KM_PER_DAY)))
+      : 1;
+
+  const minReturnDate = useMemo(() => {
+    const base = travelDate || minDate;
+    return format(
+      addDays(new Date(base + "T00:00:00"), Math.max(0, minRequiredDays - 1)),
+      "yyyy-MM-dd"
+    );
+  }, [travelDate, minDate, minRequiredDays]);
+
+  const maxReturnDate = useMemo(() => {
+    const base = travelDate || minDate;
+    return format(
+      addDays(new Date(base + "T00:00:00"), Math.max(0, hardMaxDays - 1)),
+      "yyyy-MM-dd"
+    );
+  }, [travelDate, minDate, hardMaxDays]);
+
+  useEffect(() => {
+    if (activeTab === "outstation" && effectiveOutstationTripType === "round_trip") {
+      if (returnDate < minReturnDate) {
+        setReturnDate(minReturnDate);
+      } else if (returnDate > maxReturnDate) {
+        setReturnDate(maxReturnDate);
+      }
+    }
+  }, [activeTab, effectiveOutstationTripType, minReturnDate, maxReturnDate, returnDate]);
+
   const tripDays = useMemo(() => {
-    if (activeTab !== "outstation" || outstationTripType === "one_way") return 1;
-    if (!travelDate || !returnDate) return 1;
+    if (activeTab !== "outstation") return 1;
+    if (effectiveOutstationTripType === "one_way") return minRequiredDays;
+    if (!travelDate || !returnDate) return minRequiredDays;
     const diff = differenceInCalendarDays(
       new Date(returnDate + "T00:00:00"),
       new Date(travelDate + "T00:00:00")
     );
-    return Math.max(1, diff + 1);
-  }, [activeTab, outstationTripType, travelDate, returnDate]);
-
-  const effectiveOutstationTripType: "one_way" | "round_trip" =
-    fareSettings.outstation_one_way_enabled ? outstationTripType : "round_trip";
-
-  // Standard baseline preview considers 300 km total (150 km one-way x 2 for round trip, or 300 km one-way)
-  const standardOutstationTotalKm = Math.max(100, fareSettings.min_km_per_day || 300);
-  const defaultOutstationOneWayKm =
-    effectiveOutstationTripType === "round_trip"
-      ? Math.round(standardOutstationTotalKm / 2)
-      : standardOutstationTotalKm;
+    return Math.min(hardMaxDays, Math.max(minRequiredDays, diff + 1));
+  }, [activeTab, effectiveOutstationTripType, travelDate, returnDate, minRequiredDays, hardMaxDays]);
 
   const localCat: LocalCabCategory =
     selectedCategory === "Sedan" ||
@@ -621,12 +707,16 @@ export default function PremiumCabsSplitShowcase({
         platformFee: airportBreakdown.platformFee,
         subtotal: airportBreakdown.totalFare,
         grandTotal: airportBreakdown.grandTotal,
+        discountAmount: 0,
         needsRoute: !routeInfo,
       };
     }
     if (activeTab === "outstation") {
       return {
-        labelLine1: `${outstationBreakdown.effectiveBillableKm} km × ₹${outstationBreakdown.perKmRate}`,
+        labelLine1:
+          outstationBreakdown.unusedKmDiscount > 0
+            ? `${Math.round(outstationBreakdown.actualTripKm)} km Trip`
+            : `${outstationBreakdown.effectiveBillableKm} km × ₹${outstationBreakdown.perKmRate}`,
         val1: outstationBreakdown.distanceCharge,
         extraLabel: `Driver Bata (${outstationBreakdown.days}d)`,
         extraVal: outstationBreakdown.driverBataTotal,
@@ -636,6 +726,7 @@ export default function PremiumCabsSplitShowcase({
         platformFee: outstationBreakdown.platformFee,
         subtotal: outstationBreakdown.totalFare,
         grandTotal: outstationBreakdown.grandTotal,
+        discountAmount: outstationBreakdown.unusedKmDiscount,
         needsRoute: !routeInfo,
       };
     }
@@ -651,6 +742,7 @@ export default function PremiumCabsSplitShowcase({
         platformFee: localHourlyBreakdown.platformFee,
         subtotal: localHourlyBreakdown.totalFare,
         grandTotal: localHourlyBreakdown.grandTotal,
+        discountAmount: 0,
         needsRoute: false,
       };
     }
@@ -669,6 +761,7 @@ export default function PremiumCabsSplitShowcase({
       platformFee: p2pBreakdown.platformFee,
       subtotal: p2pBreakdown.totalFare,
       grandTotal: p2pBreakdown.grandTotal,
+      discountAmount: 0,
       needsRoute: !routeInfo,
     };
   }, [
@@ -679,6 +772,14 @@ export default function PremiumCabsSplitShowcase({
     p2pBreakdown,
     routeInfo,
   ]);
+
+  const activeGstRule =
+    activeTab === "outstation" ? gstRates.outstation_cabs : gstRates.airport_cabs;
+  const activeDisplayGst = computeCabDisplayGst(
+    activeFareInfo.grandTotal,
+    activeGstRule
+  );
+  const displayGrandTotal = activeFareInfo.grandTotal + activeDisplayGst;
 
   const canCheckout = useMemo(() => {
     if (!travelDate) return false;
@@ -943,7 +1044,7 @@ export default function PremiumCabsSplitShowcase({
 
   const getQuickCategoryPrice = (cat: OutstationCabCategory): number => {
     if (activeTab === "outstation") {
-      return calculateOutstationFare({
+      const base = calculateOutstationFare({
         oneWayDistanceKm: routeInfo?.distanceKm ?? defaultOutstationOneWayKm,
         tripType: effectiveOutstationTripType,
         days: tripDays,
@@ -955,25 +1056,28 @@ export default function PremiumCabsSplitShowcase({
         category: cat,
         settings: fareSettings,
       }).grandTotal;
+      return base + computeCabDisplayGst(base, gstRates.outstation_cabs);
     }
     const lc: LocalCabCategory =
       cat === "Sedan" || cat === "MUV" || cat === "SUV" ? cat : "Sedan";
     if (activeTab === "airport") {
-      return calculateAirportFare({
+      const base = calculateAirportFare({
         category: lc,
         tripSubType: airportSubType,
         distanceKm: routeInfo?.distanceKm ?? 0,
         pickupTime,
         settings: fareSettings,
       }).grandTotal;
+      return base + computeCabDisplayGst(base, gstRates.airport_cabs);
     }
-    return calculateLocalFare({
+    const base = calculateLocalFare({
       category: lc,
       packageKey: activeTab === "p2p" ? "point_to_point" : localPkg,
       distanceKm: routeInfo?.distanceKm ?? 0,
       pickupTime,
       settings: fareSettings,
     }).grandTotal;
+    return base + computeCabDisplayGst(base, gstRates.airport_cabs);
   };
 
   const handleSwapLocations = () => {
@@ -1058,243 +1162,313 @@ export default function PremiumCabsSplitShowcase({
 
             {/* Inner Rounded Card Search Surface */}
             <div className="rounded-[16px] bg-card text-foreground p-2.5 sm:p-3 shadow-xl space-y-2">
-              {/* Smooth Animated Mode-Specific Controls */}
-              <AnimatePresence mode="wait" initial={false}>
-                {activeTab === "airport" && (
-                  <motion.div
-                    key="mode-airport"
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                    className="space-y-1.5"
-                  >
-                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-full bg-muted/70 border border-border/60">
+              {/* Persistent Full-Width Capsule Track with Seamless Horizontal Pill & Crossfade */}
+              <div className="p-0.5 rounded-full bg-muted/70 border border-border/60 overflow-hidden">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {activeTab === "airport" && (
+                    <motion.div
+                      key="mode-airport"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14, ease: "easeOut" }}
+                      className="grid grid-cols-2 gap-1"
+                    >
                       <button
                         type="button"
                         onClick={() => setAirportSubType("drop")}
-                        className={`py-1 rounded-full text-[11px] font-bold transition-all duration-200 ${
+                        className={`relative py-1 rounded-full text-[11px] font-bold transition-colors ${
                           airportSubType === "drop"
-                            ? "bg-[#005445] text-white shadow-sm"
+                            ? "text-white"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        ✈ Airport Drop
+                        {airportSubType === "drop" && (
+                          <motion.span
+                            layoutId={`${tabLayoutId}-sub-capsule`}
+                            transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                            className="absolute inset-0 rounded-full bg-[#005445] shadow-sm"
+                          />
+                        )}
+                        <span className="relative z-10">✈ Airport Drop</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setAirportSubType("pickup")}
-                        className={`py-1 rounded-full text-[11px] font-bold transition-all duration-200 ${
+                        className={`relative py-1 rounded-full text-[11px] font-bold transition-colors ${
                           airportSubType === "pickup"
-                            ? "bg-[#005445] text-white shadow-sm"
+                            ? "text-white"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        🛬 Airport Pickup
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-
-                {activeTab === "outstation" && (
-                  <motion.div
-                    key="mode-outstation"
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                    className="flex items-center justify-between gap-2"
-                  >
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setOutstationTripType("round_trip")}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all duration-200 ${
-                          effectiveOutstationTripType === "round_trip"
-                            ? "bg-[#005445] text-white border-[#005445]"
-                            : "bg-background text-foreground border-border"
-                        }`}
-                      >
-                        Round Trip
-                      </button>
-                      {fareSettings.outstation_one_way_enabled ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOutstationTripType("one_way");
-                            if (!isVehicleOneWayAllowed(selectedCategory, fareSettings)) {
-                              setSelectedCategory("Sedan");
-                              toast.info(
-                                `${selectedCategory} is Round Trip only. Switched to Sedan for One Way.`
-                              );
-                            }
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all duration-200 ${
-                            effectiveOutstationTripType === "one_way"
-                              ? "bg-[#005445] text-white border-[#005445]"
-                              : "bg-background text-foreground border-border"
-                          }`}
-                        >
-                          One Way
-                        </button>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px]">
-                          Round Trip Only
-                        </Badge>
-                      )}
-                    </div>
-
-                    {stops.length < 5 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setStops((prev) => [
-                            ...prev,
-                            { id: `split-stop-${Date.now()}-${prev.length}`, text: "", data: null },
-                          ])
-                        }
-                        className="text-[11px] font-bold text-[#005445] dark:text-[#E5F76D] hover:underline inline-flex items-center gap-0.5"
-                      >
-                        <Plus className="h-3 w-3" /> Add Stop
-                      </button>
-                    )}
-                  </motion.div>
-                )}
-
-                {activeTab === "local" && visibleLocalPackages.length > 0 && (
-                  <motion.div
-                    key="mode-local"
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                    className="grid grid-cols-3 gap-1.5"
-                  >
-                    {visibleLocalPackages.map((pkg) => (
-                      <button
-                        key={pkg.key}
-                        type="button"
-                        onClick={() => setLocalPkg(pkg.key)}
-                        className={`py-1 rounded-full text-[11px] font-bold border transition-all duration-200 ${
-                          localPkg === pkg.key
-                            ? "bg-[#005445] text-white border-[#005445]"
-                            : "bg-background text-foreground border-border"
-                        }`}
-                      >
-                        {pkg.label}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Stacked From / To Field Boxes with Floating Swap Button */}
-              <div className="relative space-y-1.5">
-                {!(activeTab === "airport" && airportSubType === "pickup") ? (
-                  <div className="rounded-xl border border-border/80 bg-background/70 px-2.5 py-1.5">
-                    <LocationAutocomplete
-                      label={
-                        activeTab === "airport"
-                          ? "From (Pickup) *"
-                          : activeTab === "outstation"
-                          ? "From (Bangalore) *"
-                          : "From (Pickup) *"
-                      }
-                      value={pickupText}
-                      selectedCoords={pickup}
-                      placeholder={
-                        activeTab === "outstation"
-                          ? "Search Bangalore pickup..."
-                          : "Type pickup address..."
-                      }
-                      restrictToCity={activeTab === "outstation" ? "bangalore" : selectedCity}
-                      showMap={false}
-                      allowMapModal={true}
-                      compact={true}
-                      onClear={() => {
-                        setPickup(null);
-                        setPickupText("");
-                      }}
-                      onChange={(loc) => {
-                        setPickup(loc);
-                        setPickupText(loc.address);
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-border/80 bg-background/70 px-2.5 py-1.5 space-y-0.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                      From
-                    </span>
-                    <div className="flex items-center gap-2 h-7 text-xs font-semibold text-foreground">
-                      <Plane className="h-3.5 w-3.5 text-[#005445] shrink-0" />
-                      <span className="truncate">{selectedAirport.name}</span>
-                    </div>
-                  </div>
-                )}
-
-                {(activeTab === "airport" || activeTab === "p2p") && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (activeTab === "airport") {
-                        setAirportSubType((prev) => (prev === "drop" ? "pickup" : "drop"));
-                      } else {
-                        handleSwapLocations();
-                      }
-                    }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 h-8 w-8 rounded-full bg-[#005445] text-white shadow-md border-2 border-card flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
-                    title="Swap Pickup & Destination"
-                    aria-label="Swap Pickup and Destination"
-                  >
-                    <ArrowUpDown className="h-3.5 w-3.5" />
-                  </button>
-                )}
-
-                {activeTab === "outstation" && stops.length > 0 && (
-                  <div className="space-y-1.5 pl-2 border-l-2 border-dashed border-[#005445]/30">
-                    {stops.map((s, idx) => (
-                      <div key={s.id} className="flex items-end gap-1">
-                        <div className="flex-1 min-w-0 rounded-xl border border-border/80 bg-background/70 px-2.5 py-1.5">
-                          <LocationAutocomplete
-                            label={`Stop ${idx + 1}`}
-                            value={s.text}
-                            placeholder={`Type stop ${idx + 1}...`}
-                            restrictToCity={null}
-                            showMap={false}
-                            allowMapModal={true}
-                            compact={true}
-                            selectedCoords={s.data}
-                            onChange={(loc) =>
-                              setStops((prev) =>
-                                prev.map((item) =>
-                                  item.id === s.id
-                                    ? { ...item, text: loc.address, data: loc }
-                                    : item
-                                )
-                              )
-                            }
+                        {airportSubType === "pickup" && (
+                          <motion.span
+                            layoutId={`${tabLayoutId}-sub-capsule`}
+                            transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                            className="absolute inset-0 rounded-full bg-[#005445] shadow-sm"
                           />
-                        </div>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                          onClick={() =>
-                            setStops((prev) => prev.filter((item) => item.id !== s.id))
-                          }
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                        )}
+                        <span className="relative z-10">🛬 Airport Pickup</span>
+                      </button>
+                    </motion.div>
+                  )}
 
-                {activeTab !== "local" &&
-                  (!(activeTab === "airport" && airportSubType === "drop") ? (
-                    <div className="rounded-xl border border-border/80 bg-background/70 px-2.5 py-1.5">
+                  {activeTab === "outstation" && (
+                    <motion.div
+                      key="mode-outstation"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14, ease: "easeOut" }}
+                      className="w-full"
+                    >
+                      {fareSettings.outstation_one_way_enabled ? (
+                        <div className="grid grid-cols-2 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setOutstationTripType("round_trip")}
+                            className={`relative py-1 rounded-full text-[11px] font-bold transition-colors ${
+                              effectiveOutstationTripType === "round_trip"
+                                ? "text-white"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {effectiveOutstationTripType === "round_trip" && (
+                              <motion.span
+                                layoutId={`${tabLayoutId}-sub-capsule`}
+                                transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                className="absolute inset-0 rounded-full bg-[#005445] shadow-sm"
+                              />
+                            )}
+                            <span className="relative z-10">Round Trip</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOutstationTripType("one_way");
+                              if (!isVehicleOneWayAllowed(selectedCategory, fareSettings)) {
+                                setSelectedCategory("Sedan");
+                                toast.info(
+                                  `${selectedCategory} is Round Trip only. Switched to Sedan for One Way.`
+                                );
+                              }
+                            }}
+                            className={`relative py-1 rounded-full text-[11px] font-bold transition-colors ${
+                              effectiveOutstationTripType === "one_way"
+                                ? "text-white"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {effectiveOutstationTripType === "one_way" && (
+                              <motion.span
+                                layoutId={`${tabLayoutId}-sub-capsule`}
+                                transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                className="absolute inset-0 rounded-full bg-[#005445] shadow-sm"
+                              />
+                            )}
+                            <span className="relative z-10">One Way</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1">
+                          <div className="relative py-1 rounded-full text-[11px] font-bold text-white text-center">
+                            <motion.span
+                              layoutId={`${tabLayoutId}-sub-capsule`}
+                              transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                              className="absolute inset-0 rounded-full bg-[#005445] shadow-sm"
+                            />
+                            <span className="relative z-10">Round Trip Only</span>
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {activeTab === "local" && visibleLocalPackages.length > 0 && (
+                    <motion.div
+                      key="mode-local"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14, ease: "easeOut" }}
+                      className={`grid gap-1 ${
+                        visibleLocalPackages.length === 1
+                          ? "grid-cols-1"
+                          : visibleLocalPackages.length === 2
+                          ? "grid-cols-2"
+                          : "grid-cols-3"
+                      }`}
+                    >
+                      {visibleLocalPackages.map((pkg) => {
+                        const active = localPkg === pkg.key;
+                        return (
+                          <button
+                            key={pkg.key}
+                            type="button"
+                            onClick={() => setLocalPkg(pkg.key)}
+                            className={`relative py-1 rounded-full text-[11px] font-bold transition-colors ${
+                              active
+                                ? "text-white"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId={`${tabLayoutId}-sub-capsule`}
+                                transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                className="absolute inset-0 rounded-full bg-[#005445] shadow-sm"
+                              />
+                            )}
+                            <span className="relative z-10">{pkg.label}</span>
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+
+                  {activeTab === "p2p" && (
+                    <motion.div
+                      key="mode-p2p"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14, ease: "easeOut" }}
+                      className="grid grid-cols-1"
+                    >
+                      <div className="relative py-1 rounded-full text-[11px] font-bold text-white text-center">
+                        <motion.span
+                          layoutId={`${tabLayoutId}-sub-capsule`}
+                          transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                          className="absolute inset-0 rounded-full bg-[#005445] shadow-sm"
+                        />
+                        <span className="relative z-10">Point-to-Point City Transfer</span>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Stacked From / To Field Boxes with Floating Swap Button (uniform 56px fields) */}
+              <div className="space-y-1.5">
+                <div className="relative space-y-1.5">
+                  {!(activeTab === "airport" && airportSubType === "pickup") ? (
+                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5">
+                      <LocationAutocomplete
+                        label="From (Pickup) *"
+                        value={pickupText}
+                        selectedCoords={pickup}
+                        placeholder={
+                          activeTab === "outstation"
+                            ? "Search Bangalore pickup..."
+                            : "Type pickup address..."
+                        }
+                        restrictToCity={activeTab === "outstation" ? "bangalore" : selectedCity}
+                        showMap={false}
+                        allowMapModal={true}
+                        compact={true}
+                        onClear={() => {
+                          setPickup(null);
+                          setPickupText("");
+                        }}
+                        onChange={(loc) => {
+                          setPickup(loc);
+                          setPickupText(loc.address);
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
+                      <span className="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none block">
+                        From (Airport)
+                      </span>
+                      <div className="flex items-center gap-2 h-6 text-[11px] font-bold text-foreground">
+                        <Plane className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                        <span className="truncate">{selectedAirport.name}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {(activeTab === "airport" || activeTab === "p2p") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeTab === "airport") {
+                          setAirportSubType((prev) => (prev === "drop" ? "pickup" : "drop"));
+                        } else {
+                          handleSwapLocations();
+                        }
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 h-8 w-8 rounded-full bg-[#005445] text-white shadow-md border-2 border-card flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
+                      title="Swap Pickup & Destination"
+                      aria-label="Swap Pickup and Destination"
+                    >
+                      <ArrowUpDown className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  {activeTab === "outstation" && stops.length > 0 && (
+                    <div className="space-y-1.5 pl-2 border-l-2 border-dashed border-[#005445]/30">
+                      {stops.map((s, idx) => (
+                        <div key={s.id} className="flex items-end gap-1">
+                          <div className="flex-1 min-w-0 h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5">
+                            <LocationAutocomplete
+                              label={`Stop ${idx + 1}`}
+                              value={s.text}
+                              placeholder={`Type stop ${idx + 1}...`}
+                              restrictToCity={null}
+                              showMap={false}
+                              allowMapModal={true}
+                              compact={true}
+                              selectedCoords={s.data}
+                              onChange={(loc) =>
+                                setStops((prev) =>
+                                  prev.map((item) =>
+                                    item.id === s.id
+                                      ? { ...item, text: loc.address, data: loc }
+                                      : item
+                                  )
+                                )
+                              }
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                            onClick={() =>
+                              setStops((prev) => prev.filter((item) => item.id !== s.id))
+                            }
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {activeTab === "local" ? (
+                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none">
+                          City Coverage
+                        </span>
+                        <span className="font-bold text-white bg-[#005445] rounded-md text-[9px] px-1.5 py-0.5 leading-none">
+                          Bangalore
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 h-6 text-[11px] font-semibold text-foreground">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <MapPin className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                          <span className="truncate">Multiple stops · {localHourlyBreakdown.label}</span>
+                        </span>
+                        <span className="text-[10px] font-bold text-[#005445] dark:text-[#E5F76D] shrink-0">
+                          AC Cab
+                        </span>
+                      </div>
+                    </div>
+                  ) : !(activeTab === "airport" && airportSubType === "drop") ? (
+                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5">
                       <LocationAutocomplete
                         label={
                           activeTab === "airport"
@@ -1319,36 +1493,85 @@ export default function PremiumCabsSplitShowcase({
                       />
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-border/80 bg-background/70 px-2.5 py-1.5 space-y-0.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                        To
+                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
+                      <span className="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none block">
+                        To (Airport)
                       </span>
-                      <div className="flex items-center gap-2 h-7 text-xs font-semibold text-foreground">
-                        <Plane className="h-3.5 w-3.5 text-[#005445] shrink-0" />
+                      <div className="flex items-center gap-2 h-6 text-[11px] font-bold text-foreground">
+                        <Plane className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
                         <span className="truncate">{selectedAirport.name}</span>
                       </div>
                     </div>
-                  ))}
+                  )}
+                </div>
+
+                {/* Consistent 24px action/highlight bar below Destination across all tabs */}
+                <div className="h-6 flex items-center justify-between gap-2">
+                  {activeTab === "outstation" ? (
+                    <>
+                      <span className="text-[10px] font-semibold text-muted-foreground truncate">
+                        {minRequiredDays > 1
+                          ? `${Math.round(totalOutstationTripKm)} km ${
+                              effectiveOutstationTripType === "round_trip"
+                                ? "round trip"
+                                : "one-way"
+                            } · ${minRequiredDays}d (400 km/day)`
+                          : effectiveOutstationTripType === "one_way"
+                          ? `${standardOneWayKm} km standard one-way quote`
+                          : `${standardRoundTripKm} km standard round-trip quote`}
+                      </span>
+                      {stops.length < 5 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStops((prev) => [
+                              ...prev,
+                              { id: `split-stop-${Date.now()}-${prev.length}`, text: "", data: null },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-[#005445] dark:text-[#E5F76D] bg-[#005445]/8 hover:bg-[#005445]/15 transition-colors shrink-0"
+                        >
+                          <Plus className="h-3 w-3" /> Add Stop
+                        </button>
+                      )}
+                    </>
+                  ) : activeTab === "airport" ? (
+                    <span className="text-[10.5px] font-semibold text-muted-foreground flex items-center gap-1 truncate">
+                      <Plane className="h-3 w-3 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                      {airportSubType === "pickup"
+                        ? "Flight-tracked arrival pickup · Parking included"
+                        : "On-time BLR terminal drop · Zero peak surge"}
+                    </span>
+                  ) : activeTab === "local" ? (
+                    <span className="text-[10.5px] font-semibold text-muted-foreground flex items-center gap-1 truncate">
+                      <Clock className="h-3 w-3 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                      Doorstep city rental · Extra km/hr billed only beyond slab
+                    </span>
+                  ) : (
+                    <span className="text-[10.5px] font-semibold text-muted-foreground flex items-center gap-1 truncate">
+                      <Route className="h-3 w-3 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                      Direct city transfer · Transparent fixed pricing
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Merged Pickup & Return (Date + Time) — 2 Compact Side-by-Side Boxes */}
-              <div
-                className={`grid gap-1.5 ${
-                  activeTab === "outstation" && effectiveOutstationTripType === "round_trip"
-                    ? "grid-cols-1 sm:grid-cols-2"
-                    : "grid-cols-1"
-                }`}
-              >
-                <div className="rounded-xl border border-border/80 bg-background/70 px-2.5 py-1.5 space-y-1">
+              {/* Merged Pickup & Return / Info Row — Always 2 Side-by-Side 52px Boxes for Identical Height */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div className="h-[52px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5 space-y-1">
                   <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
                     Pickup Date &amp; Time
                   </Label>
-                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 min-w-0 h-5">
                     <DatePickerPopover
                       value={travelDate}
                       onChange={(next) => {
                         setTravelDate(next);
-                        if (returnDate < next) setReturnDate(next);
+                        const nextMinReturn = format(
+                          addDays(new Date(next + "T00:00:00"), Math.max(0, minRequiredDays - 1)),
+                          "yyyy-MM-dd"
+                        );
+                        if (returnDate < nextMinReturn) setReturnDate(nextMinReturn);
                       }}
                       minDate={new Date(minDate + "T00:00:00")}
                       placeholder="Date"
@@ -1366,30 +1589,57 @@ export default function PremiumCabsSplitShowcase({
                 </div>
 
                 {activeTab === "outstation" &&
-                  effectiveOutstationTripType === "round_trip" && (
-                    <div className="rounded-xl border border-border/80 bg-background/70 px-2.5 py-1.5 space-y-1">
-                      <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
-                        Return Date &amp; Time ({tripDays}d)
-                      </Label>
-                      <div className="flex items-center justify-between gap-1.5 min-w-0">
-                        <DatePickerPopover
-                          value={returnDate}
-                          onChange={setReturnDate}
-                          minDate={new Date(travelDate + "T00:00:00")}
-                          placeholder="Date"
-                          compact={true}
-                        />
-                        <span className="h-3.5 w-px bg-border shrink-0" />
-                        <CabTimeSlotPicker
-                          value={returnTime}
-                          onChange={setReturnTime}
-                          slots={returnTimeSlots}
-                          placeholder="Time"
-                          compact={true}
-                        />
-                      </div>
+                effectiveOutstationTripType === "round_trip" ? (
+                  <div className="h-[52px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5 space-y-1">
+                    <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
+                      Return Date &amp; Time ({tripDays}d)
+                    </Label>
+                    <div className="flex items-center justify-between gap-1.5 min-w-0 h-5">
+                      <DatePickerPopover
+                        value={returnDate}
+                        onChange={setReturnDate}
+                        minDate={new Date(minReturnDate + "T00:00:00")}
+                        maxDate={new Date(maxReturnDate + "T00:00:00")}
+                        placeholder="Date"
+                        compact={true}
+                      />
+                      <span className="h-3.5 w-px bg-border shrink-0" />
+                      <CabTimeSlotPicker
+                        value={returnTime}
+                        onChange={setReturnTime}
+                        slots={returnTimeSlots}
+                        placeholder="Time"
+                        compact={true}
+                      />
                     </div>
-                  )}
+                  </div>
+                ) : (
+                  <div className="h-[52px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-1">
+                    <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
+                      {activeTab === "airport"
+                        ? "Airport Service"
+                        : activeTab === "local"
+                        ? "Package Slab"
+                        : activeTab === "outstation"
+                        ? "Trip Mode"
+                        : "Transfer Type"}
+                    </Label>
+                    <div className="flex items-center justify-between gap-1.5 h-5 text-xs font-bold text-foreground">
+                      <span className="truncate text-[#005445] dark:text-[#E5F76D]">
+                        {activeTab === "airport"
+                          ? airportSubType === "pickup"
+                            ? "BLR Arrival Pickup"
+                            : "BLR Terminal Drop"
+                          : activeTab === "local"
+                          ? localHourlyBreakdown.label
+                          : activeTab === "outstation"
+                          ? `One-Way Drop${tripDays > 1 ? ` · ${tripDays}d` : ""}`
+                          : "Direct City Ride"}
+                      </span>
+                      <BadgeCheck className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Visual Vehicle Tier Selector — Screenshot 2 Card Style with Transparent Cars */}
@@ -1401,11 +1651,12 @@ export default function PremiumCabsSplitShowcase({
                     const tierPrice = getQuickCategoryPrice(cat);
                     const seatCount = meta.seats.replace(/\s*Seats?/i, "");
                     return (
-                      <button
+                      <motion.button
                         key={`tier-${cat}`}
                         type="button"
+                        whileTap={{ scale: 0.97 }}
                         onClick={() => setSelectedCategory(cat)}
-                        className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all ${
+                        className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all duration-200 ${
                           active
                             ? "bg-[#E5F76D]/45 dark:bg-[#005445]/35 ring-1 ring-[#005445]/35 shadow-sm"
                             : "bg-muted/55 hover:bg-muted/85"
@@ -1437,13 +1688,13 @@ export default function PremiumCabsSplitShowcase({
                             ))}
                           </div>
                         )}
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
 
-                {activeTab === "outstation" && (
-                  <div className="grid grid-cols-2 gap-1.5">
+                {activeTab === "outstation" ? (
+                  <div className="grid grid-cols-2 gap-1.5 h-[46px]">
                     {(["Tempo Traveller", "Urbania"] as const).map((cat) => {
                       const active = selectedCategory === cat;
                       const meta = getCategoryModelMeta(cabFleetConfig, cat);
@@ -1452,9 +1703,10 @@ export default function PremiumCabsSplitShowcase({
                         !isVehicleOneWayAllowed(cat, fareSettings);
                       const tierPrice = getQuickCategoryPrice(cat);
                       return (
-                        <button
+                        <motion.button
                           key={`tier-${cat}`}
                           type="button"
+                          whileTap={{ scale: 0.97 }}
                           onClick={() => {
                             if (oneWayBlocked) {
                               setOutstationTripType("round_trip");
@@ -1464,7 +1716,7 @@ export default function PremiumCabsSplitShowcase({
                             }
                             setSelectedCategory(cat);
                           }}
-                          className={`flex items-center justify-between px-2 py-1 rounded-xl border text-left transition-all ${
+                          className={`h-full flex items-center justify-between px-2.5 rounded-xl border text-left transition-all duration-200 ${
                             active
                               ? "border-[#005445] bg-[#005445]/8 shadow-sm"
                               : "border-border bg-background hover:border-[#005445]/35"
@@ -1480,37 +1732,94 @@ export default function PremiumCabsSplitShowcase({
                           <span className="text-xs font-black text-[#005445] dark:text-[#E5F76D] shrink-0">
                             ₹{tierPrice.toLocaleString("en-IN")}
                           </span>
-                        </button>
+                        </motion.button>
                       );
                     })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5 h-[46px]">
+                    <div className="h-full flex items-center justify-between px-2.5 rounded-xl border border-border bg-background/80">
+                      <div className="min-w-0">
+                        <p className="text-[10.5px] font-extrabold text-foreground truncate">
+                          {activeTab === "airport"
+                            ? "Flight Tracking"
+                            : activeTab === "local"
+                            ? "Unlimited Stops"
+                            : "Direct Transfer"}
+                        </p>
+                        <p className="text-[9.5px] font-semibold text-muted-foreground truncate">
+                          {activeTab === "airport"
+                            ? "45m wait time incl."
+                            : activeTab === "local"
+                            ? "Within city limits"
+                            : "Fixed upfront fare"}
+                        </p>
+                      </div>
+                      {activeTab === "airport" ? (
+                        <Plane className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                      ) : activeTab === "local" ? (
+                        <MapPin className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                      ) : (
+                        <Route className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                      )}
+                    </div>
+                    <div className="h-full flex items-center justify-between px-2.5 rounded-xl border border-border bg-background/80">
+                      <div className="min-w-0">
+                        <p className="text-[10.5px] font-extrabold text-foreground truncate">
+                          {activeTab === "airport" ? "Parking & GST" : "Verified Fleet"}
+                        </p>
+                        <p className="text-[9.5px] font-semibold text-muted-foreground truncate">
+                          {activeTab === "airport"
+                            ? "Instant invoice ready"
+                            : "Sanitized AC cabs"}
+                        </p>
+                      </div>
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Compact Route Distance Pill */}
-              {(calculatingRoute || routeInfo) && (
-                <div className="flex items-center justify-between text-xs px-3 py-1.5 rounded-full bg-muted/60 border border-border/70">
-                  {calculatingRoute ? (
-                    <span className="flex items-center gap-1.5 text-muted-foreground font-semibold">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#005445]" />
-                      Calculating route distance...
+              {/* Compact Route Distance Pill (always rendered to prevent layout shift across tabs) */}
+              <div className="flex items-center justify-between text-xs px-3 py-1.5 rounded-full bg-muted/60 border border-border/70">
+                {calculatingRoute ? (
+                  <span className="flex items-center gap-1.5 text-muted-foreground font-semibold">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#005445]" />
+                    Calculating route distance...
+                  </span>
+                ) : routeInfo ? (
+                  <>
+                    <span className="font-extrabold text-[#005445] dark:text-[#E5F76D] flex items-center gap-1.5">
+                      <Navigation className="h-3.5 w-3.5" />
+                      {routeInfo.distanceKm} km • ~{routeInfo.durationMins} mins
                     </span>
-                  ) : routeInfo ? (
-                    <>
-                      <span className="font-extrabold text-[#005445] dark:text-[#E5F76D] flex items-center gap-1.5">
-                        <Navigation className="h-3.5 w-3.5" />
-                        {routeInfo.distanceKm} km • ~{routeInfo.durationMins} mins
-                      </span>
-                      <span className="text-[11px] font-bold text-muted-foreground">
-                        {routeInfo.provider === "ola_maps" ||
-                        routeInfo.provider === "ola_cache"
-                          ? "Live Route"
-                          : "Road Est."}
-                      </span>
-                    </>
-                  ) : null}
-                </div>
-              )}
+                    <span className="text-[11px] font-bold text-muted-foreground">
+                      {routeInfo.provider === "ola_maps" ||
+                      routeInfo.provider === "ola_cache"
+                        ? "Live Route"
+                        : "Road Est."}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-extrabold text-[#005445] dark:text-[#E5F76D] flex items-center gap-1.5">
+                      <Navigation className="h-3.5 w-3.5" />
+                      {activeTab === "local"
+                        ? localPkg === "8h_80km"
+                          ? "80 km • ~480 mins"
+                          : localPkg === "12h_120km"
+                          ? "120 km • ~720 mins"
+                          : "40 km • ~240 mins"
+                        : activeTab === "airport"
+                        ? `${airportBreakdown.includedKm} km • ~55 mins`
+                        : `${activeOutstationOneWayKm} km • ~${Math.round((activeOutstationOneWayKm / 50) * 60)} mins`}
+                    </span>
+                    <span className="text-[11px] font-bold text-muted-foreground">
+                      Live Route
+                    </span>
+                  </>
+                )}
+              </div>
 
               {/* Highlighted Kilometers + Bold Estimated Total */}
               <div className="pt-2 border-t border-border/80 flex items-center justify-between gap-2.5">
@@ -1521,7 +1830,11 @@ export default function PremiumCabsSplitShowcase({
                     </span>
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#E5F76D]/55 dark:bg-[#005445]/60 text-[#005445] dark:text-[#E5F76D] text-[11px] sm:text-xs font-extrabold tracking-tight">
                       {activeTab === "outstation"
-                        ? `${outstationBreakdown.effectiveBillableKm} km Included`
+                        ? `${
+                            outstationBreakdown.unusedKmDiscount > 0
+                              ? Math.round(outstationBreakdown.actualTripKm)
+                              : outstationBreakdown.effectiveBillableKm
+                          } km Included`
                         : activeTab === "local"
                         ? localHourlyBreakdown.label
                         : activeTab === "airport"
@@ -1531,16 +1844,17 @@ export default function PremiumCabsSplitShowcase({
                         : p2pBreakdown.label}
                     </span>
                   </div>
-                  <span className="text-[11px] sm:text-xs font-bold text-muted-foreground truncate block">
-                    {activeFareInfo.labelLine1}
-                    {activeFareInfo.platformFee > 0
-                      ? ` + ₹${activeFareInfo.platformFee} fee`
-                      : ""}
+                </div>
+                <div className="flex flex-col items-end shrink-0">
+                  {activeFareInfo.discountAmount > 0 && (
+                    <span className="text-xs font-bold text-muted-foreground line-through leading-none">
+                      ₹{(displayGrandTotal + activeFareInfo.discountAmount).toLocaleString("en-IN")}
+                    </span>
+                  )}
+                  <span className="font-black text-xl sm:text-2xl tracking-tight text-[#005445] dark:text-[#E5F76D] leading-tight">
+                    ₹{displayGrandTotal.toLocaleString("en-IN")}
                   </span>
                 </div>
-                <span className="font-black text-xl sm:text-2xl tracking-tight text-[#005445] dark:text-[#E5F76D] shrink-0">
-                  ₹{activeFareInfo.grandTotal.toLocaleString("en-IN")}
-                </span>
               </div>
 
               {/* Single-Row Compact Checkout + WhatsApp Actions */}
@@ -1776,7 +2090,7 @@ export default function PremiumCabsSplitShowcase({
                     <div className="flex items-start gap-2">
                       <Route className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
                       <span>
-                        Outstation minimum: {fareSettings.min_km_per_day} km/day + ₹
+                        Outstation minimum: {standardRoundTripKm} km/day + ₹
                         {fareSettings.driver_bata_per_day}/day driver allowance
                       </span>
                     </div>
@@ -1790,8 +2104,7 @@ export default function PremiumCabsSplitShowcase({
                     <div className="flex items-start gap-2">
                       <ShieldCheck className="h-4 w-4 text-[#005445] dark:text-[#E5F76D] mt-0.5 shrink-0" />
                       <span>
-                        Night allowance (₹{fareSettings.night_charge}) applies between{" "}
-                        {fareSettings.night_start_hour}:00 and {fareSettings.night_end_hour}:00 hrs
+                        Outstation night allowance (₹{fareSettings.night_charge}/night) applies automatically for multi-day &amp; &gt;400 km/day trips; Local/Airport night charge applies {fareSettings.night_start_hour}:00–{fareSettings.night_end_hour}:00 hrs
                       </span>
                     </div>
                   </div>

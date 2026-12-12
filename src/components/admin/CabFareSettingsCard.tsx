@@ -157,7 +157,13 @@ export default function CabFareSettingsCard({
 
   const updateOutstationRate = (
     cat: OutstationCabCategory,
-    field: "round_trip_per_km" | "one_way_per_km" | "base_min_fare" | "one_way_enabled",
+    field:
+      | "round_trip_per_km"
+      | "standard_round_trip_per_km"
+      | "one_way_per_km"
+      | "standard_one_way_per_km"
+      | "base_min_fare"
+      | "one_way_enabled",
     value: number | boolean
   ) => {
     setSettings((prev) => ({
@@ -797,9 +803,11 @@ export default function CabFareSettingsCard({
               <thead className="bg-muted/60 text-left">
                 <tr>
                   <th className="p-2.5 font-semibold">Cab Category</th>
-                  <th className="p-2.5 font-semibold">Round Trip (₹/km)</th>
+                  <th className="p-2.5 font-semibold">Std Round Trip (₹/km)</th>
+                  <th className="p-2.5 font-semibold">Disc Round Trip (₹/km)</th>
                   <th className="p-2.5 font-semibold">One Way Allowed</th>
-                  <th className="p-2.5 font-semibold">One Way (₹/km)</th>
+                  <th className="p-2.5 font-semibold">Std One Way (₹/km)</th>
+                  <th className="p-2.5 font-semibold">Disc One Way (₹/km)</th>
                   <th className="p-2.5 font-semibold">Extra / Waiting (₹/hr)</th>
                   <th className="p-2.5 font-semibold">Base Min Fare (₹)</th>
                 </tr>
@@ -817,6 +825,21 @@ export default function CabFareSettingsCard({
                       <td className="p-2">
                         <Input
                           type="number"
+                          placeholder="e.g. 14"
+                          value={rule.standard_round_trip_per_km ?? ""}
+                          onChange={(e) =>
+                            updateOutstationRate(
+                              cat,
+                              "standard_round_trip_per_km",
+                              e.target.value ? Number(e.target.value) : 0
+                            )
+                          }
+                          className="h-8 w-24"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <Input
+                          type="number"
                           value={rule.round_trip_per_km}
                           onChange={(e) =>
                             updateOutstationRate(
@@ -825,7 +848,7 @@ export default function CabFareSettingsCard({
                               Number(e.target.value)
                             )
                           }
-                          className="h-8 w-28"
+                          className="h-8 w-24"
                         />
                       </td>
                       <td className="p-2">
@@ -847,6 +870,22 @@ export default function CabFareSettingsCard({
                       <td className="p-2">
                         <Input
                           type="number"
+                          placeholder="e.g. 16"
+                          disabled={!settings.outstation_one_way_enabled || !oneWayOn}
+                          value={rule.standard_one_way_per_km ?? ""}
+                          onChange={(e) =>
+                            updateOutstationRate(
+                              cat,
+                              "standard_one_way_per_km",
+                              e.target.value ? Number(e.target.value) : 0
+                            )
+                          }
+                          className="h-8 w-24 disabled:opacity-50"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <Input
+                          type="number"
                           disabled={!settings.outstation_one_way_enabled || !oneWayOn}
                           value={rule.one_way_per_km}
                           onChange={(e) =>
@@ -856,7 +895,7 @@ export default function CabFareSettingsCard({
                               Number(e.target.value)
                             )
                           }
-                          className="h-8 w-28 disabled:opacity-50"
+                          className="h-8 w-24 disabled:opacity-50"
                         />
                       </td>
                       <td className="p-2">

@@ -151,6 +151,10 @@ interface PremiumCabsSplitShowcaseProps {
   customHeroSlider?: ReactNode;
   hideSlideCopy?: boolean;
   containerClassName?: string;
+  modalOnly?: boolean;
+  initialTab?: ServiceTab;
+  initialLocalPkg?: Exclude<LocalPackageKey, "point_to_point">;
+  onCloseModal?: () => void;
 }
 
 function TransparentCarImg({
@@ -196,13 +200,26 @@ export default function PremiumCabsSplitShowcase({
   customHeroSlider,
   hideSlideCopy = false,
   containerClassName,
+  modalOnly = false,
+  initialTab,
+  initialLocalPkg,
+  onCloseModal,
 }: PremiumCabsSplitShowcaseProps = {}) {
   const navigate = useNavigate();
   const tabLayoutId = useId();
   const { selectedCity: _contextCity } = useCity();
   const selectedCity = "bangalore" as const;
 
-  const [activeTab, setActiveTab] = useState<ServiceTab>("outstation");
+  const [activeTab, setActiveTab] = useState<ServiceTab>(() => {
+    if (initialTab) return initialTab;
+    if (typeof window !== "undefined") {
+      const param = new URLSearchParams(window.location.search).get("tab");
+      if (param === "airport" || param === "local" || param === "p2p" || param === "outstation") {
+        return param;
+      }
+    }
+    return "outstation";
+  });
   const [slideIdx, setSlideIdx] = useState(0);
 
   const [cabFleetConfig, setCabFleetConfig] = useState<CabFleetConfig>(() =>
@@ -225,7 +242,7 @@ export default function PremiumCabsSplitShowcase({
   const [airportSubType, setAirportSubType] = useState<"drop" | "pickup">("drop");
   const [airportCode, setAirportCode] = useState<string>("BLR");
   const [localPkg, setLocalPkg] = useState<Exclude<LocalPackageKey, "point_to_point">>(
-    "8h_80km"
+    initialLocalPkg || "8h_80km"
   );
   const [selectedCategory, setSelectedCategory] =
     useState<OutstationCabCategory>("Sedan");
@@ -729,7 +746,8 @@ export default function PremiumCabsSplitShowcase({
         platformFee: outstationBreakdown.platformFee,
         subtotal: outstationBreakdown.totalFare,
         grandTotal: outstationBreakdown.grandTotal,
-        discountAmount: outstationBreakdown.unusedKmDiscount,
+        discountAmount:
+          outstationBreakdown.unusedKmDiscount + outstationBreakdown.rateDiscountSavings,
         needsRoute: !routeInfo,
       };
     }
@@ -990,34 +1008,76 @@ export default function PremiumCabsSplitShowcase({
     }
   };
 
+  const isFleetCategoryEnabled = (cat: OutstationCabCategory) => {
+    const modelsForCat = (cabFleetConfig?.models || []).filter((m) => m.category === cat);
+    if (modelsForCat.length === 0) return false;
+    return modelsForCat.some((m) => m.active);
+  };
+
+  const visibleCoreCategories = useMemo(() => {
+    const enabled = (["Sedan", "MUV", "SUV"] as const).filter((c) => {
+      const modelsForCat = (cabFleetConfig?.models || []).filter((m) => m.category === c);
+      if (modelsForCat.length === 0) return true;
+      return modelsForCat.some((m) => m.active);
+    });
+    return enabled.length > 0 ? enabled : (["Sedan", "MUV", "SUV"] as const);
+  }, [cabFleetConfig]);
+
+  const visibleLargeCategories = useMemo(
+    () => (["Tempo Traveller", "Urbania"] as const).filter(isFleetCategoryEnabled),
+    [cabFleetConfig]
+  );
+
+  useEffect(() => {
+    const allEnabled: OutstationCabCategory[] = [...visibleCoreCategories, ...visibleLargeCategories];
+    if (!allEnabled.includes(selectedCategory)) {
+      setSelectedCategory(visibleCoreCategories[0] || "Sedan");
+    }
+  }, [visibleCoreCategories, visibleLargeCategories, selectedCategory]);
+
   const handleBookWhatsApp = () => {
+    const gstPct =
+      activeTab === "airport"
+        ? gstRates.airport_cabs
+        : activeTab === "local" || activeTab === "p2p"
+        ? gstRates.local_cabs
+        : gstRates.outstation_cabs;
+    const totalWithGst =
+      activeFareInfo.grandTotal + computeCabDisplayGst(activeFareInfo.grandTotal, gstPct);
+
+    const serviceLabel =
+      activeTab === "airport"
+        ? `Airport ${airportSubType === "pickup" ? "Pickup" : "Drop"}`
+        : activeTab === "outstation"
+        ? `Outstation (${effectiveOutstationTripType === "round_trip" ? "Round Trip" : "One Way"})`
+        : activeTab === "local"
+        ? `Local Hourly (${localHourlyBreakdown.label})`
+        : "Point-to-Point Transfer";
+
     const lines = [
-      `Hi Xplorwing! I'd like to book a Premium Cab:`,
-      `• Service: ${
-        activeTab === "airport"
-          ? `Airport ${airportSubType === "pickup" ? "Pickup" : "Drop"}`
-          : activeTab === "outstation"
-          ? `Outstation (${effectiveOutstationTripType === "round_trip" ? "Round Trip" : "One Way"})`
-          : activeTab === "local"
-          ? `Local Hourly (${localHourlyBreakdown.label})`
-          : "Point-to-Point"
-      }`,
-      resolvedOrigin ? `• Pickup: ${resolvedOrigin.address}` : "",
+      `*XPLORWING CAB QUOTE*`,
+      ``,
+      `Service: ${serviceLabel}`,
+      `Cab Class: ${activeTab === "outstation" ? selectedCategory : localCat}`,
+      resolvedOrigin ? `Pickup: ${resolvedOrigin.address}` : "",
       ...(resolvedWaypoints.length > 0
-        ? resolvedWaypoints.map((w, i) => `• Stop ${i + 1}: ${w.address}`)
+        ? resolvedWaypoints.map((w, i) => `Stop ${i + 1}: ${w.address}`)
         : []),
-      resolvedDestination ? `• Drop: ${resolvedDestination.address}` : "",
-      routeInfo ? `• Distance: ${routeInfo.distanceKm} km (~${routeInfo.durationMins} mins)` : "",
-      `• Date: ${travelDate} at ${pickupTime}`,
+      resolvedDestination ? `Drop: ${resolvedDestination.address}` : "",
+      routeInfo ? `Distance: ${routeInfo.distanceKm} km (~${routeInfo.durationMins} mins)` : "",
+      `Date & Time: ${travelDate} at ${pickupTime}`,
       activeTab === "outstation" && effectiveOutstationTripType === "round_trip"
-        ? `• Return: ${returnDate} at ${returnTime} (${tripDays} day${tripDays > 1 ? "s" : ""})${
-            resolvedOrigin ? ` • Return to: ${resolvedOrigin.address}` : " • Back to Bangalore"
+        ? `Return: ${returnDate} at ${returnTime} (${tripDays} day${tripDays > 1 ? "s" : ""})${
+            resolvedOrigin ? ` · Back to ${resolvedOrigin.address}` : ""
           }`
         : "",
-      `• Cab Class: ${activeTab === "outstation" ? selectedCategory : localCat}`,
-      `• Estimated Total: ₹${activeFareInfo.grandTotal.toLocaleString("en-IN")}`,
+      ``,
+      `*Total Estimated Fare: ₹${totalWithGst.toLocaleString("en-IN")}* (incl. GST)`,
+      activeTab === "outstation"
+        ? `Includes cab, driver allowance & GST. Tolls, parking & state permits payable as per actuals.`
+        : `Includes cab & GST. Parking/tolls payable as per actuals if applicable.`,
     ]
-      .filter(Boolean)
+      .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))
       .join("\n");
 
     window.open(
@@ -1090,48 +1150,40 @@ export default function PremiumCabsSplitShowcase({
     setDropText(pickupText);
   };
 
-  return (
-    <section className="w-full pt-4 pb-6 md:pt-6 md:pb-10">
-      <div
-        className={
-          containerClassName
-            ? containerClassName
-            : fullWidthDesktop
-            ? "w-[94%] sm:w-[92%] lg:w-[90%] max-w-[1640px] mx-auto"
-            : "container mx-auto px-3 sm:px-4 max-w-7xl"
-        }
-      >
-        <div
-          className={`grid grid-cols-1 ${
-            cardOnRight
-              ? "lg:grid-cols-[minmax(0,1fr)_385px] xl:grid-cols-[minmax(0,1fr)_410px]"
-              : "lg:grid-cols-[385px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]"
-          } gap-5 lg:gap-7 items-start`}
-        >
-          {/* ═══════════════════════════════════════════════════════════════
-              BOOKING CARD COLUMN (LEFT BY DEFAULT, RIGHT WHEN cardOnRight=true)
-             ═══════════════════════════════════════════════════════════════ */}
-          <div
-            className={`w-full max-w-md mx-auto lg:max-w-none rounded-[22px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-2 shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)] ${
-              cardOnRight ? "order-2 lg:order-2" : ""
-            } ${
-              stickyLeftCard
-                ? "lg:sticky lg:top-[104px] xl:top-[108px] lg:max-h-[calc(100dvh-116px)] lg:overflow-y-auto hide-scrollbar"
-                : ""
-            }`}
-          >
+  const bookingCardNode = (
+    <div
+      className={`w-full ${modalOnly ? "" : "max-w-md mx-auto lg:max-w-none"} rounded-[22px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-2 shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)] ${
+        !modalOnly && cardOnRight ? "order-2 lg:order-2" : ""
+      } ${
+        !modalOnly && stickyLeftCard
+          ? "lg:sticky lg:top-[104px] xl:top-[108px] lg:max-h-[calc(100dvh-116px)] lg:overflow-y-auto hide-scrollbar"
+          : ""
+      }`}
+    >
             {/* Header + Segmented Pill Switcher */}
             <div className="px-1 pt-0.5 pb-1.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-[15px] sm:text-base font-extrabold tracking-tight text-white">
                   {cabFleetConfig.bookingCard.cardTitle || "Reserve Your Cab"}
                 </h2>
-                <Badge
-                  variant="secondary"
-                  className="bg-white/15 text-[#E5F76D] border-0 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
-                >
-                  {cardBadgeText}
-                </Badge>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Badge
+                    variant="secondary"
+                    className="bg-white/15 text-[#E5F76D] border-0 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                  >
+                    {cardBadgeText}
+                  </Badge>
+                  {onCloseModal && (
+                    <button
+                      type="button"
+                      onClick={onCloseModal}
+                      aria-label="Close booking popup"
+                      className="h-6 w-6 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Clean Segmented Pill Service Selector Tabs with Buttery Spring Indicator */}
@@ -1647,8 +1699,8 @@ export default function PremiumCabsSplitShowcase({
 
               {/* Visual Vehicle Tier Selector — Screenshot 2 Card Style with Transparent Cars */}
               <div className="space-y-1.5">
-                <div className="grid grid-cols-3 gap-2">
-                  {(["Sedan", "MUV", "SUV"] as const).map((cat) => {
+                <div className={`grid gap-2 ${visibleCoreCategories.length === 1 ? "grid-cols-1" : visibleCoreCategories.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                  {visibleCoreCategories.map((cat) => {
                     const active = (activeTab === "outstation" ? selectedCategory : localCat) === cat;
                     const meta = getCategoryModelMeta(cabFleetConfig, cat);
                     const tierPrice = getQuickCategoryPrice(cat);
@@ -1697,8 +1749,9 @@ export default function PremiumCabsSplitShowcase({
                 </div>
 
                 {activeTab === "outstation" ? (
-                  <div className="grid grid-cols-2 gap-1.5 h-[46px]">
-                    {(["Tempo Traveller", "Urbania"] as const).map((cat) => {
+                  visibleLargeCategories.length > 0 ? (
+                  <div className={`grid gap-1.5 h-[46px] ${visibleLargeCategories.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+                    {visibleLargeCategories.map((cat) => {
                       const active = selectedCategory === cat;
                       const meta = getCategoryModelMeta(cabFleetConfig, cat);
                       const oneWayBlocked =
@@ -1739,6 +1792,7 @@ export default function PremiumCabsSplitShowcase({
                       );
                     })}
                   </div>
+                  ) : null
                 ) : (
                   <div className="grid grid-cols-2 gap-1.5 h-[46px]">
                     <div className="h-full flex items-center justify-between px-2.5 rounded-xl border border-border bg-background/80">
@@ -1897,6 +1951,31 @@ export default function PremiumCabsSplitShowcase({
               </div>
             </div>
           </div>
+  );
+
+  if (modalOnly) {
+    return bookingCardNode;
+  }
+
+  return (
+    <section className="w-full pt-4 pb-6 md:pt-6 md:pb-10">
+      <div
+        className={
+          containerClassName
+            ? containerClassName
+            : fullWidthDesktop
+            ? "w-[94%] sm:w-[92%] lg:w-[90%] max-w-[1640px] mx-auto"
+            : "container mx-auto px-3 sm:px-4 max-w-7xl"
+        }
+      >
+        <div
+          className={`grid grid-cols-1 ${
+            cardOnRight
+              ? "lg:grid-cols-[minmax(0,1fr)_385px] xl:grid-cols-[minmax(0,1fr)_410px]"
+              : "lg:grid-cols-[385px_minmax(0,1fr)] xl:grid-cols-[405px_minmax(0,1fr)]"
+          } gap-5 lg:gap-7 items-start`}
+        >
+          {bookingCardNode}
 
           {/* ═══════════════════════════════════════════════════════════════
               SLIDESHOW & DETAILS COLUMN (RIGHT BY DEFAULT, LEFT WHEN cardOnRight=true)

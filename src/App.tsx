@@ -26,7 +26,8 @@ import TourPackages from "./pages/TourPackages";
 import TourPackageDetail from "./pages/TourPackageDetail";
 import ExperienceDetail from "./pages/ExperienceDetail";
 import PackageBookingFlow from "./pages/PackageBookingFlow";
-import OutstationCabs from "./pages/OutstationCabs";
+import Homepage2 from "./pages/Homepage2";
+import Index from "./pages/Index";
 import XplorwingFeed from "./pages/XplorwingFeed";
 import Bikes from "./pages/Bikes";
 import Cars from "./pages/Cars";
@@ -202,7 +203,8 @@ const App = () =>
           <CitySelectionModal />
           <SEOSchema />
           <Routes>
-            <Route path="/" element={<RoleGuard><OutstationCabs /></RoleGuard>} />
+            <Route path="/" element={<RoleGuard><Index /></RoleGuard>} />
+            <Route path="/homepage-2" element={<RoleGuard><Homepage2 /></RoleGuard>} />
             <Route path="/feed" element={<XplorwingFeed />} />
             <Route path="/landing-page" element={<LandingPage />} />
             <Route path="/auth" element={<Auth />} />

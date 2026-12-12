@@ -24,9 +24,13 @@ import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import {
   CabFareSettings,
+  CabGstRates,
   DEFAULT_CAB_FARE_SETTINGS,
+  DEFAULT_CAB_GST_RATES,
   calculateCabPlatformFee,
   calculateOutstationFare,
+  computeCabDisplayGst,
+  fetchCabGstRates,
   olaAutocomplete,
   olaRouteDistance,
 } from "@/lib/olaMaps";
@@ -200,6 +204,17 @@ const CabFareCard = ({
   const [adminHostId, setAdminHostId] = useState<string>("");
   const [isOpen, setIsOpen] = useState(false);
   const [autoDistanceKm, setAutoDistanceKm] = useState<number | null>(null);
+  const [gstRates, setGstRates] = useState<CabGstRates>(DEFAULT_CAB_GST_RATES);
+
+  useEffect(() => {
+    let active = true;
+    fetchCabGstRates().then((g) => {
+      if (active) setGstRates(g);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [timeSettings, setTimeSettings] = useState<CabTimingSettings>(DEFAULT_CAB_TIMING_SETTINGS);
   const minBookingDate = getMinCabBookingDate(timeSettings);
@@ -401,11 +416,25 @@ const CabFareCard = ({
   const autoFare = (
     cat: "Sedan" | "MUV" | "SUV",
     trip: "round_trip" | "one_way"
-  ) => autoBreakdown(cat, trip).grandTotal;
+  ) => {
+    const baseGrand = autoBreakdown(cat, trip).grandTotal;
+    return baseGrand + computeCabDisplayGst(baseGrand, gstRates.outstation_cabs);
+  };
+
+  const autoStandardFare = (
+    cat: "Sedan" | "MUV" | "SUV",
+    trip: "round_trip" | "one_way"
+  ) => {
+    const stdGrand = autoBreakdown(cat, trip).standardGrandTotal;
+    return stdGrand + computeCabDisplayGst(stdGrand, gstRates.outstation_cabs);
+  };
 
   // ── Shared pricing variables (needed by both variants and the Dialog) ──
   // Standard (strike-through) fare is always strictly higher than the displayed discounted fare
-  const computeStandardPrice = (discounted: number, sheetOriginal?: number) => {
+  const computeStandardPrice = (discounted: number, sheetOriginal?: number, autoStd?: number) => {
+    if (useAutomatedFares && autoStd && autoStd > discounted) {
+      return autoStd;
+    }
     if (!useAutomatedFares && sheetOriginal && sheetOriginal > discounted) {
       return sheetOriginal;
     }
@@ -419,7 +448,11 @@ const CabFareCard = ({
   const effectiveSedanRound = useAutomatedFares
     ? autoFare("Sedan", "round_trip")
     : manualSedanRound;
-  const displaySedanRoundOriginal = computeStandardPrice(effectiveSedanRound, sedanPrice);
+  const displaySedanRoundOriginal = computeStandardPrice(
+    effectiveSedanRound,
+    sedanPrice,
+    autoStandardFare("Sedan", "round_trip")
+  );
 
   const manualSuvRound =
     suvDiscountedPrice && suvDiscountedPrice > 0 && suvDiscountedPrice < suvPrice
@@ -428,7 +461,11 @@ const CabFareCard = ({
   const effectiveSuvRound = useAutomatedFares
     ? autoFare("SUV", "round_trip")
     : manualSuvRound;
-  const displaySuvRoundOriginal = computeStandardPrice(effectiveSuvRound, suvPrice);
+  const displaySuvRoundOriginal = computeStandardPrice(
+    effectiveSuvRound,
+    suvPrice,
+    autoStandardFare("SUV", "round_trip")
+  );
 
   const manualSedanOneWay =
     oneWaySedanDiscountedPrice && oneWaySedanDiscountedPrice > 0
@@ -439,7 +476,11 @@ const CabFareCard = ({
   const effectiveSedanOneWay = useAutomatedFares
     ? autoFare("Sedan", "one_way")
     : manualSedanOneWay;
-  const displaySedanOneWayOriginal = computeStandardPrice(effectiveSedanOneWay, oneWaySedanPrice);
+  const displaySedanOneWayOriginal = computeStandardPrice(
+    effectiveSedanOneWay,
+    oneWaySedanPrice,
+    autoStandardFare("Sedan", "one_way")
+  );
 
   const manualSuvOneWay =
     oneWaySuvDiscountedPrice && oneWaySuvDiscountedPrice > 0
@@ -450,7 +491,11 @@ const CabFareCard = ({
   const effectiveSuvOneWay = useAutomatedFares
     ? autoFare("SUV", "one_way")
     : manualSuvOneWay;
-  const displaySuvOneWayOriginal = computeStandardPrice(effectiveSuvOneWay, oneWaySuvPrice);
+  const displaySuvOneWayOriginal = computeStandardPrice(
+    effectiveSuvOneWay,
+    oneWaySuvPrice,
+    autoStandardFare("SUV", "one_way")
+  );
 
   // MUV pricing — automated on /premium-cabs, else sheet value or Sedan × (16/12) ratio
   const muvRatio = 16 / 12;
@@ -465,8 +510,16 @@ const CabFareCard = ({
   const effectiveMuvOneWay = useAutomatedFares
     ? autoFare("MUV", "one_way")
     : Math.round((effectiveMuvRound * 0.7) / 10) * 10;
-  const displayMuvRoundOrig = computeStandardPrice(effectiveMuvRound, muvPriceProp);
-  const displayMuvOneWayOrig = computeStandardPrice(effectiveMuvOneWay);
+  const displayMuvRoundOrig = computeStandardPrice(
+    effectiveMuvRound,
+    muvPriceProp,
+    autoStandardFare("MUV", "round_trip")
+  );
+  const displayMuvOneWayOrig = computeStandardPrice(
+    effectiveMuvOneWay,
+    undefined,
+    autoStandardFare("MUV", "one_way")
+  );
 
   const getFareForType = (type: string, trip: "One Way" | "Round Trip") => {
     if (type === "Sedan") return trip === "One Way" ? effectiveSedanOneWay : effectiveSedanRound;
@@ -485,22 +538,24 @@ const CabFareCard = ({
     const formattedPickupDate = travelDate ? format(new Date(travelDate), "dd MMM yyyy") : "—";
     const tripDist = selectedTripType === "One Way" ? `${oneWayDistance} km` : `${roundTripDistance} km`;
 
-    let message = `Hi Xplorwing! I would like to book a Cab.\n\n` +
-      `🚗 *Booking Details:*\n` +
-      (customerName ? `• *Customer Name:* ${customerName.trim()}\n` : "") +
-      (customerPhone ? `• *Mobile Number:* ${customerPhone.trim()}\n` : "") +
-      `• *Pickup Location:* ${fromCity} (${fromCode})\n` +
-      `• *Drop Location:* ${toCity} (${toCode})\n` +
-      `• *Route:* ${fromCity} → ${toCity}\n` +
-      `• *Distance:* ${tripDist}\n` +
-      `• *Trip Type:* ${selectedTripType}\n` +
-      `• *Pickup Date:* ${formattedPickupDate}\n` +
-      `• *Pickup Time:* ${travelTime}\n` +
-      `• *Vehicle Type:* ${vehicleType}\n` +
-      `• *Total Fare:* ₹${fare.toLocaleString()}*\n\n` +
-      `Please confirm availability. Thank you!`;
+    const lines = [
+      `*XPLORWING CAB QUOTE*`,
+      ``,
+      `Service: Outstation (${selectedTripType})`,
+      `Cab Class: ${vehicleType}`,
+      customerName ? `Name: ${customerName.trim()}` : "",
+      customerPhone ? `Phone: ${customerPhone.trim()}` : "",
+      `Route: ${fromCity} (${fromCode}) → ${toCity} (${toCode})`,
+      `Distance: ${tripDist}`,
+      `Date & Time: ${formattedPickupDate} at ${travelTime || "08:00"}`,
+      ``,
+      `*Total Estimated Fare: ₹${fare.toLocaleString("en-IN")}* (incl. GST)`,
+      `Includes cab, driver allowance & GST. Tolls, parking & state permits payable as per actuals.`,
+    ]
+      .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))
+      .join("\n");
 
-    return `https://wa.me/919492986413?text=${encodeURIComponent(message)}`;
+    return `https://wa.me/919492986413?text=${encodeURIComponent(lines)}`;
   };
 
   const handleBookNowClick = (cabType: "Sedan" | "MUV" | "SUV", tripType: "One Way" | "Round Trip" = "Round Trip") => {
@@ -967,7 +1022,7 @@ const CabFareCard = ({
             <div className="p-2 sm:p-3.5 h-full flex flex-col items-center justify-center bg-[#064e3b] border-l border-emerald-900 shadow-inner shrink-0 gap-1.5 w-[92px] sm:w-[132px]">
               <div className="flex flex-col items-center text-center text-white w-full">
                 <span className="opacity-80 text-[9px] sm:text-[10px] font-semibold whitespace-nowrap">
-                  Base Fare
+                  Incl. Driver &amp; GST
                 </span>
                 <span className="text-[9px] sm:text-[10px] text-white/60 line-through mt-0.5 whitespace-nowrap">
                   ₹{displayCardOrig.toLocaleString("en-IN")}

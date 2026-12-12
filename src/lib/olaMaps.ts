@@ -11,7 +11,9 @@ export type LocalCabCategory = "Sedan" | "MUV" | "SUV";
 
 export interface OutstationRateRule {
   round_trip_per_km: number;
+  standard_round_trip_per_km?: number;
   one_way_per_km: number;
+  standard_one_way_per_km?: number;
   base_min_fare: number;
   extra_hr_rate?: number;
   included_hours_per_day?: number;
@@ -1327,6 +1329,7 @@ export interface OutstationFareBreakdown {
   isLowUtilization: boolean;
   days: number;
   perKmRate: number;
+  standardPerKmRate: number;
   distanceCharge: number;
   driverBataTotal: number;
   nightCharge: number;
@@ -1337,8 +1340,11 @@ export interface OutstationFareBreakdown {
   extraHourRate: number;
   extraHourCharge: number;
   totalFare: number;
+  standardTotalFare: number;
   platformFee: number;
   grandTotal: number;
+  standardGrandTotal: number;
+  rateDiscountSavings: number;
   includedKmNote: string;
 }
 
@@ -1463,6 +1469,26 @@ export function calculateOutstationFare(
   const platformFee = calculateCabPlatformFee(totalFare, settings, "outstation");
   const oneWayAllowed = isVehicleOneWayAllowed(input.category, settings);
 
+  const grandTotal = totalFare + platformFee;
+  const stdRateRaw = isRoundTrip
+    ? Number(rule.standard_round_trip_per_km ?? 0)
+    : Number(rule.standard_one_way_per_km ?? 0);
+  const standardPerKmRate = stdRateRaw > perKmRate ? stdRateRaw : perKmRate;
+  const standardDistanceCharge =
+    standardPerKmRate > perKmRate
+      ? Math.max(rule.base_min_fare, Math.round(effectiveBillableKm * standardPerKmRate))
+      : distanceCharge;
+  const standardTotalFare =
+    standardPerKmRate > perKmRate
+      ? standardDistanceCharge + driverBataTotal + nightCharge + extraHourCharge
+      : totalFare;
+  const standardPlatformFee =
+    standardPerKmRate > perKmRate
+      ? calculateCabPlatformFee(standardTotalFare, settings, "outstation")
+      : platformFee;
+  const standardGrandTotal = standardTotalFare + standardPlatformFee;
+  const rateDiscountSavings = Math.max(0, standardGrandTotal - grandTotal);
+
   return {
     category: input.category,
     oneWayAllowed,
@@ -1475,6 +1501,7 @@ export function calculateOutstationFare(
     isLowUtilization,
     days,
     perKmRate,
+    standardPerKmRate,
     distanceCharge,
     driverBataTotal,
     nightCharge,
@@ -1485,8 +1512,11 @@ export function calculateOutstationFare(
     extraHourRate,
     extraHourCharge,
     totalFare,
+    standardTotalFare,
     platformFee,
-    grandTotal: totalFare + platformFee,
+    grandTotal,
+    standardGrandTotal,
+    rateDiscountSavings,
     includedKmNote: isRoundTrip
       ? `${Math.round(effectiveBillableKm)} km · ${includedHours} hrs included (${days}d)`
       : `${Math.round(cleanDist)} km · ${includedHours} hrs one-way`,

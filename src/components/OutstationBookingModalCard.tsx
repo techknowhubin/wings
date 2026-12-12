@@ -505,24 +505,29 @@ export default function OutstationBookingModalCard({
   };
 
   const handleBookWhatsApp = () => {
+    const totalWithGst =
+      finalGrandTotal + computeCabDisplayGst(finalGrandTotal, gstRates.outstation_cabs);
     const lines = [
-      `Hi Xplorwing! I'd like to book an Outstation Cab to ${toCity}:`,
-      `• Trip: ${effectiveTripType === "round_trip" ? "Round Trip" : "One Way"}`,
-      pickup ? `• Pickup: ${pickup.address}` : `• Pickup: ${pickupText || fromCity}`,
+      `*XPLORWING CAB QUOTE*`,
+      ``,
+      `Service: Outstation (${effectiveTripType === "round_trip" ? "Round Trip" : "One Way"})`,
+      `Cab Class: ${selectedCategory}`,
+      pickup ? `Pickup: ${pickup.address}` : `Pickup: ${pickupText || fromCity}`,
       ...(resolvedWaypoints.length > 0
-        ? resolvedWaypoints.map((w, i) => `• Stop ${i + 1}: ${w.address}`)
+        ? resolvedWaypoints.map((w, i) => `Stop ${i + 1}: ${w.address}`)
         : []),
-      drop ? `• Drop: ${drop.address}` : `• Drop: ${dropText || toCity}`,
-      `• Distance: ${activeOneWayKm} km one-way${bufferKm > 0 ? ` (+${bufferKm} km buffer)` : ""}`,
-      `• Date: ${travelDate} at ${pickupTime}`,
+      drop ? `Drop: ${drop.address}` : `Drop: ${dropText || toCity}`,
+      `Distance: ${activeOneWayKm} km one-way${bufferKm > 0 ? ` (+${bufferKm} km buffer)` : ""}`,
+      `Date & Time: ${travelDate} at ${pickupTime}`,
       effectiveTripType === "round_trip"
-        ? `• Return: ${returnDate} at ${returnTime} (${tripDays}d)`
+        ? `Return: ${returnDate} at ${returnTime} (${tripDays} day${tripDays > 1 ? "s" : ""})`
         : "",
-      `• Cab Class: ${selectedCategory}`,
-      bufferKm > 0 ? `• Buffer Package: +${bufferKm} km (₹${bufferPrice})` : "",
-      `• Estimated Total: ₹${finalGrandTotal.toLocaleString("en-IN")}`,
+      bufferKm > 0 ? `Buffer Package: +${bufferKm} km (₹${bufferPrice})` : "",
+      ``,
+      `*Total Estimated Fare: ₹${totalWithGst.toLocaleString("en-IN")}* (incl. GST)`,
+      `Includes cab, driver allowance & GST. Tolls, parking & state permits payable as per actuals.`,
     ]
-      .filter(Boolean)
+      .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))
       .join("\n");
 
     window.open(
@@ -1043,9 +1048,9 @@ export default function OutstationBookingModalCard({
               </div>
             </div>
             <div className="flex flex-col items-end shrink-0">
-              {breakdown.unusedKmDiscount > 0 && (
+              {(breakdown.unusedKmDiscount + breakdown.rateDiscountSavings) > 0 && (
                 <span className="text-xs font-bold text-muted-foreground line-through leading-none">
-                  ₹{(finalGrandTotal + computeCabDisplayGst(finalGrandTotal, gstRates.outstation_cabs) + breakdown.unusedKmDiscount).toLocaleString("en-IN")}
+                  ₹{(finalGrandTotal + computeCabDisplayGst(finalGrandTotal, gstRates.outstation_cabs) + breakdown.unusedKmDiscount + breakdown.rateDiscountSavings).toLocaleString("en-IN")}
                 </span>
               )}
               <span className="font-black text-lg text-[#005445] dark:text-[#E5F76D] leading-tight">

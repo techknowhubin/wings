@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight,
   Calendar,
   Car,
+  ChevronRight,
   Compass,
   Filter,
   MapPin,
@@ -132,17 +132,14 @@ export default function CabPackages() {
   const enrichedPackages = useMemo(() => {
     return packages.map((pkg) => {
       const distKm = Number(pkg.approx_distance_km || 0);
-      const breakdown =
-        distKm > 0
-          ? calculateCabPackageFare({
-              totalDistanceKm: distKm,
-              days: pkg.duration_days,
-              nights: pkg.duration_nights,
-              travellers,
-              vehicleCategory: "Sedan",
-              fareComponents,
-            })
-          : null;
+      const breakdown = calculateCabPackageFare({
+        totalDistanceKm: distKm,
+        days: pkg.duration_days,
+        nights: pkg.duration_nights,
+        travellers,
+        vehicleCategory: "Sedan",
+        fareComponents,
+      });
       const stopNames = pkg.stops
         .map((s) => s.destination?.name)
         .filter((x): x is string => Boolean(x));
@@ -272,36 +269,29 @@ export default function CabPackages() {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-border/70 flex items-center justify-between gap-2">
-            <div>
-              {breakdown ? (
-                <>
-                  <p className="text-[10px] text-muted-foreground font-medium">
-                    Starting from (Sedan)
-                  </p>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-lg font-extrabold text-[#005445] dark:text-[#E5F76D]">
-                      ₹{breakdown.totalFare.toLocaleString("en-IN")}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      · ₹{breakdown.perPersonFare.toLocaleString("en-IN")}/person
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs font-semibold text-muted-foreground">
-                  Calculate live fare
+          <div className="pt-3 border-t border-border/70 flex items-end justify-between gap-2">
+            <div className="min-w-0">
+              <div className="space-y-0.5">
+                <div className="flex items-end gap-1">
+                  <span className="text-[8px] sm:text-[9px] font-medium leading-[1.05] text-muted-foreground shrink-0 pb-[2px]">
+                    Starting
+                    <br />
+                    from
+                  </span>
+                  <span className="text-[22px] sm:text-[24px] font-black leading-none tracking-tight text-[#005445] dark:text-[#E5F76D]">
+                    ₹{breakdown.totalFare.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Sedan · ₹{breakdown.perPersonFare.toLocaleString("en-IN")}/person
                 </p>
-              )}
+              </div>
             </div>
-            <Link to={`/cab-packages/${pkg.slug}`}>
-              <Button
-                size="sm"
-                className="rounded-full bg-[#005445] hover:bg-[#004438] text-white text-xs font-bold px-3.5"
-              >
-                View Package &amp; Fare
-                <ArrowRight className="h-3.5 w-3.5 ml-1 text-[#E5F76D]" />
-              </Button>
+            <Link to={`/cab-packages/${pkg.slug}`} className="shrink-0">
+              <div className="inline-flex items-center justify-center gap-1 bg-[#005445]/10 hover:bg-[#005445]/20 dark:bg-white/20 dark:hover:bg-white/30 rounded-lg px-3 py-1.5 text-[#005445] dark:text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0">
+                <span>View Package</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </div>
             </Link>
           </div>
         </div>

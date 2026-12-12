@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import PremiumCabsSplitShowcase from "@/components/PremiumCabsSplitShowcase";
 import { BrandedModalShell } from "@/components/ui/BrandedModalShell";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -104,6 +105,9 @@ export default function LocalAirportCabsSection({
   };
 
   // Booking states
+  const [splitModalOpen, setSplitModalOpen] = useState(false);
+  const [splitInitialTab, setSplitInitialTab] = useState<"airport" | "local">("airport");
+  const [splitInitialLocalPkg, setSplitInitialLocalPkg] = useState<"4h_40km" | "8h_80km">("8h_80km");
   const [activeBookingType, setActiveBookingType] = useState<BookingType | null>(null);
   const [isVehicleSelectOpen, setIsVehicleSelectOpen] = useState(false);
   const [pickedVehicle, setPickedVehicle] = useState<"Sedan" | "MUV" | "SUV" | null>(null);
@@ -204,27 +208,13 @@ export default function LocalAirportCabsSection({
   }, [user]);
 
   const openBookingFor = (type: BookingType) => {
-    setActiveBookingType(type);
-    setPickedVehicle(null);
-    setTravelTime("08:00");
-    setTripSubType("drop");
-
-    // Reset location states
-    setPickupAddress("");
-    setPickupCoords(null);
-    setPickupPlaceId("");
-    setDropAddress("");
-    setDropCoords(null);
-    setDropPlaceId("");
-    setIsAirportPickup(false);
-    setDetectedAirport(null);
-    setDistanceKm(null);
-    setDurationMins(null);
-    setRouteError(null);
-
-    setAreaValidationError(null);
-    setSpecialInstructions("");
-    setIsVehicleSelectOpen(true);
+    if (type === "Airport Transfer") {
+      setSplitInitialTab("airport");
+    } else {
+      setSplitInitialTab("local");
+      setSplitInitialLocalPkg(type === "4 Hours Local" ? "4h_40km" : "8h_80km");
+    }
+    setSplitModalOpen(true);
   };
 
   const handleTripSubTypeChange = (type: "drop" | "pickup") => {
@@ -942,7 +932,16 @@ export default function LocalAirportCabsSection({
           </p>
         </motion.div>
 
-        {vehicleSelectDialog}
+        <Dialog open={splitModalOpen} onOpenChange={setSplitModalOpen}>
+          <DialogContent className="w-[94vw] max-w-[460px] max-h-[94dvh] overflow-y-auto p-0 bg-transparent border-0 shadow-none [&>button]:hidden">
+            <PremiumCabsSplitShowcase
+              modalOnly={true}
+              initialTab={splitInitialTab}
+              initialLocalPkg={splitInitialLocalPkg}
+              onCloseModal={() => setSplitModalOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
 
         {/* Clean responsive grid */}
         <div

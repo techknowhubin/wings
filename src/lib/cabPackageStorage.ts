@@ -99,6 +99,10 @@ function enrichPackage(p: CabItineraryPackage): CabItineraryPackage {
   return {
     ...p,
     image_url: resolvedImg,
+    approx_distance_km:
+      Number(p.approx_distance_km) > 0
+        ? Number(p.approx_distance_km)
+        : Number(seed?.approx_distance_km || 0),
     highlights: p.highlights?.length ? p.highlights : seed?.highlights || null,
     inclusions: p.inclusions?.length ? p.inclusions : seed?.inclusions || null,
     exclusions: p.exclusions?.length ? p.exclusions : seed?.exclusions || null,

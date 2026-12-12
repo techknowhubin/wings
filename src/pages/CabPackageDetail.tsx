@@ -1423,13 +1423,13 @@ export default function CabPackageDetail() {
                       </div>
                     )}
                     <div className="w-full">
-                      <div className="rounded-xl border border-border/80 bg-background overflow-hidden shadow-xs flex flex-col sm:flex-row">
+                      <div className="rounded-xl border border-border/80 bg-background overflow-hidden shadow-xs flex flex-col sm:flex-row sm:h-[148px]">
                           {/* Left Side: Featured Place Image */}
-                          <div className="relative w-full sm:w-36 md:w-40 h-28 sm:h-auto shrink-0 bg-muted overflow-hidden">
+                          <div className="relative w-full sm:w-36 md:w-40 h-32 sm:h-full shrink-0 bg-muted overflow-hidden">
                             <img
                               src={s.imageUrl || pkg.image_url || fallbackImg}
                               alt={s.name}
-                              className="w-full h-full object-cover"
+                              className="w-full h-full object-cover object-center"
                             />
                             <span className="absolute top-2 left-2 h-6 w-6 rounded-full bg-[#005445] text-[#E5F76D] text-[11px] font-extrabold flex items-center justify-center shadow">
                               {idx + 1}
@@ -1437,14 +1437,14 @@ export default function CabPackageDetail() {
                           </div>
 
                           {/* Right Side: Name, Location, Category, Best Time, Timings & Halt */}
-                          <div className="flex-1 min-w-0 p-2.5 flex flex-col justify-between gap-1.5">
+                          <div className="flex-1 min-w-0 p-2.5 flex flex-col justify-between gap-1 overflow-hidden">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
+                                <div className="flex items-center gap-1.5 flex-nowrap">
                                   <p className="text-xs sm:text-sm font-extrabold leading-tight truncate">
                                     {s.name}
                                   </p>
-                                  <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[9.5px] font-semibold">
+                                  <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[9px] font-semibold shrink-0">
                                     {s.category}
                                   </span>
                                 </div>
@@ -1536,15 +1536,15 @@ export default function CabPackageDetail() {
                                 </button>
                               )}
                               {s.bestTimeToVisit && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300 font-medium">
-                                  <Sun className="h-3 w-3 shrink-0" />
-                                  Best: {s.bestTimeToVisit}
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[9px] leading-tight font-medium max-w-full">
+                                  <Sun className="h-2.5 w-2.5 shrink-0" />
+                                  <span className="truncate">Best: {s.bestTimeToVisit}</span>
                                 </span>
                               )}
                               {s.openingTimings && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-medium">
-                                  <Clock className="h-3 w-3 shrink-0" />
-                                  {s.openingTimings}
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[9px] leading-tight font-medium max-w-full">
+                                  <Clock className="h-2.5 w-2.5 shrink-0" />
+                                  <span className="truncate">{s.openingTimings}</span>
                                 </span>
                               )}
                             </div>

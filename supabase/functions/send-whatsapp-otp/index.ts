@@ -189,7 +189,15 @@ Deno.serve(async (req) => {
       if (insertErr) throw insertErr;
 
       await sendWhatsAppOtp(phone, generatedOtp);
-      return json({ success: true });
+
+      const last10 = phone.replace(/\D/g, "").slice(-10);
+      const [{ data: existingMapping }, { data: existingProfile }] = await Promise.all([
+        admin.from("phone_auth_users").select("user_id").like("phone", `%${last10}`).limit(1).maybeSingle(),
+        admin.from("profiles").select("id").like("phone", `%${last10}`).limit(1).maybeSingle(),
+      ]);
+      const accountExists = Boolean(existingMapping?.user_id || existingProfile?.id);
+
+      return json({ success: true, account_exists: accountExists });
 
     // ── ACTION: verify ────────────────────────────────────────────────────────
     } else if (action === "verify") {
@@ -249,6 +257,7 @@ Deno.serve(async (req) => {
         .from("phone_auth_users")
         .select("user_id, phone")
         .like("phone", `%${last10}`)
+        .limit(1)
         .maybeSingle();
 
       if (mappingRow?.user_id) {
@@ -268,6 +277,7 @@ Deno.serve(async (req) => {
           .from("profiles")
           .select("id")
           .like("phone", `%${last10}`)
+          .limit(1)
           .maybeSingle();
 
         if (profileRow?.id) {

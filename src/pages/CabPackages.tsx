@@ -40,6 +40,7 @@ import {
   fetchCabPackageCatalog,
 } from "@/lib/cabPackageStorage";
 import fallbackImg from "@/assets/destinations/bangalore.jpg";
+import CabPackageSplitCover from "@/components/CabPackageSplitCover";
 
 const NEARBY_PILLS = [
   "Nandi Hills",
@@ -210,20 +211,21 @@ export default function CabPackages() {
         className="group bg-card border border-border rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col"
       >
         <div className="relative h-44 w-full overflow-hidden bg-muted">
-          <img
-            src={pkg.image_url || fallbackImg}
-            alt={pkg.name}
-            loading="lazy"
-            onError={(e) => {
-              const img = e.currentTarget;
-              if (img.src !== fallbackImg) {
-                img.src = fallbackImg;
-              }
-            }}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          <CabPackageSplitCover
+            places={pkg.stops.map((s) => ({
+              id: s.id,
+              name: s.destination?.name || pkg.name,
+              imageUrl: s.destination?.image_url,
+              subtitle: s.destination?.city || null,
+              bestTime: s.destination?.best_time_to_visit || null,
+            }))}
+            fallbackImage={pkg.image_url || fallbackImg}
+            packageName={pkg.name}
+            maxStrips={5}
+            interactive={false}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
-          <div className="absolute top-3 left-3 flex items-center gap-1.5">
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none z-10" />
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 z-20">
             <Badge className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${meta.badgeClass}`}>
               {meta.label}
             </Badge>
@@ -232,11 +234,11 @@ export default function CabPackages() {
             </Badge>
           </div>
           {pkg.is_featured && (
-            <Badge className="absolute top-3 right-3 bg-white/90 text-[#005445] border-0 text-[10px] font-bold px-2 py-0.5 rounded-full">
+            <Badge className="absolute top-3 right-3 bg-white/90 text-[#005445] border-0 text-[10px] font-bold px-2 py-0.5 rounded-full z-20">
               Popular
             </Badge>
           )}
-          <div className="absolute bottom-3 left-3 right-3 text-white">
+          <div className="absolute bottom-3 left-3 right-3 text-white z-20">
             <h3 className="font-bold text-base leading-snug line-clamp-1">{pkg.name}</h3>
             <p className="text-[11px] text-white/85 flex items-center gap-1 mt-0.5">
               <MapPin className="h-3 w-3 shrink-0 text-[#E5F76D]" />

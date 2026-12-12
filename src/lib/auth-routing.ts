@@ -28,8 +28,8 @@ export async function executeRoleBasedRedirect(
     }
   }
 
-  // 2. Checkout Bounce
-  const pendingBookingData = localStorage.getItem("pending_booking");
+  // 2. Checkout Bounce (skip when explicitly logging in as a Host)
+  const pendingBookingData = targetRole === "host" ? null : localStorage.getItem("pending_booking");
   if (pendingBookingData) {
     try {
       const parsedData = JSON.parse(pendingBookingData);

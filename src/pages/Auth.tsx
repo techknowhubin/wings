@@ -176,7 +176,7 @@ type EmailPhase = 'enter' | 'checking' | 'login' | 'signup';
 
 const Auth = () => {
   const [loading, setLoading] = useState(false);
-  const { signUp, signIn, signOut, resendEmail, signInWithPopup, signInWithOtp, verifyOtp, user, getUserRole, checkEmailRegistered } = useAuth();
+  const { signUp, signIn, signOut, resendEmail, signInWithPopup, signInWithOtp, verifyOtp, user, getUserRole, checkEmailRegistered, checkPhoneRegistered } = useAuth();
   const { toast } = useToast();
   const { checkLimit } = useRateLimit();
   const navigate = useNavigate();
@@ -200,7 +200,7 @@ const Auth = () => {
   const isHostSigninPath = location.pathname === "/host/signin";
 
   // View state
-  const [authMethod, setAuthMethod] = useState<"whatsapp" | "email">("whatsapp");
+  const [authMethod, setAuthMethod] = useState<"whatsapp" | "email">("email");
 
   // WhatsApp state
   const [waNumber, setWaNumber] = useState("");
@@ -214,6 +214,7 @@ const Auth = () => {
   // Email phase — host paths skip the check step entirely
   const initialEmailPhase: EmailPhase = isHostSignupPath ? 'signup' : isHostSigninPath ? 'login' : 'enter';
   const [emailPhase, setEmailPhase] = useState<EmailPhase>(initialEmailPhase);
+  const [emailVerifiedExists, setEmailVerifiedExists] = useState<boolean | null>(null);
 
   // Derived compat helpers (used in existing logic below)
   const isLoginMode = emailPhase === 'login';
@@ -234,7 +235,7 @@ const Auth = () => {
   const [successCountdown, setSuccessCountdown] = useState(5);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [roleConfirmed, setRoleConfirmed] = useState(false);
-  const showRoleSelection = emailPhase === 'signup' && !roleConfirmed && !isHostSignupPath;
+  const showRoleSelection = false;
 
   // WhatsApp fallback modal
   const [showWaModal, setShowWaModal] = useState(false);
@@ -441,8 +442,28 @@ const Auth = () => {
       } else {
         localStorage.removeItem("google_auth_mode");
 
-        if (googleMode === "signup") {
-          // Google signup — collect name & phone if missing
+        // Prevent reusing an existing Traveller (or non-host) Google account on /host/signup
+        if (isHostSignupPath) {
+          const { data: existingRoles } = await supabase
+            .from('user_roles')
+            .select('role')
+            .eq('user_id', user.id);
+          const hasHostRole = existingRoles?.some((r) => r.role === 'host');
+          const hasOtherRole = existingRoles?.some((r) => r.role !== 'host');
+          if (hasOtherRole && !hasHostRole) {
+            await signOut();
+            hasRoutedRef.current = false;
+            toast({
+              variant: "destructive",
+              title: "Gmail already registered as a Traveller",
+              description: "This Google account is already used for a Traveller profile. Please use a different email or Gmail to register as a Host.",
+            });
+            return;
+          }
+        }
+
+        if (googleMode === "signup" || googleMode === "auto") {
+          // Google signup/auto — collect name & phone only if profile is incomplete
           const { data: profileData } = await supabase
             .from('profiles')
             .select('full_name, phone')
@@ -524,25 +545,51 @@ const Auth = () => {
     }
     setLoading(true);
 
-    // Check if this phone number is registered (just for UI state, don't block)
+    // Check if this phone number is registered via SECURITY DEFINER RPC (bypasses profiles RLS)
     const formattedPhone = `+91${waNumber}`;
-    const { data: phoneCheck } = await supabase
-      .from('profiles')
-      .select('id')
-      .or(`phone.eq.${formattedPhone},phone.eq.${waNumber}`)
-      .maybeSingle();
+    const phoneCheck = await checkPhoneRegistered(formattedPhone);
+    if (phoneCheck.checked) {
+      setWaAccountExists(phoneCheck.exists);
+      if (isHostSignupPath && phoneCheck.exists) {
+        setLoading(false);
+        toast({
+          variant: "destructive",
+          title: "Mobile number already registered",
+          description: "This WhatsApp number is already linked to an existing account. Duplicate accounts are not allowed — please sign in or use a different number for your Host account.",
+        });
+        return;
+      }
+      if ((isHostSigninPath || emailPhase === "login") && !phoneCheck.exists) {
+        setLoading(false);
+        toast({
+          variant: "destructive",
+          title: "No account found",
+          description: isHostSigninPath
+            ? "No account found with this WhatsApp number. Please sign up via Partner With Us first."
+            : "No account found with this WhatsApp number. Please create an account first.",
+        });
+        return;
+      }
+    }
 
-    setWaAccountExists(!!phoneCheck);
-    
-    const { error } = await signInWithOtp(formattedPhone);
+    const { error, accountExists } = await signInWithOtp(formattedPhone);
     setLoading(false);
     if (error) {
       toast({ variant: "destructive", title: "Failed to send OTP", description: error.message });
     } else {
+      if (typeof accountExists === "boolean") {
+        setWaAccountExists(accountExists);
+      }
       setIsOtpSent(true);
       setCountdown(30);
       setOtpValue("");
-      toast({ title: "OTP Sent", description: "Check your WhatsApp for the verification code." });
+      toast({
+        title: "OTP Sent",
+        description:
+          accountExists === true || (phoneCheck.checked && phoneCheck.exists)
+            ? "Account found! Enter the WhatsApp OTP to sign in."
+            : "Check your WhatsApp for the verification code.",
+      });
     }
   };
 
@@ -583,6 +630,24 @@ const Auth = () => {
         }
         inWaCustomFlowRef.current = true;
         setShowWaPostOtp(true);
+      }
+      if (isHostSignupPath && !(data as any)?.is_new_user && (data as any)?.user?.id) {
+        const { data: existingRoles } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', (data as any).user.id);
+        const hasHostRole = existingRoles?.some((r) => r.role === 'host');
+        const hasOtherRole = existingRoles?.some((r) => r.role !== 'host');
+        if (hasOtherRole && !hasHostRole) {
+          await signOut();
+          hasRoutedRef.current = false;
+          toast({
+            variant: "destructive",
+            title: "Number already registered as a Traveller",
+            description: "This WhatsApp number is already used for a Traveller account. Please use a different number to sign up as a Host.",
+          });
+          return;
+        }
       }
       // Returning users are routed by the useEffect watching `user` state
     }
@@ -755,7 +820,10 @@ const Auth = () => {
       localStorage.setItem("pending_role", selectedRole);
     }
     localStorage.setItem("remember_me", rememberMe ? "true" : "false");
-    localStorage.setItem("google_auth_mode", isLoginMode ? "login" : "signup");
+    localStorage.setItem(
+      "google_auth_mode",
+      emailPhase === "login" ? "login" : emailPhase === "signup" ? "signup" : "auto"
+    );
     setLoading(true);
     const roleToAssign = targetRole === 'host' ? 'host' : selectedRole;
     const { error } = await signInWithPopup("google", roleToAssign);
@@ -796,16 +864,18 @@ const Auth = () => {
     const { exists, checked } = await checkEmailRegistered(trimmed);
 
     if (!checked) {
-      // RPC not yet deployed (run supabase/auth_email_check.sql). Default to login so
-      // existing users are never blocked. They can switch to signup via the toggle below.
+      // RPC unavailable — fall back neutrally without claiming the account was found
+      setEmailVerifiedExists(null);
       setEmailPhase('login');
       return;
     }
 
     if (exists) {
+      setEmailVerifiedExists(true);
       setEmailPhase('login');
       toast({ title: "Account found", description: "Welcome back! Please enter your password." });
     } else {
+      setEmailVerifiedExists(false);
       setEmailPhase('signup');
       toast({ title: "New here?", description: "No account found — let's create one for you." });
     }
@@ -831,6 +901,24 @@ const Auth = () => {
     if (isLoginMode) {
       try {
         loginSchema.parse({ email, password });
+
+        const emailCheck = await checkEmailRegistered(email.trim());
+        if (emailCheck.checked && !emailCheck.exists) {
+          setEmailVerifiedExists(false);
+          setFormErrors({ email: "No account found with this email address." });
+          toast({
+            variant: "destructive",
+            title: "No account found",
+            description: isHostSigninPath
+              ? "No Host account found with this email. Please sign up first."
+              : "No account found with this email — let's create one for you.",
+          });
+          if (!isHostSigninPath) {
+            setEmailPhase("signup");
+          }
+          setLoading(false);
+          return;
+        }
         
         const limitRes = await checkLimit('login', email);
         if (!limitRes.allowed) {
@@ -933,6 +1021,42 @@ const Auth = () => {
         }
         const { captureReferral } = await import('@/lib/referral');
         captureReferral(trimmedRef);
+      }
+
+      const [emailCheck, phoneCheck] = await Promise.all([
+        checkEmailRegistered(parsed.email),
+        checkPhoneRegistered(parsed.mobileNumber),
+      ]);
+
+      if (emailCheck.checked && emailCheck.exists) {
+        toast({
+          variant: "destructive",
+          title: "Account already exists",
+          description: isHostSignupPath
+            ? "This email is already registered on Xplorwing. Duplicate accounts are not allowed — please sign in or use a different email for a Host account."
+            : "An account with this email already exists. Please sign in with your password.",
+        });
+        if (!isHostSignupPath) {
+          setIsLoginMode(true);
+        }
+        setLoading(false);
+        return;
+      }
+
+      if (phoneCheck.checked && phoneCheck.exists) {
+        setFormErrors((prev) => ({
+          ...prev,
+          mobileNumber: "This mobile number is already linked to an existing account.",
+        }));
+        toast({
+          variant: "destructive",
+          title: "Mobile number already registered",
+          description: isHostSignupPath
+            ? "This mobile number is already registered on Xplorwing. Please use a different mobile number for your Host account."
+            : "An account with this number already exists. Please sign in with WhatsApp or your registered email.",
+        });
+        setLoading(false);
+        return;
       }
 
       const { data, error } = await signUp(parsed.email, parsed.password, parsed.fullName, parsed.mobileNumber, parsed.role);
@@ -1084,6 +1208,11 @@ const Auth = () => {
               autoFocus={autoFocusInput}
             />
           </div>
+          {waAccountExists === true && (
+            <p className="text-[11px] text-[#064E3B] text-center bg-emerald-50 p-2 rounded-md font-medium">
+              Account found! Enter the OTP sent to your WhatsApp to sign in.
+            </p>
+          )}
           {waAccountExists === false && (
             <p className="text-[11px] text-green-700 text-center bg-green-50 p-2 rounded-md">
               New number! You'll be asked to set up your profile next.
@@ -1165,23 +1294,23 @@ const Auth = () => {
     <>
       <style>{styles}</style>
 
-      <div className="min-h-screen w-full relative flex items-center justify-center p-4 sm:p-6 overflow-hidden">
+      <div className="min-h-[100dvh] w-full relative flex items-center justify-center px-4 py-6 sm:p-6 overflow-y-auto overflow-x-hidden">
         {/* Background */}
         <div className="auth-bg" style={{ backgroundImage: `url(${heroXplorwing})` }}>
           <div className="absolute inset-0 bg-gradient-to-b from-black/5 via-transparent to-black/10" />
         </div>
 
         {/* Card */}
-        <div className="relative z-10 w-full max-w-[420px] auth-card auth-card-animate p-7 sm:p-9">
+        <div className="relative z-10 w-full max-w-[420px] auth-card auth-card-animate p-5 sm:p-8 my-auto">
           {/* Logo */}
-          <div className="flex justify-center mb-7">
+          <div className="flex justify-center mb-4 sm:mb-6">
             <Link to="/" className="transition-transform hover:scale-105 active:scale-95">
-              <DynamicLogo lightHeightClass="h-9" />
+              <DynamicLogo lightHeightClass="h-8 sm:h-9" />
             </Link>
           </div>
 
           {/* Header */}
-          <div className="text-center mb-7">
+          <div className="text-center mb-5 sm:mb-6">
             <h1
               className={
                 authMethod === "email"
@@ -1212,14 +1341,16 @@ const Auth = () => {
                 : emailPhase === 'enter' || emailPhase === 'checking'
                   ? "Enter your email address to get started."
                   : emailPhase === 'login'
-                    ? "Your account was found. Please enter your password."
+                    ? (emailVerifiedExists === true
+                        ? "Your account was found. Please enter your password."
+                        : "Enter your password to sign in to your account.")
                     : "No account found — let's set one up for you."
               }
             </p>
           </div>
 
           {/* Main form area — CSS transition instead of AnimatePresence */}
-          <div className="relative overflow-hidden" style={{ minHeight: requires2FA && !twoFAVerified ? 250 : authMethod === "email" ? 250 : 200 }}>
+          <div className="relative overflow-hidden min-h-[135px] sm:min-h-[190px]">
             {/* 2FA view */}
             <div
               className="auth-view"
@@ -1435,7 +1566,7 @@ const Auth = () => {
                 </div>
               ) : emailPhase === 'enter' || emailPhase === 'checking' ? (
                 /* ── PHASE 1: email entry ── */
-                <form onSubmit={handleEmailContinue} className="flex flex-col justify-center space-y-3" style={{ minHeight: "220px" }}>
+                <form onSubmit={handleEmailContinue} className="flex flex-col justify-center space-y-3 py-1 sm:py-3">
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
                     <input
@@ -1665,8 +1796,31 @@ const Auth = () => {
                 </button>
               </div>
 
+              {/* Traveller / Host switcher */}
+              <div className="mt-5 text-center text-[11px] text-[#fafafa]/95 font-medium">
+                {isHostSignupPath || isHostSigninPath ? (
+                  <>
+                    Looking to book as a Traveller?{" "}
+                    <Link to="/auth" className="underline underline-offset-2 font-bold text-[#e5f76e] hover:opacity-85">
+                      Traveller Sign In
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    Are you a Host or Service Provider?{" "}
+                    <Link to="/host/signin" className="underline underline-offset-2 font-bold text-[#e5f76e] hover:opacity-85">
+                      Host Sign In
+                    </Link>
+                    {" · "}
+                    <Link to="/host/signup" className="underline underline-offset-2 font-bold text-[#e5f76e] hover:opacity-85">
+                      Partner With Us
+                    </Link>
+                  </>
+                )}
+              </div>
+
               {/* Footer */}
-              <p className="text-center mt-6 text-[10px] text-[#fafafa] leading-relaxed font-medium">
+              <p className="text-center mt-3 text-[10px] text-[#fafafa] leading-relaxed font-medium">
                 By continuing, you agree to our{" "}
                 <Link to="/terms" className="underline underline-offset-2 hover:opacity-80 font-bold">Terms</Link>
                 {" & "}

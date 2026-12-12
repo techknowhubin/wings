@@ -256,19 +256,39 @@ export default function HostOnboarding() {
   });
 
   useEffect(() => {
-    if (!authLoading && !user) navigate("/login");
+    if (!authLoading && !user) navigate("/host/signin", { replace: true });
   }, [user, authLoading, navigate]);
 
-  // Prefill host name from profile (avoids reading stale JWT metadata)
+  // Redirect already-onboarded hosts and prefill profile details
   useEffect(() => {
     if (!user) return;
-    supabase.from("profiles").select("full_name, phone").eq("id", user.id).maybeSingle()
-      .then(({ data: profile }) => {
-        if (profile?.full_name) {
-          setBiz(prev => ({ ...prev, fullName: profile.full_name ?? "" }));
-        }
-      });
-  }, [user]);
+    let active = true;
+    (async () => {
+      const [{ data: existingHost }, { data: profile }] = await Promise.all([
+        supabase.from("host_profiles").select("id").eq("id", user.id).maybeSingle(),
+        supabase.from("profiles").select("full_name, phone").eq("id", user.id).maybeSingle(),
+      ]);
+      if (!active) return;
+      if (existingHost?.id) {
+        navigate("/host", { replace: true });
+        return;
+      }
+      const rawPhone = profile?.phone && !profile.phone.includes("*") ? profile.phone : user.phone || "";
+      const cleanPhone = rawPhone.replace(/\D/g, "").slice(-10);
+      setBiz((prev) => ({
+        ...prev,
+        fullName:
+          profile?.full_name && !profile.full_name.includes("*")
+            ? profile.full_name
+            : prev.fullName,
+        phone: cleanPhone.length === 10 ? cleanPhone : prev.phone,
+        email: prev.email || user.email || "",
+      }));
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user, navigate]);
 
   // IFSC auto-fetch
   const fetchIFSC = useCallback(async (code: string) => {
@@ -328,20 +348,14 @@ export default function HostOnboarding() {
     return true;
   };
 
-  const handleSimulateAadhaarVerify = async () => {
-    setLoading(true);
-    await new Promise((r) => setTimeout(r, 2000));
+  const handleSimulateAadhaarVerify = () => {
     setIdentity((id) => ({ ...id, aadhaarVerified: true }));
-    setLoading(false);
-    toast.success("Aadhaar verified successfully!");
+    toast.success("Aadhaar attached and ready for KYC review.");
   };
 
-  const handleSimulatePanVerify = async () => {
-    setLoading(true);
-    await new Promise((r) => setTimeout(r, 1500));
+  const handleSimulatePanVerify = () => {
     setIdentity((id) => ({ ...id, panVerified: true }));
-    setLoading(false);
-    toast.success("PAN verified successfully!");
+    toast.success("PAN attached and ready for KYC review.");
   };
 
   const validateStep4 = () => {
@@ -443,18 +457,20 @@ export default function HostOnboarding() {
 
       const addressString = [biz.street, biz.city, biz.state, biz.pin].filter(Boolean).join(", ");
 
-      // Upsert profiles row first — host_profiles has a FK to profiles so this must exist
-      const maskedFullName = biz.hostType === "business" ? `${biz.businessName[0]}****` : `${biz.fullName[0]}****`;
-      const maskedPhone = biz.phone ? `****${biz.phone.slice(-4)}` : null;
-      const fullNameEncrypted = await encryptField(biz.hostType === "business" ? biz.businessName : biz.fullName);
-      const phoneEncrypted = biz.phone ? await encryptField(biz.phone) : null;
+      // Upsert profiles row first — host_profiles has a FK to profiles so this must exist.
+      // Store normalized phone (+91XXXXXXXXXX) and real name so WhatsApp OTP login and role routing continue to match.
+      const cleanName = (biz.hostType === "business" ? biz.businessName : biz.fullName).trim();
+      const digitsPhone = biz.phone.replace(/\D/g, "").slice(-10);
+      const normalizedPhone = digitsPhone.length === 10 ? `+91${digitsPhone}` : null;
+      const fullNameEncrypted = await encryptField(cleanName);
+      const phoneEncrypted = normalizedPhone ? await encryptField(normalizedPhone) : null;
       const { error: primaryProfileError } = await supabase
         .from("profiles")
         .upsert({
           id: user.id,
-          full_name: maskedFullName,
+          full_name: cleanName,
           full_name_encrypted: fullNameEncrypted,
-          phone: maskedPhone,
+          phone: normalizedPhone,
           phone_encrypted: phoneEncrypted,
         }, { onConflict: "id" });
 
@@ -832,7 +848,7 @@ export default function HostOnboarding() {
                         <p className="text-xs text-muted-foreground">12-digit identity number</p>
                       </div>
                       {identity.aadhaarVerified && (
-                        <span className="ml-auto text-xs font-medium px-2 py-1 rounded-full bg-accent/10 text-accent">Verified</span>
+                        <span className="ml-auto text-xs font-medium px-2 py-1 rounded-full bg-accent/10 text-accent">Ready for Review</span>
                       )}
                     </div>
 
@@ -860,12 +876,12 @@ export default function HostOnboarding() {
                           className="w-full"
                         >
                           {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
-                          Upload & Verify
+                          Upload &amp; Attach for Review
                         </Button>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 text-accent text-sm">
-                        <CheckCircle2 className="h-4 w-4" /> Aadhaar verified successfully
+                        <CheckCircle2 className="h-4 w-4" /> Aadhaar attached — will be reviewed after submission
                       </div>
                     )}
                   </div>
@@ -879,7 +895,7 @@ export default function HostOnboarding() {
                         <p className="text-xs text-muted-foreground">For TDS compliance</p>
                       </div>
                       {identity.panVerified && (
-                        <span className="ml-auto text-xs font-medium px-2 py-1 rounded-full bg-accent/10 text-accent">Verified</span>
+                        <span className="ml-auto text-xs font-medium px-2 py-1 rounded-full bg-accent/10 text-accent">Ready for Review</span>
                       )}
                     </div>
                     {!identity.panVerified ? (
@@ -901,12 +917,12 @@ export default function HostOnboarding() {
                         />
                         <Button onClick={handleSimulatePanVerify} disabled={!identity.panNumber || !identity.panFile || loading} variant="outline" className="w-full">
                           {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
-                          Upload & Verify
+                          Upload &amp; Attach for Review
                         </Button>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 text-accent text-sm">
-                        <CheckCircle2 className="h-4 w-4" /> PAN verified successfully
+                        <CheckCircle2 className="h-4 w-4" /> PAN attached — will be reviewed after submission
                       </div>
                     )}
                   </div>

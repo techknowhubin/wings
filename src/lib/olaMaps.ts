@@ -44,7 +44,13 @@ export interface AirportCategoryRate {
   extra_km_rate: number;
 }
 
-export interface AirportRatesConfig {
+export interface TimeWindowDriverCharges {
+  early_morning_charge: number;
+  evening_night_charge: number;
+  late_night_charge: number;
+}
+
+export interface AirportRatesConfig extends TimeWindowDriverCharges {
   included_distance_km: number;
   pickup_parking_charge: number;
   rates: Record<LocalCabCategory, AirportCategoryRate>;
@@ -178,7 +184,9 @@ export interface CabFareSettings {
   min_outstation_round_trip_km: number;
   min_outstation_one_way_km: number;
   outstation_rates: Record<OutstationCabCategory, OutstationRateRule>;
+  outstation_time_charges: TimeWindowDriverCharges;
   local_rates: Record<LocalCabCategory, LocalRateRule>;
+  local_time_charges: TimeWindowDriverCharges;
   airport_rates: AirportRatesConfig;
   premium_cabs_slider: PremiumCabsSliderConfig;
   updated_at?: string;
@@ -286,11 +294,24 @@ export const DEFAULT_CAB_FARE_SETTINGS: CabFareSettings = {
   airport_rates: {
     included_distance_km: 35,
     pickup_parking_charge: 350,
+    early_morning_charge: 150,
+    evening_night_charge: 150,
+    late_night_charge: 300,
     rates: {
       Sedan: { base_fare: 1099, extra_km_rate: 14 },
       MUV: { base_fare: 1699, extra_km_rate: 18 },
       SUV: { base_fare: 2299, extra_km_rate: 24 },
     },
+  },
+  local_time_charges: {
+    early_morning_charge: 150,
+    evening_night_charge: 150,
+    late_night_charge: 300,
+  },
+  outstation_time_charges: {
+    early_morning_charge: 150,
+    evening_night_charge: 150,
+    late_night_charge: 300,
   },
   premium_cabs_slider: DEFAULT_PREMIUM_CABS_SLIDER,
 };
@@ -499,9 +520,37 @@ function mergeFareSettings(raw: Partial<CabFareSettings>): CabFareSettings {
       )
     ),
     outstation_rates: mergedOut,
+    outstation_time_charges: {
+      early_morning_charge: Number(
+        raw.outstation_time_charges?.early_morning_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.outstation_time_charges.early_morning_charge
+      ),
+      evening_night_charge: Number(
+        raw.outstation_time_charges?.evening_night_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.outstation_time_charges.evening_night_charge
+      ),
+      late_night_charge: Number(
+        raw.outstation_time_charges?.late_night_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.outstation_time_charges.late_night_charge
+      ),
+    },
     local_rates: {
       ...DEFAULT_CAB_FARE_SETTINGS.local_rates,
       ...(raw.local_rates ?? {}),
+    },
+    local_time_charges: {
+      early_morning_charge: Number(
+        raw.local_time_charges?.early_morning_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.local_time_charges.early_morning_charge
+      ),
+      evening_night_charge: Number(
+        raw.local_time_charges?.evening_night_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.local_time_charges.evening_night_charge
+      ),
+      late_night_charge: Number(
+        raw.local_time_charges?.late_night_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.local_time_charges.late_night_charge
+      ),
     },
     airport_rates: {
       included_distance_km: Number(
@@ -511,6 +560,18 @@ function mergeFareSettings(raw: Partial<CabFareSettings>): CabFareSettings {
       pickup_parking_charge: Number(
         raw.airport_rates?.pickup_parking_charge ??
           DEFAULT_CAB_FARE_SETTINGS.airport_rates.pickup_parking_charge
+      ),
+      early_morning_charge: Number(
+        raw.airport_rates?.early_morning_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.airport_rates.early_morning_charge
+      ),
+      evening_night_charge: Number(
+        raw.airport_rates?.evening_night_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.airport_rates.evening_night_charge
+      ),
+      late_night_charge: Number(
+        raw.airport_rates?.late_night_charge ??
+          DEFAULT_CAB_FARE_SETTINGS.airport_rates.late_night_charge
       ),
       rates: {
         ...DEFAULT_CAB_FARE_SETTINGS.airport_rates.rates,
@@ -701,7 +762,9 @@ export async function saveCabFareSettings(
     min_outstation_round_trip_km: merged.min_outstation_round_trip_km,
     min_outstation_one_way_km: merged.min_outstation_one_way_km,
     outstation_rates: merged.outstation_rates,
+    outstation_time_charges: merged.outstation_time_charges,
     local_rates: merged.local_rates,
+    local_time_charges: merged.local_time_charges,
     airport_rates: merged.airport_rates,
     premium_cabs_slider: merged.premium_cabs_slider,
     updated_at: new Date().toISOString(),
@@ -1424,7 +1487,13 @@ export function calculateOutstationFare(
   // Outstation night allowance applies automatically only when the trip spans > 1 day
   // (round trip with a later return date, or one-way > 400 km/day).
   const overnightNights = Math.max(0, days - 1);
-  const nightCharge = Math.round(overnightNights * settings.night_charge);
+  const overnightNightCharge = Math.round(overnightNights * settings.night_charge);
+  const { charge: pickupTimeCharge } = computeTimeWindowDriverCharge(
+    input.pickupTime,
+    settings.outstation_time_charges ?? DEFAULT_CAB_FARE_SETTINGS.outstation_time_charges,
+    settings.night_charge
+  );
+  const nightCharge = overnightNightCharge + pickupTimeCharge;
 
   const extraHourRateMap: Record<OutstationCabCategory, number> = {
     Sedan: settings.local_rates?.Sedan?.extra_hr_rate ?? 150,
@@ -1532,10 +1601,39 @@ export interface LocalFareBreakdown {
   extraDistanceKm: number;
   extraKmCharge: number;
   nightCharge: number;
+  nightChargeLabel?: string;
   totalFare: number;
   platformFee: number;
   grandTotal: number;
   label: string;
+}
+
+function computeTimeWindowDriverCharge(
+  pickupTime: string | undefined,
+  charges: Partial<TimeWindowDriverCharges> | undefined,
+  fallbackLateCharge: number
+): { charge: number; label?: string } {
+  const parsedHour = pickupTime ? Number(pickupTime.split(":")[0]) : Number.NaN;
+  if (Number.isNaN(parsedHour)) return { charge: 0 };
+  if (parsedHour >= 6 && parsedHour < 8) {
+    return {
+      charge: Math.max(0, Number(charges?.early_morning_charge ?? 0)),
+      label: "Early morning charge (6 AM–8 AM)",
+    };
+  }
+  if (parsedHour >= 18 && parsedHour < 21) {
+    return {
+      charge: Math.max(0, Number(charges?.evening_night_charge ?? 0)),
+      label: "Evening charge (6 PM–9 PM)",
+    };
+  }
+  if (parsedHour >= 21 || parsedHour < 6) {
+    return {
+      charge: Math.max(0, Number(charges?.late_night_charge ?? fallbackLateCharge)),
+      label: "Night charge (9 PM–6 AM)",
+    };
+  }
+  return { charge: 0 };
 }
 
 export function calculateLocalFare(input: {
@@ -1574,13 +1672,11 @@ export function calculateLocalFare(input: {
   const extraDistanceKm =
     distance > includedKm ? Math.round((distance - includedKm) * 10) / 10 : 0;
   const extraKmCharge = Math.round(extraDistanceKm * extraKmRate);
-  const nightCharge = isNightTimeHour(
+  const { charge: nightCharge, label: nightChargeLabel } = computeTimeWindowDriverCharge(
     input.pickupTime,
-    settings.night_start_hour,
-    settings.night_end_hour
-  )
-    ? settings.night_charge
-    : 0;
+    settings.local_time_charges ?? DEFAULT_CAB_FARE_SETTINGS.local_time_charges,
+    settings.night_charge
+  );
 
   const totalFare = baseFare + extraKmCharge + nightCharge;
   const platformFee = calculateCabPlatformFee(totalFare, settings, "local");
@@ -1592,6 +1688,7 @@ export function calculateLocalFare(input: {
     extraDistanceKm,
     extraKmCharge,
     nightCharge,
+    nightChargeLabel,
     totalFare,
     platformFee,
     grandTotal: totalFare + platformFee,
@@ -1609,6 +1706,7 @@ export interface AirportFareBreakdown {
   extraKmCharge: number;
   parkingCharge: number;
   nightCharge: number;
+  nightChargeLabel?: string;
   totalFare: number;
   platformFee: number;
   grandTotal: number;
@@ -1639,13 +1737,11 @@ export function calculateAirportFare(input: {
     input.tripSubType === "pickup"
       ? Math.max(0, Number(airportCfg.pickup_parking_charge || 0))
       : 0;
-  const nightCharge = isNightTimeHour(
+  const { charge: nightCharge, label: nightChargeLabel } = computeTimeWindowDriverCharge(
     input.pickupTime,
-    settings.night_start_hour,
-    settings.night_end_hour
-  )
-    ? settings.night_charge
-    : 0;
+    airportCfg,
+    settings.night_charge
+  );
 
   const totalFare = baseFare + extraKmCharge + parkingCharge + nightCharge;
   const platformFee = calculateCabPlatformFee(totalFare, settings, "airport");
@@ -1660,6 +1756,7 @@ export function calculateAirportFare(input: {
     extraKmCharge,
     parkingCharge,
     nightCharge,
+    nightChargeLabel,
     totalFare,
     platformFee,
     grandTotal: totalFare + platformFee,

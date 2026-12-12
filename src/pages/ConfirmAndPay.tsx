@@ -731,7 +731,7 @@ const ConfirmAndPay = () => {
       return [
         "This is a chauffeur-driven cab service; driver and vehicle details will be shared before pickup.",
         isAirportCab
-          ? "Tolls, parking (if not already included in the fare), and extra waiting or detour charges (if applicable) are payable directly as an extra amount as per actuals."
+          ? "Includes toll, parking, and GST; only extra waiting or detour charges (if applicable) are payable directly as per actuals."
           : isLocalCab
             ? "Extra hours, extra km beyond the selected package limit, tolls, and parking (if applicable) are payable directly as an extra amount as per actuals."
             : "Tolls, state permits, parking, and extra km/waiting charges (if applicable) are payable directly as an extra amount as per actuals.",

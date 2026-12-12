@@ -223,6 +223,42 @@ export const DEFAULT_FARE_COMPONENTS: CabPackageFareComponent[] = [
     sort_order: 80,
   },
   {
+    id: "fc-early-morning",
+    component_key: "early_morning_charge",
+    component_name: "Early Morning Driver Charge (6 AM–8 AM)",
+    charge_type: "fixed",
+    amount: 150,
+    vehicle_category: "all",
+    is_enabled: true,
+    is_core: true,
+    notes: "Driver allowance for pickups between 6:00 AM and 8:00 AM",
+    sort_order: 81,
+  },
+  {
+    id: "fc-evening-charge",
+    component_key: "evening_night_charge",
+    component_name: "Evening Driver Charge (6 PM–9 PM)",
+    charge_type: "fixed",
+    amount: 150,
+    vehicle_category: "all",
+    is_enabled: true,
+    is_core: true,
+    notes: "Driver allowance for pickups between 6:00 PM and 9:00 PM",
+    sort_order: 82,
+  },
+  {
+    id: "fc-late-night",
+    component_key: "late_night_charge",
+    component_name: "Night Pickup Driver Charge (9 PM–6 AM)",
+    charge_type: "fixed",
+    amount: 300,
+    vehicle_category: "all",
+    is_enabled: true,
+    is_core: true,
+    notes: "Driver allowance for pickups between 9:00 PM and 6:00 AM",
+    sort_order: 83,
+  },
+  {
     id: "fc-free-halt-hrs",
     component_key: "free_halt_hours_per_stop",
     component_name: "Free Halt Hours Per Place",
@@ -285,6 +321,7 @@ export interface CabPackageFareInput {
   travellers: number;
   stopsCount?: number;
   totalHaltHours?: number;
+  pickupTime?: string;
   vehicleCategory: PackageVehicleCategory;
   fareComponents: CabPackageFareComponent[];
 }
@@ -319,6 +356,8 @@ export interface CabPackageFareBreakdown {
   vehicleCharges: number;
   driverAllowance: number;
   nightHalt: number;
+  pickupTimeCharge: number;
+  pickupTimeChargeLabel?: string;
   tollsAndParkingIncluded: number;
   extraKmCharges: number;
   customComponents: CustomLineItem[];
@@ -342,6 +381,9 @@ const CORE_KEYS = new Set([
   "toll_parking_per_km",
   "driver_allowance",
   "night_halt",
+  "early_morning_charge",
+  "evening_night_charge",
+  "late_night_charge",
   "free_halt_hours_per_stop",
   "extra_halt_hour_rate",
   "platform_fee",
@@ -380,6 +422,38 @@ function computeComponentAmount(
     default:
       return Math.round(amt);
   }
+}
+
+function resolveTimeWindowAllowance(
+  timeStr: string | undefined,
+  components: CabPackageFareComponent[],
+  vehiclesRequired: number,
+  prefix: "Pickup" | "Return"
+): { charge: number; label?: string } {
+  const parsedHour = timeStr ? Number(timeStr.split(":")[0]) : Number.NaN;
+  if (Number.isNaN(parsedHour)) return { charge: 0 };
+  if (parsedHour >= 6 && parsedHour < 8) {
+    const comp = findEnabledComponent(components, "early_morning_charge");
+    return {
+      charge: comp ? Math.max(0, Math.round(Number(comp.amount) || 0)) * vehiclesRequired : 0,
+      label: `Early Morning ${prefix} (6 AM–8 AM)`,
+    };
+  }
+  if (parsedHour >= 18 && parsedHour < 21) {
+    const comp = findEnabledComponent(components, "evening_night_charge");
+    return {
+      charge: comp ? Math.max(0, Math.round(Number(comp.amount) || 0)) * vehiclesRequired : 0,
+      label: `Evening ${prefix} (6 PM–9 PM)`,
+    };
+  }
+  if (parsedHour >= 21 || parsedHour < 6) {
+    const comp = findEnabledComponent(components, "late_night_charge");
+    return {
+      charge: comp ? Math.max(0, Math.round(Number(comp.amount) || 0)) * vehiclesRequired : 0,
+      label: `Night ${prefix} (9 PM–6 AM)`,
+    };
+  }
+  return { charge: 0 };
 }
 
 export function calculateCabPackageFare(
@@ -474,10 +548,30 @@ export function calculateCabPackageFare(
       ? Math.max(0, Math.round(input.totalHaltHours * 10) / 10)
       : freeHaltHoursTotal;
   const extraHaltHours =
-    stopsCount > 0 ? Math.max(0, Math.round((totalHaltHours - freeHaltHoursTotal) * 10) / 10) : 0;
-  const extraHaltRateComp = findEnabledComponent(components, "extra_halt_hour_rate");
-  const extraHaltHourRate = extraHaltRateComp ? Math.max(0, Number(extraHaltRateComp.amount) || 0) : 0;
+    stopsCount > 0 ? Math.max(0, Math.ceil(totalHaltHours - freeHaltHoursTotal)) : 0;
+  const extraHaltRateComp =
+    components.find(
+      (c) =>
+        c.component_key === "extra_halt_hour_rate" &&
+        c.is_enabled &&
+        c.vehicle_category === input.vehicleCategory
+    ) || findEnabledComponent(components, "extra_halt_hour_rate");
+  const baseExtraHaltRate = extraHaltRateComp ? Math.max(0, Number(extraHaltRateComp.amount) || 0) : 0;
+  // Scale extra-hour waiting rate by vehicle tier to match Outstation (Sedan ₹150, MUV ₹200, SUV ₹250)
+  const tierMultiplier =
+    extraHaltRateComp?.vehicle_category === input.vehicleCategory
+      ? 1
+      : input.vehicleCategory === "Premium SUV"
+      ? 250 / 150
+      : input.vehicleCategory === "SUV"
+      ? 200 / 150
+      : 1;
+  const extraHaltHourRate = Math.round(baseExtraHaltRate * tierMultiplier);
   const extraHaltCharges = Math.round(extraHaltHours * extraHaltHourRate) * vehiclesRequired;
+
+  // Pickup time-window driver effort charges (6 AM-8 AM, 6 PM-9 PM, 9 PM-6 AM) — applied once on pickupTime (matching Outstation)
+  const { charge: pickupTimeCharge, label: pickupTimeChargeLabel } =
+    resolveTimeWindowAllowance(input.pickupTime, components, vehiclesRequired, "Pickup");
 
   // Custom admin-added components
   const customComponents: CustomLineItem[] = [];
@@ -486,6 +580,7 @@ export function calculateCabPackageFare(
     vehicleCharges +
     driverAllowance +
     nightHalt +
+    pickupTimeCharge +
     tollsAndParkingIncluded +
     extraKmCharges +
     extraHaltCharges;
@@ -514,6 +609,7 @@ export function calculateCabPackageFare(
     vehicleCharges +
     driverAllowance +
     nightHalt +
+    pickupTimeCharge +
     tollsAndParkingIncluded +
     extraKmCharges +
     extraHaltCharges +
@@ -569,6 +665,8 @@ export function calculateCabPackageFare(
     vehicleCharges,
     driverAllowance,
     nightHalt,
+    pickupTimeCharge,
+    pickupTimeChargeLabel,
     tollsAndParkingIncluded,
     extraKmCharges,
     customComponents,

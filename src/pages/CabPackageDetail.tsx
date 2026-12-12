@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { addDays, format } from "date-fns";
+import { addDays, differenceInCalendarDays, format } from "date-fns";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -15,9 +15,11 @@ import {
   Clock,
   Copy,
   FileText,
+  Info,
   Loader2,
   MapPin,
   MessageCircle,
+  Minus,
   MinusCircle,
   Navigation,
   Plus,
@@ -41,7 +43,7 @@ import CabCircuitMap, { CircuitMapPoint } from "@/components/CabCircuitMap";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
 import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DEFAULT_CAB_TIMING_SETTINGS,
   getFilteredCabTimeSlots,
@@ -90,6 +92,7 @@ import sedanImg from "@/assets/sedan.png";
 import muvImg from "@/assets/muv.png";
 import suvImg from "@/assets/suv.png";
 import fallbackImg from "@/assets/destinations/bangalore.jpg";
+import CabPackageSplitCover from "@/components/CabPackageSplitCover";
 
 interface CustomStopItem {
   uid: string;
@@ -122,15 +125,19 @@ function PackageTransparentCarImg({
   alt: string;
   className?: string;
 }) {
-  const transparentSrc = useTransparentCarSrc(src, fallbackSrc);
+  const { resolvedSrc, hadCorsFallback } = useTransparentCarSrc(src);
   return (
     <img
-      src={transparentSrc || fallbackSrc}
+      src={resolvedSrc || src || fallbackSrc}
       alt={alt}
-      className={className}
+      loading="eager"
+      className={`${className || ""} ${hadCorsFallback ? "mix-blend-multiply dark:mix-blend-normal" : ""}`}
       onError={(e) => {
-        const img = e.currentTarget;
-        if (img.src !== fallbackSrc) img.src = fallbackSrc;
+        if (src && e.currentTarget.src !== src) {
+          e.currentTarget.src = src;
+        } else if (fallbackSrc && e.currentTarget.src !== fallbackSrc) {
+          e.currentTarget.src = fallbackSrc;
+        }
       }}
     />
   );
@@ -152,6 +159,7 @@ export default function CabPackageDetail() {
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
+  const [fareBreakdownOpen, setFareBreakdownOpen] = useState(false);
   const [pkg, setPkg] = useState<CabItineraryPackage | null>(null);
   const [allDestinations, setAllDestinations] = useState<CabDestination[]>([]);
   const [fareComponents, setFareComponents] = useState<CabPackageFareComponent[]>(
@@ -167,16 +175,24 @@ export default function CabPackageDetail() {
     let active = true;
     const loadFleet = () => {
       fetchCabFleetConfig()
-        .then((cfg) => {
-          if (active) setCabFleetConfig(cfg);
+        .then((res) => {
+          if (active && res?.config) setCabFleetConfig(res.config);
         })
         .catch(() => {});
     };
+    const handleFleetEvent = (e: Event) => {
+      const detail = (e as CustomEvent<CabFleetConfig>).detail;
+      if (detail?.models) {
+        setCabFleetConfig(detail);
+      } else {
+        loadFleet();
+      }
+    };
     loadFleet();
-    window.addEventListener(CAB_FLEET_UPDATED_EVENT, loadFleet);
+    window.addEventListener(CAB_FLEET_UPDATED_EVENT, handleFleetEvent);
     return () => {
       active = false;
-      window.removeEventListener(CAB_FLEET_UPDATED_EVENT, loadFleet);
+      window.removeEventListener(CAB_FLEET_UPDATED_EVENT, handleFleetEvent);
     };
   }, []);
 
@@ -210,6 +226,7 @@ export default function CabPackageDetail() {
     const slots = getFilteredCabTimeSlots(initialDate, DEFAULT_CAB_TIMING_SETTINGS);
     return slots.find((s) => s.value === "07:00")?.value || slots[0]?.value || "07:00";
   });
+  const [customReturnTime, setCustomReturnTime] = useState<string | null>(null);
 
   useEffect(() => {
     if (availableTimeSlots.length === 0) {
@@ -495,19 +512,48 @@ export default function CabPackageDetail() {
     const totalDriveMins = legs.reduce((sum, l) => sum + Math.max(0, Number(l.durationMins) || 0), 0);
     if (totalDriveMins <= 0 || !travelDate || !pickupTime) return null;
     const totalHaltMins = Math.round(totalHaltHours * 60);
-    const totalTripMins = totalDriveMins + totalHaltMins;
+    const overnightStayMins = Math.max(0, nights) * 10 * 60; // ~10h overnight rest per night
+    const totalTripMins = totalDriveMins + totalHaltMins + overnightStayMins;
     const start = new Date(`${travelDate}T${pickupTime}:00`);
     if (Number.isNaN(start.getTime())) return null;
-    const returnDt = new Date(start.getTime() + totalTripMins * 60_000);
+    let returnDt = new Date(start.getTime() + totalTripMins * 60_000);
+
+    // Ensure multi-day packages never display a return date earlier than Day `days`
+    if (days > 1) {
+      const startDay = new Date(start);
+      startDay.setHours(0, 0, 0, 0);
+      const minReturnDay = addDays(startDay, days - 1);
+      const returnDay = new Date(returnDt);
+      returnDay.setHours(0, 0, 0, 0);
+      if (returnDay.getTime() < minReturnDay.getTime()) {
+        returnDt = new Date(
+          minReturnDay.getTime() +
+            returnDt.getHours() * 3_600_000 +
+            returnDt.getMinutes() * 60_000
+        );
+      }
+    }
+
     const driveHrs = Math.floor(totalDriveMins / 60);
     const driveRemMins = totalDriveMins % 60;
     const driveLabel = driveHrs > 0 ? `${driveHrs}h ${driveRemMins}m` : `${driveRemMins}m`;
+    const mins = returnDt.getHours() * 60 + returnDt.getMinutes();
+    const snappedMins = Math.round(mins / 30) * 30;
+    const snappedH = Math.floor(snappedMins / 60) % 24;
+    const snappedM = snappedMins % 60;
+    const returnTime24 = `${String(snappedH).padStart(2, "0")}:${String(snappedM).padStart(2, "0")}`;
+
     return {
       returnLabel: format(returnDt, "EEE, dd MMM · hh:mm a"),
+      returnDateStr: format(returnDt, "yyyy-MM-dd"),
+      returnTimeLabel: format(returnDt, "hh:mm a"),
+      returnTime24,
+      returnMs: returnDt.getTime(),
       driveLabel,
       haltHours: totalHaltHours,
+      nights,
     };
-  }, [legs, travelDate, pickupTime, totalHaltHours]);
+  }, [legs, travelDate, pickupTime, totalHaltHours, days, nights]);
 
   const itinerarySchedule = useMemo(() => {
     if (!travelDate || !pickupTime) {
@@ -629,6 +675,19 @@ export default function CabPackageDetail() {
     });
   }, [allDestinations, activeDestinationCities]);
 
+  const extraReturnWaitHours = useMemo(() => {
+    if (!customReturnTime || !estimatedReturnInfo) return 0;
+    const customDt = new Date(`${estimatedReturnInfo.returnDateStr}T${customReturnTime}:00`);
+    if (Number.isNaN(customDt.getTime())) return 0;
+    const diffHours = (customDt.getTime() - estimatedReturnInfo.returnMs) / 3_600_000;
+    return diffHours > 0 ? Math.round(diffHours * 10) / 10 : 0;
+  }, [customReturnTime, estimatedReturnInfo]);
+
+  const effectiveTotalHaltHours = useMemo(
+    () => Math.round((totalHaltHours + extraReturnWaitHours) * 10) / 10,
+    [totalHaltHours, extraReturnWaitHours]
+  );
+
   const vehicleComparisons = useMemo(
     () =>
       PACKAGE_VEHICLES.map((v) => ({
@@ -639,12 +698,22 @@ export default function CabPackageDetail() {
           nights,
           travellers,
           stopsCount: stops.length,
-          totalHaltHours,
+          totalHaltHours: effectiveTotalHaltHours,
+          pickupTime,
           vehicleCategory: v.category,
           fareComponents,
         }),
       })),
-    [totalDistanceKm, days, nights, travellers, stops.length, totalHaltHours, fareComponents]
+    [
+      totalDistanceKm,
+      days,
+      nights,
+      travellers,
+      stops.length,
+      effectiveTotalHaltHours,
+      pickupTime,
+      fareComponents,
+    ]
   );
 
   const selectedBreakdown = useMemo(
@@ -917,109 +986,275 @@ export default function CabPackageDetail() {
       <Marquee />
       <Header />
 
-      {/* Top Visual Circuit Hero Banner (Experience-Inspired, Any-Day Departure) */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#005445] to-[#003b30] text-white py-6 px-4 sm:px-6">
-        <div className="max-w-6xl mx-auto space-y-4">
-          <Link
-            to="/cab-packages"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E5F76D] hover:underline"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            All Cab Packages
-          </Link>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-            <div className="lg:col-span-8 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge className="bg-[#E5F76D] text-[#005445] border-0 text-[10px] font-bold rounded-full">
-                  {formatDurationLabel(days, nights)}
-                </Badge>
-                <Badge className="bg-emerald-400/20 text-[#E5F76D] border border-[#E5F76D]/30 text-[10px] font-semibold rounded-full">
-                  <Sparkles className="h-3 w-3 mr-1" />
-                  Any-Day, Any-Time Private Circuit
-                </Badge>
-                <Badge className="bg-white/15 text-white border-0 text-[10px] font-semibold rounded-full">
-                  {stops.length} Connected Stops · {totalDistanceKm} KM
-                </Badge>
-              </div>
-              <h1 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-xl sm:text-3xl font-extrabold tracking-tight">
-                {pkg.name}
-              </h1>
-              <p className="text-xs sm:text-sm text-white/85 max-w-2xl">{pkg.description}</p>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-white/90">
-                <Route className="h-3.5 w-3.5 text-[#E5F76D] shrink-0" />
-                <span className="font-semibold">{routePoints.map((p) => p.name).join(" → ")}</span>
-              </div>
-            </div>
-
-            <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3">
-              <div className="w-full sm:w-56 lg:w-full h-32 rounded-2xl overflow-hidden border border-white/20 shadow-lg bg-black/20">
-                <img
-                  src={pkg.image_url || stops[0]?.imageUrl || fallbackImg}
-                  alt={pkg.name}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  resetToOriginal(pkg);
-                  toast.info("Reset to original predefined itinerary.");
-                }}
-                className="rounded-full border-white/30 bg-white/10 hover:bg-white/20 text-white text-xs shrink-0"
-              >
-                <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-                Reset Original Circuit
-              </Button>
-            </div>
+      {/* Top Visual Circuit Hero Banner (Option A: Clean Top Utility Bar + Minimal Bottom Overlay) */}
+      <section className="pt-4 sm:pt-6 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto space-y-2.5">
+          {/* Utility Bar Above Hero Image (never overlaps vertical place names) */}
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              to="/cab-packages"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#005445] dark:text-[#E5F76D] hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              All Cab Packages
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                resetToOriginal(pkg);
+                toast.info("Reset to original predefined itinerary.");
+              }}
+              className="h-7 px-3 rounded-full border-[#005445]/25 text-[#005445] dark:text-[#E5F76D] hover:bg-[#005445]/5 text-[11px] font-bold shrink-0"
+            >
+              <RotateCcw className="h-3 w-3 mr-1.5" />
+              Reset Original Circuit
+            </Button>
           </div>
 
-          {/* Sub-location visual photo strip */}
-          {stops.length > 0 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-              {stops.map((s, idx) => (
-                <div
-                  key={`strip-${s.uid}`}
-                  className="flex items-center gap-2 bg-white/10 border border-white/15 rounded-xl px-2 py-1.5 shrink-0"
-                >
-                  <img
-                    src={s.imageUrl || pkg.image_url || fallbackImg}
-                    alt={s.name}
-                    className="h-8 w-8 rounded-lg object-cover shrink-0"
-                  />
-                  <div className="pr-1">
-                    <p className="text-[10px] font-bold leading-tight whitespace-nowrap">
-                      {idx + 1}. {s.name}
-                    </p>
-                    <p className="text-[9px] text-white/75 whitespace-nowrap">{s.city}</p>
-                  </div>
-                </div>
-              ))}
+          <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl border border-border/60 min-h-[260px] sm:min-h-[340px] lg:min-h-[420px] xl:min-h-[450px] flex flex-col justify-end bg-[#003b30] text-white">
+            {/* Full-bleed interactive split destination collage */}
+            <div className="absolute inset-0 z-0">
+              <CabPackageSplitCover
+                places={stops.map((s) => ({
+                  id: s.uid,
+                  name: s.name,
+                  imageUrl: s.imageUrl,
+                  subtitle: s.city ? `${s.city}${s.state ? `, ${s.state}` : ""}` : null,
+                  bestTime: s.bestTimeToVisit || null,
+                }))}
+                fallbackImage={pkg.image_url || fallbackImg}
+                packageName={pkg.name}
+                interactive={true}
+              />
             </div>
-          )}
+
+            {/* Bottom-only readability gradient so upper photography stays bright & unobstructed */}
+            <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+
+            {/* Minimal Bottom Overlay: 1 Compact Pill + Title + 1-Line Subtitle */}
+            <div className="pointer-events-none relative z-20 p-4 sm:p-6 space-y-1.5">
+              <Badge className="bg-[#E5F76D] text-[#005445] border-0 text-[10px] font-bold rounded-full">
+                {formatDurationLabel(days, nights)} · {stops.length} Stops · {totalDistanceKm} KM
+              </Badge>
+              <h1 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-xl sm:text-3xl font-extrabold tracking-tight drop-shadow-sm">
+                {pkg.name}
+              </h1>
+              <p className="text-xs sm:text-sm text-white/90 max-w-2xl line-clamp-1 sm:line-clamp-2 drop-shadow-xs">
+                {pkg.description}
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Circuit Map, Journey Circuit & Highlights */}
-        <div className="lg:col-span-7 space-y-5">
-          {/* Interactive Circuit Map (Numbered Stops 1..N) */}
-          <div className="bg-card border border-border rounded-2xl p-3 sm:p-4 space-y-2.5 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-bold text-sm sm:text-base flex items-center gap-2">
-                <Route className="h-4 w-4 text-[#005445] dark:text-[#E5F76D]" />
-                Circuit Route Map ({stops.length} Connected Places)
-              </h2>
-              <Badge variant="outline" className="text-[10px] font-bold">
-                {totalDistanceKm.toLocaleString("en-IN")} KM Total
-              </Badge>
+        {/* Left Column: Customize Circuit, Journey Circuit, Route Map & Highlights */}
+        <div className="lg:col-span-7 order-2 lg:order-1 space-y-5">
+          {/* Standalone Customize Your Circuit Card */}
+          <div className="rounded-2xl border-2 border-[#005445]/25 dark:border-[#E5F76D]/25 bg-card overflow-hidden shadow-md">
+            <div className="bg-gradient-to-r from-[#005445] to-[#003d32] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-white">
+              <div className="flex items-center gap-2">
+                <span className="h-7 w-7 rounded-full bg-[#E5F76D] text-[#005445] flex items-center justify-center shrink-0">
+                  <Plus className="h-4 w-4 stroke-[2.5]" />
+                </span>
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold leading-tight">
+                    Customize Your Circuit
+                  </h2>
+                  <p className="text-[11px] text-white/80 leading-tight">
+                    Add sightseeing spots, custom stops, or combine another destination
+                  </p>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/15 text-[#E5F76D] border border-white/15">
+                Auto-sorted for shortest route
+              </span>
             </div>
-            <CabCircuitMap
-              points={circuitMapPoints}
-              routeCoordinates={circuitRouteCoordinates}
-            />
+
+            <div className="p-4 space-y-3 bg-[#005445]/[0.02] dark:bg-[#005445]/10">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* 1. Curated Spots in Main Destination */}
+                <div className="rounded-xl border border-border bg-card p-3 space-y-1.5 shadow-xs">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Add Spot in {primaryDestinationLabel}
+                  </span>
+                  <Popover open={addSpotOpen} onOpenChange={setAddSpotOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        disabled={scopedSightseeingDestinations.length === 0}
+                        className="w-full h-9 px-2.5 text-xs rounded-lg border border-border/80 bg-background hover:border-[#005445]/40 text-foreground flex items-center justify-between gap-2 transition-colors disabled:opacity-60"
+                      >
+                        <span className="inline-flex items-center gap-1.5 truncate">
+                          <Plus className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                          <span className="truncate font-semibold">
+                            {scopedSightseeingDestinations.length > 0
+                              ? `Choose ${primaryDestinationLabel} spot...`
+                              : `All ${primaryDestinationLabel} spots added`}
+                          </span>
+                        </span>
+                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="start"
+                      className="w-80 p-1.5 rounded-2xl border border-[#005445]/20 shadow-xl bg-card"
+                    >
+                      <div className="max-h-64 overflow-y-auto space-y-1 no-scrollbar">
+                        {scopedSightseeingDestinations.map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => {
+                              handleAddFromCatalog(d.id);
+                              setAddSpotOpen(false);
+                            }}
+                            className="w-full text-left p-2 rounded-xl hover:bg-[#005445]/10 dark:hover:bg-[#E5F76D]/10 transition-colors flex items-center justify-between gap-2.5"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img
+                                src={d.image_url || pkg.image_url || fallbackImg}
+                                alt={d.name}
+                                className="h-9 w-11 rounded-lg object-cover border border-border shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">{d.name}</p>
+                                <p className="text-[10px] text-muted-foreground truncate">
+                                  {d.category} · {d.city}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="h-6 w-6 rounded-full bg-[#005445] text-[#E5F76D] flex items-center justify-center shrink-0">
+                              <Plus className="h-3.5 w-3.5" />
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+
+                {/* 2. Custom Spot on Ola Maps */}
+                <div className="rounded-xl border border-border bg-card p-3 space-y-1.5 shadow-xs">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Add Custom Place ({primaryDestinationLabel})
+                  </span>
+                  <div className="h-9 px-2 rounded-lg border border-border/80 bg-background flex items-center">
+                    <div className="w-full">
+                      <LocationAutocomplete
+                        label=""
+                        value={customStopText}
+                        allowMapModal
+                        showMap={false}
+                        compact
+                        placeholder={`Search spot in ${primaryDestinationLabel}...`}
+                        onQueryChange={setCustomStopText}
+                        onChange={(loc) => {
+                          const refStops = stops.length > 0 ? stops : [];
+                          const toRad = (deg: number) => (deg * Math.PI) / 180;
+                          const withinDestination =
+                            refStops.length === 0 ||
+                            refStops.some((st) => {
+                              const dLat = toRad(loc.lat - st.lat);
+                              const dLng = toRad(loc.lng - st.lng);
+                              const a =
+                                Math.sin(dLat / 2) ** 2 +
+                                Math.cos(toRad(st.lat)) *
+                                  Math.cos(toRad(loc.lat)) *
+                                  Math.sin(dLng / 2) ** 2;
+                              const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                              return km <= 75;
+                            });
+                          if (!withinDestination) {
+                            toast.error(
+                              `Please pick a sightseeing spot within ${primaryDestinationLabel}, or use "Extend to Another Destination" below.`
+                            );
+                            return;
+                          }
+                          const shortName = loc.address.split(",")[0]?.trim() || loc.address;
+                          appendStopOptimized({
+                            uid: `custom-${Date.now()}`,
+                            name: shortName,
+                            city: primaryDestinationLabel,
+                            state: stops[0]?.state || "South India",
+                            lat: loc.lat,
+                            lng: loc.lng,
+                            category: "Custom Spot",
+                            haltHours: selectedBreakdown?.freeHaltHoursPerStop ?? 2,
+                          });
+                          setCustomStopText("");
+                          toast.success(`Added ${shortName} and organized circuit for shortest distance.`);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Extend Trip to Another Destination */}
+              {otherDestinationCities.length > 0 && (
+                <div className="rounded-xl border border-border bg-card px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold">Extend Trip to Another Destination</p>
+                    <p className="text-[10.5px] text-muted-foreground">
+                      Combine another South India city into this circuit
+                    </p>
+                  </div>
+                  <Popover open={extendSpotOpen} onOpenChange={setExtendSpotOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="w-full sm:w-60 h-9 px-2.5 text-xs rounded-lg border border-[#005445]/25 bg-background hover:bg-[#005445]/5 text-foreground flex items-center justify-between gap-2 transition-colors shrink-0"
+                      >
+                        <span className="inline-flex items-center gap-1.5 truncate">
+                          <Plus className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                          <span className="truncate font-semibold">Add another destination...</span>
+                        </span>
+                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="end"
+                      className="w-80 p-1.5 rounded-2xl border border-[#005445]/20 shadow-xl bg-card"
+                    >
+                      <div className="max-h-64 overflow-y-auto space-y-1 no-scrollbar">
+                        {otherDestinationCities.map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => {
+                              handleAddFromCatalog(d.id);
+                              setExtendDestId("");
+                              setExtendSpotOpen(false);
+                            }}
+                            className="w-full text-left p-2 rounded-xl hover:bg-[#005445]/10 dark:hover:bg-[#E5F76D]/10 transition-colors flex items-center justify-between gap-2.5"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img
+                                src={d.image_url || fallbackImg}
+                                alt={d.city}
+                                className="h-9 w-11 rounded-lg object-cover border border-border shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">{d.city}</p>
+                                <p className="text-[10px] text-muted-foreground truncate">
+                                  {d.name} · {d.state}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="h-6 w-6 rounded-full bg-[#005445] text-[#E5F76D] flex items-center justify-center shrink-0">
+                              <Plus className="h-3.5 w-3.5" />
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 1. Combined Visual Destination-Accordion & Dotted Circuit Timeline */}
@@ -1677,199 +1912,23 @@ export default function CabPackageDetail() {
               );
             })()}
 
-            {/* Polished Customize Your Circuit Panel */}
-            <div className="rounded-2xl border border-[#005445]/15 bg-[#005445]/[0.03] dark:bg-[#005445]/15 p-3.5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#005445] dark:text-[#E5F76D] flex items-center gap-1.5">
-                  <Plus className="h-3.5 w-3.5" />
-                  Customize Your Circuit
-                </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-background border border-border text-muted-foreground">
-                  Auto-sorted for shortest route
-                </span>
-              </div>
+          </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* 1. Curated Spots in Main Destination */}
-                <div className="rounded-xl border border-border bg-card p-2.5 space-y-1.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Add Spot in {primaryDestinationLabel}
-                  </span>
-                  <Popover open={addSpotOpen} onOpenChange={setAddSpotOpen}>
-                    <PopoverTrigger asChild>
-                      <button
-                        type="button"
-                        disabled={scopedSightseeingDestinations.length === 0}
-                        className="w-full h-9 px-2.5 text-xs rounded-lg border border-border/80 bg-background hover:border-[#005445]/40 text-foreground flex items-center justify-between gap-2 transition-colors disabled:opacity-60"
-                      >
-                        <span className="inline-flex items-center gap-1.5 truncate">
-                          <Plus className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
-                          <span className="truncate font-semibold">
-                            {scopedSightseeingDestinations.length > 0
-                              ? `Choose ${primaryDestinationLabel} spot...`
-                              : `All ${primaryDestinationLabel} spots added`}
-                          </span>
-                        </span>
-                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent
-                      align="start"
-                      className="w-80 p-1.5 rounded-2xl border border-[#005445]/20 shadow-xl bg-card"
-                    >
-                      <div className="max-h-64 overflow-y-auto space-y-1 no-scrollbar">
-                        {scopedSightseeingDestinations.map((d) => (
-                          <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => {
-                              handleAddFromCatalog(d.id);
-                              setAddSpotOpen(false);
-                            }}
-                            className="w-full text-left p-2 rounded-xl hover:bg-[#005445]/10 dark:hover:bg-[#E5F76D]/10 transition-colors flex items-center justify-between gap-2.5"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <img
-                                src={d.image_url || pkg.image_url || fallbackImg}
-                                alt={d.name}
-                                className="h-9 w-11 rounded-lg object-cover border border-border shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold truncate">{d.name}</p>
-                                <p className="text-[10px] text-muted-foreground truncate">
-                                  {d.category} · {d.city}
-                                </p>
-                              </div>
-                            </div>
-                            <span className="h-6 w-6 rounded-full bg-[#005445] text-[#E5F76D] flex items-center justify-center shrink-0">
-                              <Plus className="h-3.5 w-3.5" />
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-
-                {/* 2. Custom Spot on Ola Maps */}
-                <div className="rounded-xl border border-border bg-card p-2.5 space-y-1.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Add Custom Place ({primaryDestinationLabel})
-                  </span>
-                  <div className="h-9 px-2 rounded-lg border border-border/80 bg-background flex items-center">
-                    <div className="w-full">
-                      <LocationAutocomplete
-                        label=""
-                        value={customStopText}
-                        allowMapModal
-                        showMap={false}
-                        compact
-                        placeholder={`Search spot in ${primaryDestinationLabel}...`}
-                        onQueryChange={setCustomStopText}
-                        onChange={(loc) => {
-                          const refStops = stops.length > 0 ? stops : [];
-                          const toRad = (deg: number) => (deg * Math.PI) / 180;
-                          const withinDestination =
-                            refStops.length === 0 ||
-                            refStops.some((st) => {
-                              const dLat = toRad(loc.lat - st.lat);
-                              const dLng = toRad(loc.lng - st.lng);
-                              const a =
-                                Math.sin(dLat / 2) ** 2 +
-                                Math.cos(toRad(st.lat)) *
-                                  Math.cos(toRad(loc.lat)) *
-                                  Math.sin(dLng / 2) ** 2;
-                              const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-                              return km <= 75;
-                            });
-                          if (!withinDestination) {
-                            toast.error(
-                              `Please pick a sightseeing spot within ${primaryDestinationLabel}, or use "Extend to Another Destination" below.`
-                            );
-                            return;
-                          }
-                          const shortName = loc.address.split(",")[0]?.trim() || loc.address;
-                          appendStopOptimized({
-                            uid: `custom-${Date.now()}`,
-                            name: shortName,
-                            city: primaryDestinationLabel,
-                            state: stops[0]?.state || "South India",
-                            lat: loc.lat,
-                            lng: loc.lng,
-                            category: "Custom Spot",
-                            haltHours: selectedBreakdown?.freeHaltHoursPerStop ?? 2,
-                          });
-                          setCustomStopText("");
-                          toast.success(`Added ${shortName} and organized circuit for shortest distance.`);
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Extend Trip to Another Destination */}
-              {otherDestinationCities.length > 0 && (
-                <div className="rounded-xl border border-border bg-card px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold">Extend Trip to Another Destination</p>
-                    <p className="text-[10.5px] text-muted-foreground">
-                      Combine another South India city into this circuit
-                    </p>
-                  </div>
-                  <Popover open={extendSpotOpen} onOpenChange={setExtendSpotOpen}>
-                    <PopoverTrigger asChild>
-                      <button
-                        type="button"
-                        className="w-full sm:w-60 h-9 px-2.5 text-xs rounded-lg border border-[#005445]/25 bg-background hover:bg-[#005445]/5 text-foreground flex items-center justify-between gap-2 transition-colors shrink-0"
-                      >
-                        <span className="inline-flex items-center gap-1.5 truncate">
-                          <Plus className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
-                          <span className="truncate font-semibold">Add another destination...</span>
-                        </span>
-                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent
-                      align="end"
-                      className="w-80 p-1.5 rounded-2xl border border-[#005445]/20 shadow-xl bg-card"
-                    >
-                      <div className="max-h-64 overflow-y-auto space-y-1 no-scrollbar">
-                        {otherDestinationCities.map((d) => (
-                          <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => {
-                              handleAddFromCatalog(d.id);
-                              setExtendDestId("");
-                              setExtendSpotOpen(false);
-                            }}
-                            className="w-full text-left p-2 rounded-xl hover:bg-[#005445]/10 dark:hover:bg-[#E5F76D]/10 transition-colors flex items-center justify-between gap-2.5"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <img
-                                src={d.image_url || fallbackImg}
-                                alt={d.city}
-                                className="h-9 w-11 rounded-lg object-cover border border-border shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold truncate">{d.city}</p>
-                                <p className="text-[10px] text-muted-foreground truncate">
-                                  {d.name} · {d.state}
-                                </p>
-                              </div>
-                            </div>
-                            <span className="h-6 w-6 rounded-full bg-[#005445] text-[#E5F76D] flex items-center justify-center shrink-0">
-                              <Plus className="h-3.5 w-3.5" />
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-              )}
+          {/* Interactive Circuit Map (Placed below Section 1, above Circuit Highlights) */}
+          <div className="bg-card border border-border rounded-2xl p-3 sm:p-4 space-y-2.5 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                <Route className="h-4 w-4 text-[#005445] dark:text-[#E5F76D]" />
+                Circuit Route Map ({stops.length} Connected Places)
+              </h2>
+              <Badge variant="outline" className="text-[10px] font-bold">
+                {totalDistanceKm.toLocaleString("en-IN")} KM Total
+              </Badge>
             </div>
+            <CabCircuitMap
+              points={circuitMapPoints}
+              routeCoordinates={circuitRouteCoordinates}
+            />
           </div>
 
           {/* 2. Trip Highlights, Inclusions & Exclusions, Terms & Conditions (Experience-Style) */}
@@ -1937,8 +1996,8 @@ export default function CabPackageDetail() {
           </div>
         </div>
 
-        {/* Right Column: Compact Screen-Fit Sticky Fare Summary (Pickup, Dates, Cabs & Breakdown) */}
-        <div className="lg:col-span-5 lg:sticky lg:top-32 self-start z-10">
+        {/* Right Column: Compact Screen-Fit Sticky Fare Summary (First below hero on mobile) */}
+        <div className="lg:col-span-5 order-1 lg:order-2 lg:sticky lg:top-32 self-start z-10">
           {selectedBreakdown && (
             <div className="rounded-[20px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-1.5 shadow-xl lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto no-scrollbar">
               <div className="px-2.5 pt-0.5 pb-1 flex items-center justify-between">
@@ -1955,7 +2014,7 @@ export default function CabPackageDetail() {
 
               <div className="rounded-[15px] bg-card text-foreground p-2.5 space-y-1.5">
                 {/* Unified Compact Pickup, Date, Time, Days & Pax Bar */}
-                <div className="rounded-xl border border-border/70 bg-muted/20 p-2 space-y-1.5">
+                <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-zinc-900/60 p-2.5 space-y-2">
                   <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                     {BENGALURU_PICKUP_PRESETS.map((preset) => {
                       const active = pickup.address === preset.address;
@@ -1971,10 +2030,10 @@ export default function CabPackageDetail() {
                             });
                             setPickupText(preset.address);
                           }}
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap shrink-0 transition-colors ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 transition-colors ${
                             active
-                              ? "bg-[#005445] text-white border-[#005445]"
-                              : "bg-background hover:bg-muted border-border text-foreground"
+                              ? "bg-[#005445] text-[#E5F76D] border-[#005445] shadow-2xs"
+                              : "bg-background hover:bg-[#E5F76D]/30 border-border text-foreground"
                           }`}
                         >
                           {preset.label.split("/")[0].replace(" (Center)", "").trim()}
@@ -1984,7 +2043,7 @@ export default function CabPackageDetail() {
                   </div>
                   {/* Pickup Location + Days side-by-side */}
                   <div className="grid grid-cols-12 gap-1.5 items-center">
-                    <div className="col-span-9 rounded-lg border border-border px-2 py-0.5 bg-background">
+                    <div className="col-span-8 sm:col-span-9 rounded-xl border border-border px-2 py-0.5 bg-background">
                       <LocationAutocomplete
                         label=""
                         value={pickupText}
@@ -2000,56 +2059,72 @@ export default function CabPackageDetail() {
                         }}
                       />
                     </div>
-                    <div className="col-span-3">
-                      <div className="flex items-center justify-between h-9 px-1.5 rounded-lg border border-border bg-background text-[11px] font-bold">
+                    <div className="col-span-4 sm:col-span-3">
+                      <div className="flex items-stretch h-9 rounded-xl border border-[#005445]/25 dark:border-[#E5F76D]/30 bg-background overflow-hidden">
                         <button
                           type="button"
                           disabled={days <= minRequiredDays}
-                          onClick={() => setDays((d) => Math.max(minRequiredDays, d - 1))}
-                          className="px-1 hover:text-[#005445] disabled:opacity-30"
+                          onClick={() => {
+                            setCustomReturnTime(null);
+                            setDays((d) => Math.max(minRequiredDays, d - 1));
+                          }}
+                          className="w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-r border-[#003d32] flex items-center justify-center transition-colors disabled:opacity-35 shrink-0"
                           title={
                             days <= minRequiredDays
-                              ? `Minimum ${minRequiredDays}d required (max ${maxDriverKmPerDay} km/day)`
+                              ? `Minimum ${minRequiredDays}D required (max ${maxDriverKmPerDay} km/day)`
                               : "Decrease days"
                           }
+                          aria-label="Decrease days"
                         >
-                          -
+                          <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
-                        <span>{days}d</span>
+                        <span className="flex-1 flex items-center justify-center text-sm font-extrabold text-foreground tabular-nums">
+                          {days}D
+                        </span>
                         <button
                           type="button"
-                          onClick={() => setDays((d) => Math.min(15, d + 1))}
-                          className="px-1 hover:text-[#005445]"
+                          onClick={() => {
+                            setCustomReturnTime(null);
+                            setDays((d) => Math.min(15, d + 1));
+                          }}
+                          className="w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-l border-[#003d32] flex items-center justify-center transition-colors shrink-0"
                           title="Increase days"
+                          aria-label="Increase days"
                         >
-                          +
+                          <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
                       </div>
                     </div>
                   </div>
 
-                  {/* Optimized Date, Pickup Time & Pax Row */}
+                  {/* Optimized Pickup Date, Pickup Time & Pax Row */}
                   <div className="grid grid-cols-12 gap-1.5 items-end pt-0.5">
                     <div className="col-span-5 space-y-0.5">
-                      <span className="block text-[9.5px] font-semibold text-muted-foreground leading-none">
+                      <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pickup Date
                       </span>
                       <DatePickerPopover
                         value={travelDate}
-                        onChange={setTravelDate}
+                        onChange={(d) => {
+                          setCustomReturnTime(null);
+                          setTravelDate(d);
+                        }}
                         minDate={minCabBookingDateObj}
                         placeholder="Date"
-                        className="h-8 text-[11px] px-2 rounded-lg"
+                        className="h-9 text-xs sm:text-sm font-extrabold px-2 rounded-xl"
                       />
                     </div>
                     <div className="col-span-4 space-y-0.5">
-                      <span className="block text-[9.5px] font-semibold text-muted-foreground leading-none">
+                      <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pickup Time
                       </span>
-                      <div className="h-8 px-2 rounded-lg border border-border bg-background flex items-center">
+                      <div className="h-9 px-2 rounded-xl border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
                         <CabTimeSlotPicker
                           value={pickupTime}
-                          onChange={setPickupTime}
+                          onChange={(t) => {
+                            setCustomReturnTime(null);
+                            setPickupTime(t);
+                          }}
                           slots={availableTimeSlots}
                           placeholder="Time"
                           compact={true}
@@ -2057,28 +2132,75 @@ export default function CabPackageDetail() {
                       </div>
                     </div>
                     <div className="col-span-3 space-y-0.5">
-                      <span className="block text-[9.5px] font-semibold text-muted-foreground leading-none">
+                      <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pax
                       </span>
-                      <div className="flex items-center justify-between h-8 px-1.5 rounded-lg border border-border bg-background text-[11px] font-bold">
+                      <div className="flex items-stretch h-9 rounded-xl border border-[#005445]/25 dark:border-[#E5F76D]/30 bg-background overflow-hidden">
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.max(1, t - 1))}
-                          className="px-1 hover:text-[#005445]"
+                          className="w-7 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-r border-[#003d32] flex items-center justify-center transition-colors shrink-0"
+                          aria-label="Decrease passengers"
                         >
-                          -
+                          <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
-                        <span>{travellers}</span>
+                        <span className="flex-1 flex items-center justify-center text-sm font-extrabold text-foreground tabular-nums">
+                          {travellers}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.min(25, t + 1))}
-                          className="px-1 hover:text-[#005445]"
+                          className="w-7 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-l border-[#003d32] flex items-center justify-center transition-colors shrink-0"
+                          aria-label="Increase passengers"
                         >
-                          +
+                          <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
                       </div>
                     </div>
                   </div>
+
+                  {/* Return Pickup Date & Editable Return Time Row */}
+                  {estimatedReturnInfo && (
+                    <div className="grid grid-cols-12 gap-1.5 items-end pt-0.5">
+                      <div className="col-span-7 space-y-0.5">
+                        <span className="block text-[10px] font-bold text-muted-foreground leading-none">
+                          Return Date ({days}D / {nights}N)
+                        </span>
+                        <DatePickerPopover
+                          value={estimatedReturnInfo.returnDateStr}
+                          minDate={new Date(`${travelDate}T00:00:00`)}
+                          onChange={(newRetDate) => {
+                            const start = new Date(`${travelDate}T00:00:00`);
+                            const end = new Date(`${newRetDate}T00:00:00`);
+                            if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
+                              const diffDays = differenceInCalendarDays(end, start) + 1;
+                              setCustomReturnTime(null);
+                              setDays(Math.max(minRequiredDays, Math.min(15, diffDays)));
+                            }
+                          }}
+                          placeholder="Return Date"
+                          className="h-9 text-xs sm:text-sm font-extrabold px-2 rounded-xl"
+                        />
+                      </div>
+                      <div className="col-span-5 space-y-0.5">
+                        <span className="block text-[10px] font-bold text-muted-foreground leading-none">
+                          Return Time
+                        </span>
+                        <div className="h-9 px-2 rounded-xl border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
+                          <CabTimeSlotPicker
+                            value={customReturnTime || estimatedReturnInfo.returnTime24}
+                            onChange={setCustomReturnTime}
+                            slots={getFilteredCabTimeSlots(
+                              estimatedReturnInfo.returnDateStr,
+                              DEFAULT_CAB_TIMING_SETTINGS
+                            )}
+                            placeholder="Return Time"
+                            compact={true}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Side-by-Side Car Cards — Exact Premium Cabs Card Style */}
@@ -2098,33 +2220,33 @@ export default function CabPackageDetail() {
                         key={meta.category}
                         type="button"
                         onClick={() => setSelectedVehicle(meta.category)}
-                        className={`flex flex-col items-center justify-center py-2 px-1.5 rounded-2xl text-center transition-all ${
+                        className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all ${
                           active
-                            ? "bg-[#E5F76D]/45 dark:bg-[#005445]/35 ring-1 ring-[#005445]/35 shadow-sm"
-                            : "bg-muted/55 hover:bg-muted/85"
+                            ? "bg-[#E5F76D]/35 dark:bg-[#005445]/35 ring-1 ring-[#005445]/40 shadow-sm"
+                            : "bg-slate-50 hover:bg-slate-100 dark:bg-zinc-900/50 dark:hover:bg-zinc-800/70 border border-slate-200/70 dark:border-white/10"
                         }`}
                       >
                         <PackageTransparentCarImg
                           src={fleetMeta.img}
                           fallbackSrc={VEHICLE_IMAGES[meta.category]}
                           alt={fleetMeta.name || meta.displayName}
-                          className="h-9 w-16 object-contain mb-1 drop-shadow-sm"
+                          className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
                         />
-                        <span className="text-xs sm:text-[13px] font-extrabold text-foreground leading-tight">
+                        <span className="text-sm sm:text-[15px] font-black text-foreground leading-tight">
                           ₹{breakdown.totalFare.toLocaleString("en-IN")}
                         </span>
-                        <span className="text-[10px] font-medium text-muted-foreground leading-tight mt-0.5 truncate w-full">
+                        <span className="text-[11px] font-bold text-muted-foreground leading-tight mt-0.5 truncate w-full">
                           {fleetKey} · {seatCount}-seater
                         </span>
                         {fleetMeta.colorVariants.length > 0 && (
                           <div
-                            className="flex items-center justify-center gap-1 mt-1"
+                            className="flex items-center justify-center gap-1 mt-1.5"
                             aria-label={`${fleetKey} available color variants`}
                           >
                             {fleetMeta.colorVariants.slice(0, 5).map((hex, idx) => (
                               <span
                                 key={`${fleetKey}-color-${idx}`}
-                                className="h-2 w-2 rounded-full border border-black/15 dark:border-white/25 shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                                className="h-2.5 w-2.5 rounded-full border border-black/15 dark:border-white/25 shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
                                 style={{ backgroundColor: hex }}
                               />
                             ))}
@@ -2144,128 +2266,209 @@ export default function CabPackageDetail() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-3 gap-1 text-center bg-muted/50 rounded-lg py-1 px-2 text-[10px]">
+                <div className="grid grid-cols-3 gap-1 text-center bg-[#005445] border border-[#003d32] rounded-xl py-1.5 px-2 text-[10.5px] shadow-xs">
                   <div>
-                    <span className="text-muted-foreground">Route </span>
-                    <strong className="text-foreground">{selectedBreakdown.totalDistanceKm} km</strong>
+                    <span className="text-white/80">Route </span>
+                    <strong className="text-[#E5F76D] font-extrabold">{selectedBreakdown.totalDistanceKm} km</strong>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Incl. </span>
-                    <strong className="text-foreground">{selectedBreakdown.includedDistanceKm} km</strong>
+                    <span className="text-white/80">Incl. </span>
+                    <strong className="text-[#E5F76D] font-extrabold">{selectedBreakdown.includedDistanceKm} km</strong>
                   </div>
                   <div>
-                    <strong className="text-foreground">{formatDurationLabel(days, nights)}</strong>
+                    <strong className="text-[#E5F76D] font-extrabold">
+                      {`${days}D`}{nights > 0 ? `/${nights}N` : ""}
+                    </strong>
                   </div>
                 </div>
 
                 {estimatedReturnInfo && (
-                  <div className="rounded-lg border border-[#005445]/20 dark:border-[#E5F76D]/25 bg-[#005445]/5 dark:bg-[#E5F76D]/10 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px]">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <Clock className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
-                      <span className="text-muted-foreground truncate">
-                        Est. Return to Pickup
-                      </span>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="font-bold text-foreground leading-tight">
-                        {estimatedReturnInfo.returnLabel}
-                      </div>
-                      <div className="text-[9.5px] text-muted-foreground leading-tight">
-                        Drive {estimatedReturnInfo.driveLabel} + {estimatedReturnInfo.haltHours}h halt
-                      </div>
-                    </div>
+                  <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-zinc-900/60 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="flex items-center gap-1.5 font-semibold text-[#005445] dark:text-[#E5F76D]">
+                      <Clock className="h-3.5 w-3.5 shrink-0" />
+                      Est. Journey Time
+                    </span>
+                    <span className="font-bold text-foreground">
+                      Drive {estimatedReturnInfo.driveLabel} + {estimatedReturnInfo.haltHours}h halt
+                      {estimatedReturnInfo.nights > 0 ? ` + ${estimatedReturnInfo.nights}N stay` : ""}
+                    </span>
                   </div>
                 )}
 
-                <div className="space-y-0.5 text-[11px] leading-tight">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">
-                      Cab ({selectedBreakdown.vehiclesRequired}x · {selectedBreakdown.billableBaseKm} km × ₹{selectedBreakdown.perKmRate})
-                      {selectedBreakdown.minimumDistanceKm > selectedBreakdown.totalDistanceKm
-                        ? ` · Min ${selectedBreakdown.minKmPerDay}/d`
-                        : ""}
-                    </span>
-                    <span className="font-semibold">
-                      ₹{selectedBreakdown.vehicleCharges.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Driver Allowance ({days}d)</span>
-                    <span className="font-semibold">
-                      ₹{selectedBreakdown.driverAllowance.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  {selectedBreakdown.nightHalt > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Night Halt ({nights}n)</span>
-                      <span className="font-semibold">
-                        ₹{selectedBreakdown.nightHalt.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Tolls &amp; Parking Incl.</span>
-                    <span className="font-semibold">
-                      ₹{selectedBreakdown.tollsAndParkingIncluded.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">
-                      Total Free Halt ({stops.length} × {selectedBreakdown.freeHaltHoursPerStop}h)
-                    </span>
-                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                      {selectedBreakdown.freeHaltHoursTotal}h Incl. ({selectedBreakdown.totalHaltHours}h used)
-                    </span>
-                  </div>
-                  {selectedBreakdown.extraHaltCharges > 0 && (
-                    <div className="flex justify-between text-amber-700 dark:text-amber-300">
-                      <span>
-                        Extra Waiting ({selectedBreakdown.extraHaltHours}h × ₹{selectedBreakdown.extraHaltHourRate})
-                      </span>
-                      <span className="font-bold">
-                        ₹{selectedBreakdown.extraHaltCharges.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  )}
-                  {selectedBreakdown.extraKmCharges > 0 && (
-                    <div className="flex justify-between text-amber-700 dark:text-amber-300">
-                      <span>Extra KM ({selectedBreakdown.extraDistanceKm} km)</span>
-                      <span className="font-bold">
-                        ₹{selectedBreakdown.extraKmCharges.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  )}
-                  {selectedBreakdown.customComponents.map((c) => (
-                    <div key={c.key} className="flex justify-between">
-                      <span className="text-muted-foreground">{c.name}</span>
-                      <span className="font-semibold">₹{c.amount.toLocaleString("en-IN")}</span>
-                    </div>
-                  ))}
-                  {selectedBreakdown.platformFee > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Platform Fee</span>
-                      <span className="font-semibold">
-                        ₹{selectedBreakdown.platformFee.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  )}
-                  {selectedBreakdown.gstAmount > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">
-                        GST ({selectedBreakdown.gstPercentage}%)
-                      </span>
-                      <span className="font-semibold">
-                        ₹{selectedBreakdown.gstAmount.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-1.5 border-t border-border flex items-center justify-between">
+                <div className="pt-1.5 border-t border-border flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-bold">Total Fare</p>
-                    <p className="text-[10px] text-muted-foreground">
-                      ₹{selectedBreakdown.perPersonFare.toLocaleString("en-IN")}/pax ({travellers} pax)
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-xs font-bold">Total Fare</p>
+                      <Popover open={fareBreakdownOpen} onOpenChange={setFareBreakdownOpen}>
+                        <div
+                          className="inline-flex items-center"
+                          onPointerEnter={(e) => {
+                            if (e.pointerType === "mouse") setFareBreakdownOpen(true);
+                          }}
+                          onPointerLeave={(e) => {
+                            if (e.pointerType === "mouse") setFareBreakdownOpen(false);
+                          }}
+                        >
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={() => setFareBreakdownOpen((v) => !v)}
+                              aria-label="View fare breakdown"
+                              title="View fare breakdown"
+                              className="h-4 w-4 rounded-full bg-[#005445]/10 hover:bg-[#005445]/20 dark:bg-[#E5F76D]/15 dark:hover:bg-[#E5F76D]/25 text-[#005445] dark:text-[#E5F76D] inline-flex items-center justify-center transition-colors"
+                            >
+                              <Info className="h-2.5 w-2.5" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            side="top"
+                            align="center"
+                            sideOffset={12}
+                            collisionPadding={12}
+                            onOpenAutoFocus={(e) => e.preventDefault()}
+                            className="w-[min(86vw,320px)] rounded-2xl p-3.5 shadow-2xl border border-[#005445]/25 dark:border-[#E5F76D]/30 bg-card text-foreground z-50 space-y-2.5"
+                          >
+                            <PopoverArrow asChild width={26} height={13}>
+                              <svg
+                                width="26"
+                                height="13"
+                                viewBox="0 0 26 13"
+                                className="block -mt-[1px] drop-shadow-[0_2px_3px_rgba(0,0,0,0.06)]"
+                              >
+                                <polygon points="0,0 13,12 26,0" className="fill-card" />
+                                <polyline
+                                  points="1,0 13,11.5 25,0"
+                                  fill="none"
+                                  className="stroke-[#005445]/25 dark:stroke-[#E5F76D]/30"
+                                  strokeWidth="1.5"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </PopoverArrow>
+                            <div>
+                              <p className="text-xs font-extrabold flex items-center gap-1.5 text-foreground">
+                                <FileText className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D]" />
+                                Fare Breakdown
+                              </p>
+                              <p className="text-[10.5px] text-muted-foreground mt-0.5">
+                                {selectedBreakdown.vehiclesRequired} × {selectedBreakdown.vehicleModel} · {formatDurationLabel(days, nights)} · {selectedBreakdown.includedDistanceKm} km incl.
+                              </p>
+                            </div>
+
+                            <div className="space-y-1 text-[11px] leading-tight border-y border-border/70 py-2">
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                  Cab ({selectedBreakdown.vehiclesRequired}x · {selectedBreakdown.billableBaseKm} km × ₹{selectedBreakdown.perKmRate})
+                                  {selectedBreakdown.minimumDistanceKm > selectedBreakdown.totalDistanceKm
+                                    ? ` · Min ${selectedBreakdown.minKmPerDay}/d`
+                                    : ""}
+                                </span>
+                                <span className="font-semibold shrink-0">
+                                  ₹{selectedBreakdown.vehicleCharges.toLocaleString("en-IN")}
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">Driver Allowance ({days}d)</span>
+                                <span className="font-semibold shrink-0">
+                                  ₹{selectedBreakdown.driverAllowance.toLocaleString("en-IN")}
+                                </span>
+                              </div>
+                              {selectedBreakdown.nightHalt > 0 && (
+                                <div className="flex justify-between gap-2">
+                                  <span className="text-muted-foreground">Night Halt ({nights}n)</span>
+                                  <span className="font-semibold shrink-0">
+                                    ₹{selectedBreakdown.nightHalt.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              )}
+                              {selectedBreakdown.pickupTimeCharge > 0 && (
+                                <div className="flex justify-between gap-2">
+                                  <span className="text-muted-foreground">
+                                    {selectedBreakdown.pickupTimeChargeLabel || "Pickup Time Allowance"}
+                                  </span>
+                                  <span className="font-semibold shrink-0">
+                                    ₹{selectedBreakdown.pickupTimeCharge.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              )}
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">Tolls &amp; Parking Incl.</span>
+                                <span className="font-semibold shrink-0">
+                                  ₹{selectedBreakdown.tollsAndParkingIncluded.toLocaleString("en-IN")}
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                  Total Free Halt ({stops.length} × {selectedBreakdown.freeHaltHoursPerStop}h)
+                                </span>
+                                <span className="font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                                  {selectedBreakdown.freeHaltHoursTotal}h Incl. ({selectedBreakdown.totalHaltHours}h used)
+                                </span>
+                              </div>
+                              {selectedBreakdown.extraHaltCharges > 0 && (
+                                <div className="flex justify-between gap-2 text-amber-700 dark:text-amber-300">
+                                  <span>
+                                    Extra Waiting ({selectedBreakdown.extraHaltHours}h × ₹{selectedBreakdown.extraHaltHourRate})
+                                  </span>
+                                  <span className="font-bold shrink-0">
+                                    ₹{selectedBreakdown.extraHaltCharges.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              )}
+                              {selectedBreakdown.extraKmCharges > 0 && (
+                                <div className="flex justify-between gap-2 text-amber-700 dark:text-amber-300">
+                                  <span>Extra KM ({selectedBreakdown.extraDistanceKm} km)</span>
+                                  <span className="font-bold shrink-0">
+                                    ₹{selectedBreakdown.extraKmCharges.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              )}
+                              {selectedBreakdown.customComponents.map((c) => (
+                                <div key={c.key} className="flex justify-between gap-2">
+                                  <span className="text-muted-foreground">{c.name}</span>
+                                  <span className="font-semibold shrink-0">₹{c.amount.toLocaleString("en-IN")}</span>
+                                </div>
+                              ))}
+                              {selectedBreakdown.platformFee > 0 && (
+                                <div className="flex justify-between gap-2">
+                                  <span className="text-muted-foreground">Platform Fee</span>
+                                  <span className="font-semibold shrink-0">
+                                    ₹{selectedBreakdown.platformFee.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              )}
+                              {selectedBreakdown.gstAmount > 0 && (
+                                <div className="flex justify-between gap-2">
+                                  <span className="text-muted-foreground">
+                                    GST ({selectedBreakdown.gstPercentage}%)
+                                  </span>
+                                  <span className="font-semibold shrink-0">
+                                    ₹{selectedBreakdown.gstAmount.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <p className="text-[11px] font-bold">Total Fare</p>
+                                <p className="text-xs font-extrabold text-[#005445] dark:text-[#E5F76D]">
+                                  ₹{selectedBreakdown.perPersonFare.toLocaleString("en-IN")}/pax ({travellers} pax)
+                                </p>
+                              </div>
+                              <p className="text-lg font-black text-[#005445] dark:text-[#E5F76D]">
+                                ₹{selectedBreakdown.totalFare.toLocaleString("en-IN")}
+                              </p>
+                            </div>
+                          </PopoverContent>
+                        </div>
+                      </Popover>
+                    </div>
+                    <p className="text-xs sm:text-sm font-extrabold text-[#005445] dark:text-[#E5F76D] leading-tight mt-0.5">
+                      ₹{selectedBreakdown.perPersonFare.toLocaleString("en-IN")}/pax
+                      <span className="text-[11px] font-semibold text-muted-foreground ml-1">
+                        ({travellers} pax)
+                      </span>
                     </p>
                   </div>
                   <p className="text-xl font-black text-[#005445] dark:text-[#E5F76D]">
@@ -2273,7 +2476,7 @@ export default function CabPackageDetail() {
                   </p>
                 </div>
 
-                <p className="text-[9.5px] text-muted-foreground bg-muted/40 rounded-lg px-2 py-1 leading-snug flex items-center gap-1.5">
+                <p className="text-[9.5px] text-muted-foreground bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-white/10 rounded-lg px-2 py-1 leading-snug flex items-center gap-1.5">
                   <ShieldCheck className="h-3 w-3 text-[#005445] shrink-0" />
                   <span className="truncate">
                     Tolls &amp; parking included up to ₹
@@ -2281,7 +2484,7 @@ export default function CabPackageDetail() {
                   </span>
                 </p>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5 w-full min-w-0">
                   <Button
                     type="button"
                     variant="outline"
@@ -2289,7 +2492,7 @@ export default function CabPackageDetail() {
                     onClick={handleCopyQuote}
                     title={copiedQuote ? "Quote Copied" : "Copy Quote"}
                     aria-label={copiedQuote ? "Quote Copied" : "Copy Quote"}
-                    className="h-8 w-8 rounded-full shrink-0 border-[#005445]/30 text-[#005445] dark:text-[#E5F76D]"
+                    className="h-8 w-7 sm:w-8 rounded-full shrink-0 border-[#005445]/30 text-[#005445] dark:text-[#E5F76D]"
                   >
                     {copiedQuote ? (
                       <Check className="h-3.5 w-3.5" />
@@ -2304,7 +2507,7 @@ export default function CabPackageDetail() {
                     onClick={handleSharePackage}
                     title="Share Package"
                     aria-label="Share Package"
-                    className="h-8 w-8 rounded-full shrink-0 border-border text-foreground"
+                    className="h-8 w-7 sm:w-8 rounded-full shrink-0 border-border text-foreground"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                   </Button>
@@ -2314,16 +2517,16 @@ export default function CabPackageDetail() {
                     onClick={handleWhatsAppChat}
                     title="Chat on WhatsApp"
                     aria-label="Chat on WhatsApp"
-                    className="h-8 flex-1 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white border border-[#25D366] font-bold text-[11px] px-3 shadow-xs"
+                    className="h-8 min-w-0 flex-1 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white border border-[#25D366] font-bold text-[10.5px] sm:text-[11px] px-2 sm:px-3 shadow-xs"
                   >
                     <MessageCircle className="h-3.5 w-3.5 mr-1 shrink-0" />
-                    WhatsApp
+                    <span className="truncate">WhatsApp</span>
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     onClick={handleBookPackage}
-                    className="h-8 shrink-0 rounded-full bg-[#005445] hover:bg-[#004438] text-white font-bold text-[11px] px-3"
+                    className="h-8 shrink-0 rounded-full bg-[#005445] hover:bg-[#004438] text-white font-bold text-[10.5px] sm:text-[11px] px-2.5 sm:px-3 whitespace-nowrap"
                   >
                     Book This Package
                   </Button>

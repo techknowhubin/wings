@@ -221,6 +221,7 @@ export default function PremiumCabsSplitShowcase({
     return "outstation";
   });
   const [slideIdx, setSlideIdx] = useState(0);
+  const vehicleRowRef = useRef<HTMLDivElement>(null);
 
   const [cabFleetConfig, setCabFleetConfig] = useState<CabFleetConfig>(() =>
     readCachedCabFleetConfig()
@@ -1075,6 +1076,8 @@ export default function PremiumCabsSplitShowcase({
       `*Total Estimated Fare: ₹${totalWithGst.toLocaleString("en-IN")}* (incl. GST)`,
       activeTab === "outstation"
         ? `Includes cab, driver allowance & GST. Tolls, parking & state permits payable as per actuals.`
+        : activeTab === "airport"
+        ? `Includes cab, toll, parking & GST.`
         : `Includes cab & GST. Parking/tolls payable as per actuals if applicable.`,
     ]
       .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))
@@ -1697,145 +1700,127 @@ export default function PremiumCabsSplitShowcase({
                 )}
               </div>
 
-              {/* Visual Vehicle Tier Selector — Screenshot 2 Card Style with Transparent Cars */}
-              <div className="space-y-1.5">
-                <div className={`grid gap-2 ${visibleCoreCategories.length === 1 ? "grid-cols-1" : visibleCoreCategories.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
-                  {visibleCoreCategories.map((cat) => {
-                    const active = (activeTab === "outstation" ? selectedCategory : localCat) === cat;
-                    const meta = getCategoryModelMeta(cabFleetConfig, cat);
-                    const tierPrice = getQuickCategoryPrice(cat);
-                    const seatCount = meta.seats.replace(/\s*Seats?/i, "");
-                    return (
-                      <motion.button
-                        key={`tier-${cat}`}
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => setSelectedCategory(cat)}
-                        className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all duration-200 ${
-                          active
-                            ? "bg-[#E5F76D]/45 dark:bg-[#005445]/35 ring-1 ring-[#005445]/35 shadow-sm"
-                            : "bg-muted/55 hover:bg-muted/85"
-                        }`}
-                      >
-                        <TransparentCarImg
-                          src={meta.img}
-                          fallbackSrc={VEHICLE_TIER_INFO[cat].img}
-                          alt={meta.name}
-                          className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
-                        />
-                        <span className="text-sm sm:text-[15px] font-black text-foreground leading-tight">
-                          ₹{tierPrice.toLocaleString("en-IN")}
-                        </span>
-                        <span className="text-[11px] font-bold text-muted-foreground leading-tight mt-0.5">
-                          {cat} · {seatCount}-seater
-                        </span>
-                        {meta.colorVariants.length > 0 && (
-                          <div
-                            className="flex items-center justify-center gap-1 mt-1.5"
-                            aria-label={`${cat} available color variants`}
-                          >
-                            {meta.colorVariants.slice(0, 5).map((hex, idx) => (
-                              <span
-                                key={`${cat}-color-${idx}`}
-                                className="h-2.5 w-2.5 rounded-full border border-black/15 dark:border-white/25 shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                                style={{ backgroundColor: hex }}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </motion.button>
-                    );
-                  })}
-                </div>
+              {/* Visual Vehicle Tier Selector — Single-Row (3 visible; horizontal scroll with arrows if >3) */}
+              {(() => {
+                const displayedVehicleCategories =
+                  activeTab === "outstation"
+                    ? [...visibleCoreCategories, ...visibleLargeCategories]
+                    : visibleCoreCategories;
+                const needsScroll = displayedVehicleCategories.length > 3;
 
-                {activeTab === "outstation" ? (
-                  visibleLargeCategories.length > 0 ? (
-                  <div className={`grid gap-1.5 h-[46px] ${visibleLargeCategories.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
-                    {visibleLargeCategories.map((cat) => {
-                      const active = selectedCategory === cat;
-                      const meta = getCategoryModelMeta(cabFleetConfig, cat);
-                      const oneWayBlocked =
-                        effectiveOutstationTripType === "one_way" &&
-                        !isVehicleOneWayAllowed(cat, fareSettings);
-                      const tierPrice = getQuickCategoryPrice(cat);
-                      return (
-                        <motion.button
-                          key={`tier-${cat}`}
-                          type="button"
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => {
-                            if (oneWayBlocked) {
-                              setOutstationTripType("round_trip");
-                              toast.info(
-                                `${cat} is Round Trip only. Switched to Round Trip.`
-                              );
-                            }
-                            setSelectedCategory(cat);
-                          }}
-                          className={`h-full flex items-center justify-between px-2.5 rounded-xl border text-left transition-all duration-200 ${
-                            active
-                              ? "border-[#005445] bg-[#005445]/8 shadow-sm"
-                              : "border-border bg-background hover:border-[#005445]/35"
-                          }`}
+                const renderVehicleCard = (cat: OutstationCabCategory) => {
+                  const active = (activeTab === "outstation" ? selectedCategory : localCat) === cat;
+                  const meta = getCategoryModelMeta(cabFleetConfig, cat);
+                  const tierPrice = getQuickCategoryPrice(cat);
+                  const seatCount = meta.seats.replace(/\s*Seats?/i, "");
+                  const oneWayBlocked =
+                    activeTab === "outstation" &&
+                    effectiveOutstationTripType === "one_way" &&
+                    !isVehicleOneWayAllowed(cat, fareSettings);
+
+                  return (
+                    <motion.button
+                      key={`tier-${cat}`}
+                      type="button"
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => {
+                        if (oneWayBlocked) {
+                          setOutstationTripType("round_trip");
+                          toast.info(
+                            `${cat} is Round Trip only. Switched to Round Trip.`
+                          );
+                        }
+                        setSelectedCategory(cat);
+                      }}
+                      className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all duration-200 ${
+                        needsScroll ? "w-[calc((100%-16px)/3)] shrink-0 snap-start" : ""
+                      } ${
+                        active
+                          ? "bg-[#E5F76D]/45 dark:bg-[#005445]/35 ring-1 ring-[#005445]/35 shadow-sm"
+                          : "bg-muted/55 hover:bg-muted/85"
+                      }`}
+                    >
+                      <TransparentCarImg
+                        src={meta.img}
+                        fallbackSrc={VEHICLE_TIER_INFO[cat]?.img || sedanImg}
+                        alt={meta.name}
+                        className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
+                      />
+                      <span className="text-sm sm:text-[15px] font-black text-foreground leading-tight">
+                        ₹{tierPrice.toLocaleString("en-IN")}
+                      </span>
+                      <span className="text-[11px] font-bold text-muted-foreground leading-tight mt-0.5 truncate max-w-full">
+                        {cat} · {seatCount}-seater
+                      </span>
+                      {meta.colorVariants.length > 0 && (
+                        <div
+                          className="flex items-center justify-center gap-1 mt-1.5"
+                          aria-label={`${cat} available color variants`}
                         >
-                          <div className="min-w-0">
-                            <p className="text-[11px] font-extrabold text-foreground truncate">{cat}</p>
-                            <p className="text-[10px] font-semibold text-muted-foreground">
-                              {meta.seats}
-                              {oneWayBlocked ? " · RT" : ""}
-                            </p>
-                          </div>
-                          <span className="text-xs font-black text-[#005445] dark:text-[#E5F76D] shrink-0">
-                            ₹{tierPrice.toLocaleString("en-IN")}
-                          </span>
-                        </motion.button>
-                      );
-                    })}
-                  </div>
-                  ) : null
-                ) : (
-                  <div className="grid grid-cols-2 gap-1.5 h-[46px]">
-                    <div className="h-full flex items-center justify-between px-2.5 rounded-xl border border-border bg-background/80">
-                      <div className="min-w-0">
-                        <p className="text-[10.5px] font-extrabold text-foreground truncate">
-                          {activeTab === "airport"
-                            ? "Flight Tracking"
-                            : activeTab === "local"
-                            ? "Unlimited Stops"
-                            : "Direct Transfer"}
-                        </p>
-                        <p className="text-[9.5px] font-semibold text-muted-foreground truncate">
-                          {activeTab === "airport"
-                            ? "45m wait time incl."
-                            : activeTab === "local"
-                            ? "Within city limits"
-                            : "Fixed upfront fare"}
-                        </p>
-                      </div>
-                      {activeTab === "airport" ? (
-                        <Plane className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
-                      ) : activeTab === "local" ? (
-                        <MapPin className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
-                      ) : (
-                        <Route className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                          {meta.colorVariants.slice(0, 5).map((hex, idx) => (
+                            <span
+                              key={`${cat}-color-${idx}`}
+                              className="h-2.5 w-2.5 rounded-full border border-black/15 dark:border-white/25 shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
                       )}
-                    </div>
-                    <div className="h-full flex items-center justify-between px-2.5 rounded-xl border border-border bg-background/80">
-                      <div className="min-w-0">
-                        <p className="text-[10.5px] font-extrabold text-foreground truncate">
-                          {activeTab === "airport" ? "Parking & GST" : "Verified Fleet"}
-                        </p>
-                        <p className="text-[9.5px] font-semibold text-muted-foreground truncate">
-                          {activeTab === "airport"
-                            ? "Instant invoice ready"
-                            : "Sanitized AC cabs"}
-                        </p>
+                    </motion.button>
+                  );
+                };
+
+                if (needsScroll) {
+                  const scrollVehicles = (dir: -1 | 1) => {
+                    const el = vehicleRowRef.current;
+                    if (!el) return;
+                    el.scrollBy({
+                      left: dir * Math.max(160, el.clientWidth * 0.68),
+                      behavior: "smooth",
+                    });
+                  };
+                  return (
+                    <div className="relative group/veh">
+                      <button
+                        type="button"
+                        aria-label="Scroll vehicles left"
+                        onClick={() => scrollVehicles(-1)}
+                        className="absolute -left-2 top-1/2 -translate-y-1/2 z-10 h-7 w-7 rounded-full bg-background/95 border border-border shadow-md flex items-center justify-center text-foreground hover:bg-muted transition-colors"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <div
+                        ref={vehicleRowRef}
+                        className="flex gap-2 overflow-x-auto snap-x snap-mandatory scroll-smooth hide-scrollbar px-0.5"
+                      >
+                        {displayedVehicleCategories.map(renderVehicleCard)}
                       </div>
-                      <ShieldCheck className="h-3.5 w-3.5 text-[#005445] dark:text-[#E5F76D] shrink-0" />
+                      <button
+                        type="button"
+                        aria-label="Scroll vehicles right"
+                        onClick={() => scrollVehicles(1)}
+                        className="absolute -right-2 top-1/2 -translate-y-1/2 z-10 h-7 w-7 rounded-full bg-background/95 border border-border shadow-md flex items-center justify-center text-foreground hover:bg-muted transition-colors"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
                     </div>
+                  );
+                }
+
+                return (
+                  <div
+                    className={`grid gap-2 ${
+                      displayedVehicleCategories.length === 1
+                        ? "grid-cols-1"
+                        : displayedVehicleCategories.length === 2
+                        ? "grid-cols-2"
+                        : "grid-cols-3"
+                    }`}
+                  >
+                    {displayedVehicleCategories.map(renderVehicleCard)}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Compact Route Distance Pill (always rendered to prevent layout shift across tabs) */}
               <div className="flex items-center justify-between text-xs px-3 py-1.5 rounded-full bg-muted/60 border border-border/70">
@@ -1905,13 +1890,13 @@ export default function PremiumCabsSplitShowcase({
                     <p className="text-[#005445] dark:text-[#E5F76D]">
                       {activeTab === "outstation"
                         ? "Incl. driver allowance, night allowance & GST"
-                        : activeTab === "airport" && airportSubType === "pickup"
-                        ? "Incl. airport parking & GST"
+                        : activeTab === "airport"
+                        ? "Incl. toll, parking & GST"
                         : "Incl. GST"}
                     </p>
                     <p className="text-rose-500/80 dark:text-rose-300/80">
-                      {activeTab === "airport" && airportSubType === "pickup"
-                        ? "Excl. toll"
+                      {activeTab === "airport"
+                        ? "Book early for Bengaluru traffic to reach on time."
                         : "Excl. toll & parking"}
                     </p>
                   </div>

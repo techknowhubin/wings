@@ -124,11 +124,20 @@ const WhatsAppButton = () => {
     [waConfig, location.pathname, supportWhatsApp]
   );
 
-  // Hide only on internal Admin & Hub Partner dashboards
-  if (
-    location.pathname.startsWith("/admin") ||
-    location.pathname.startsWith("/hub")
-  ) {
+  // Hide on internal dashboards and auth/onboarding flows
+  const hiddenPrefixes = [
+    "/admin",
+    "/hub",
+    "/auth",
+    "/login",
+    "/signup",
+    "/host/signin",
+    "/host/signup",
+    "/onboarding",
+    "/host/onboarding",
+    "/reset-password",
+  ];
+  if (hiddenPrefixes.some((p) => location.pathname.startsWith(p))) {
     return null;
   }
 

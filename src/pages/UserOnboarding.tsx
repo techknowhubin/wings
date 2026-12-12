@@ -438,7 +438,15 @@ export default function UserOnboarding() {
     if (!user) return;
 
     const prefill = async () => {
-      const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+      const [{ data: profile }, { data: roles }] = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", user.id),
+      ]);
+      // If user already completed basic onboarding and wasn't sent to a specific KYC step, route them onward
+      if (!searchParams.get("step") && profile?.full_name && roles && roles.length > 0) {
+        await executeRoleBasedRedirect(user, navigate);
+        return;
+      }
       // Normalize phone: strip +91 prefix for the 10-digit input field
       const rawPhone = profile?.phone || user.phone || "";
       const normalizedPhone = rawPhone.replace(/^\+91/, "").replace(/\D/g, "").slice(0, 10);
@@ -604,7 +612,7 @@ export default function UserOnboarding() {
                       Welcome aboard,<br />{firstName}! 🌿
                     </h1>
                     <p className="text-sm text-gray-500 mt-2 leading-relaxed">
-                      Let's set up your Xplorwing profile in just 7 quick steps. Complete your KYC to unlock all features.
+                      Let's set up your Xplorwing profile in one quick step. You can add optional KYC anytime later from your Profile.
                     </p>
                   </div>
 
@@ -686,19 +694,34 @@ export default function UserOnboarding() {
                     </div>
                   </div>
 
-                  <button
-                    className="onb-btn-primary flex items-center justify-center gap-2"
-                    disabled={!basicInfo.full_name.trim() || basicInfo.phone.length < 10 || !basicInfo.city.trim() || saving}
-                    onClick={async () => {
-                      try {
-                        await saveBasicProfile();
-                        goNext();
-                      } catch (_) { /* error already toasted */ }
-                    }}
-                  >
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-                    {saving ? "Saving…" : "Save & Continue"}
-                  </button>
+                  <div className="space-y-2.5">
+                    <button
+                      className="onb-btn-primary flex items-center justify-center gap-2"
+                      disabled={!basicInfo.full_name.trim() || basicInfo.phone.length < 10 || !basicInfo.city.trim() || saving}
+                      onClick={async () => {
+                        try {
+                          await saveBasicProfile();
+                          await handleSkipRemaining();
+                        } catch (_) { /* error already toasted */ }
+                      }}
+                    >
+                      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                      {saving ? "Saving…" : "Save & Start Exploring"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!basicInfo.full_name.trim() || basicInfo.phone.length < 10 || !basicInfo.city.trim() || saving}
+                      onClick={async () => {
+                        try {
+                          await saveBasicProfile();
+                          goNext();
+                        } catch (_) { /* error already toasted */ }
+                      }}
+                      className="w-full text-xs text-green-700 font-semibold hover:underline transition-colors py-1 disabled:opacity-40"
+                    >
+                      Complete optional KYC now (Aadhaar / PAN / DL) →
+                    </button>
+                  </div>
                 </div>
               )}
 

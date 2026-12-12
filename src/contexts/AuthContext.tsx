@@ -41,7 +41,7 @@ interface AuthContextValue {
   signInWithPopup: (provider: 'google' | 'apple' | 'facebook' | 'linkedin_oidc', role?: 'user' | 'host' | 'admin') => Promise<{ error: any }>;
   signOut: () => Promise<{ error: any }>;
   getUserRole: () => Promise<'user' | 'host' | 'admin' | 'moderator' | null>;
-  signInWithOtp: (phone: string) => Promise<{ error: Error | null }>;
+  signInWithOtp: (phone: string) => Promise<{ error: Error | null; accountExists?: boolean }>;
   verifyOtp: (phone: string, token: string) => Promise<{ data: any; error: any }>;
   resendEmail: (email: string) => Promise<{ error: any }>;
   checkEmailRegistered: (email: string) => Promise<{ exists: boolean; checked: boolean }>;
@@ -316,7 +316,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data, parseError } = await safeJson(res);
       if (parseError) return { error: new Error(parseError) };
       if (!res.ok) return { error: new Error(data?.error || 'Failed to send OTP') };
-      return { error: null };
+      return {
+        error: null,
+        accountExists: typeof data?.account_exists === 'boolean' ? data.account_exists : undefined,
+      };
     } catch (err: unknown) {
       return { error: err instanceof Error ? err : new Error(String(err)) };
     }

@@ -200,7 +200,12 @@ export default function CabFareSettingsCard({
   };
 
   const updateAirportMeta = (
-    field: "included_distance_km" | "pickup_parking_charge",
+    field:
+      | "included_distance_km"
+      | "pickup_parking_charge"
+      | "early_morning_charge"
+      | "evening_night_charge"
+      | "late_night_charge",
     value: number
   ) => {
     setSettings((prev) => ({
@@ -228,6 +233,32 @@ export default function CabFareSettingsCard({
             [field]: Number.isFinite(value) ? value : 0,
           },
         },
+      },
+    }));
+  };
+
+  const updateOutstationTimeCharge = (
+    field: "early_morning_charge" | "evening_night_charge" | "late_night_charge",
+    value: number
+  ) => {
+    setSettings((prev) => ({
+      ...prev,
+      outstation_time_charges: {
+        ...prev.outstation_time_charges,
+        [field]: Number.isFinite(value) ? value : 0,
+      },
+    }));
+  };
+
+  const updateLocalTimeCharge = (
+    field: "early_morning_charge" | "evening_night_charge" | "late_night_charge",
+    value: number
+  ) => {
+    setSettings((prev) => ({
+      ...prev,
+      local_time_charges: {
+        ...prev.local_time_charges,
+        [field]: Number.isFinite(value) ? value : 0,
       },
     }));
   };
@@ -692,6 +723,39 @@ export default function CabFareSettingsCard({
             />
           </div>
           <div className="space-y-1">
+            <Label className="text-xs font-semibold">Early Morning (6 AM–8 AM) (₹)</Label>
+            <Input
+              type="number"
+              min={0}
+              value={settings.outstation_time_charges?.early_morning_charge ?? 150}
+              onChange={(e) =>
+                updateOutstationTimeCharge("early_morning_charge", Number(e.target.value))
+              }
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Evening (6 PM–9 PM) (₹)</Label>
+            <Input
+              type="number"
+              min={0}
+              value={settings.outstation_time_charges?.evening_night_charge ?? 150}
+              onChange={(e) =>
+                updateOutstationTimeCharge("evening_night_charge", Number(e.target.value))
+              }
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold">Night Pickup (9 PM–6 AM) (₹)</Label>
+            <Input
+              type="number"
+              min={0}
+              value={settings.outstation_time_charges?.late_night_charge ?? 300}
+              onChange={(e) =>
+                updateOutstationTimeCharge("late_night_charge", Number(e.target.value))
+              }
+            />
+          </div>
+          <div className="space-y-1">
             <Label className="text-xs font-semibold">Buffer Distance (KM)</Label>
             <Input
               type="number"
@@ -950,10 +1014,55 @@ export default function CabFareSettingsCard({
 
         {/* Local Hourly & P2P Rates Table */}
         {showLocal && (
-        <div className="space-y-2">
-          <h4 className="text-sm font-bold text-foreground">
-            Local Hourly & Point-to-Point Taxi Rates
-          </h4>
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-bold text-foreground">
+                Local Hourly &amp; Point-to-Point Taxi Rates
+              </h4>
+              <p className="text-xs text-muted-foreground">
+                Configure Local package base fares and driver time-window allowances (6 AM–8 AM, 6 PM–9 PM, 9 PM–6 AM).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Early Morning (6 AM–8 AM) (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={settings.local_time_charges?.early_morning_charge ?? 150}
+                  onChange={(e) =>
+                    updateLocalTimeCharge("early_morning_charge", Number(e.target.value))
+                  }
+                  className="h-8 w-32"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Evening (6 PM–9 PM) (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={settings.local_time_charges?.evening_night_charge ?? 150}
+                  onChange={(e) =>
+                    updateLocalTimeCharge("evening_night_charge", Number(e.target.value))
+                  }
+                  className="h-8 w-32"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Night (9 PM–6 AM) (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={settings.local_time_charges?.late_night_charge ?? 300}
+                  onChange={(e) =>
+                    updateLocalTimeCharge("late_night_charge", Number(e.target.value))
+                  }
+                  className="h-8 w-32"
+                />
+              </div>
+            </div>
+          </div>
           <div className="overflow-x-auto border rounded-xl">
             <table className="w-full text-xs sm:text-sm">
               <thead className="bg-muted/60 text-left">
@@ -1077,7 +1186,7 @@ export default function CabFareSettingsCard({
                 Airport Transfer Fares &amp; Pickup Parking
               </h4>
               <p className="text-xs text-muted-foreground">
-                Unified Airport Pickup &amp; Drop base transfer rates, included distance, extra KM charge, and airport pickup parking fee.
+                Unified Airport Pickup &amp; Drop base transfer rates (incl. toll, parking &amp; GST), included distance, pickup parking fee, and time-based night charges.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -1090,7 +1199,7 @@ export default function CabFareSettingsCard({
                   onChange={(e) =>
                     updateAirportMeta("included_distance_km", Number(e.target.value))
                   }
-                  className="h-8 w-28"
+                  className="h-8 w-24"
                 />
               </div>
               <div className="space-y-1">
@@ -1101,6 +1210,42 @@ export default function CabFareSettingsCard({
                   value={settings.airport_rates.pickup_parking_charge}
                   onChange={(e) =>
                     updateAirportMeta("pickup_parking_charge", Number(e.target.value))
+                  }
+                  className="h-8 w-28"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Early Morning (6 AM–8 AM) (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={settings.airport_rates.early_morning_charge ?? 150}
+                  onChange={(e) =>
+                    updateAirportMeta("early_morning_charge", Number(e.target.value))
+                  }
+                  className="h-8 w-32"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Evening Charge (6 PM–9 PM) (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={settings.airport_rates.evening_night_charge ?? 150}
+                  onChange={(e) =>
+                    updateAirportMeta("evening_night_charge", Number(e.target.value))
+                  }
+                  className="h-8 w-32"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Night Charge (9 PM–6 AM) (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={settings.airport_rates.late_night_charge ?? 300}
+                  onChange={(e) =>
+                    updateAirportMeta("late_night_charge", Number(e.target.value))
                   }
                   className="h-8 w-32"
                 />

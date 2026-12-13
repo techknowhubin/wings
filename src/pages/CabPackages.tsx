@@ -260,11 +260,11 @@ export default function CabPackages() {
           }
         `}</style>
 
-        {/* Full-Bleed Seamless Alternating Left/Right Flowing Mosaic (covers 100% of hero background) */}
+        {/* Full-Bleed Seamless Alternating Left/Right Flowing Mosaic (25-30% opacity) */}
         {heroPlaceTiles.length > 0 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0 overflow-hidden flex flex-col gap-1"
+            className="pointer-events-none absolute inset-0 z-0 overflow-hidden flex flex-col gap-1 opacity-30"
           >
             {[0, 1, 2, 3].map((rowIdx) => {
               const rowTiles = heroPlaceTiles.filter((_, i) => i % 4 === rowIdx);
@@ -341,8 +341,8 @@ export default function CabPackages() {
           </div>
         )}
 
-        {/* Balanced 42–50% Scrim Over Flowing Mosaic for Stronger Photo Visibility */}
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-[#00241d]/50 via-[#003b30]/42 to-[#00241d]/55" />
+        {/* Subtle Scrim Over 30%-Opacity Flowing Mosaic */}
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-[#00241d]/30 via-[#003b30]/25 to-[#00241d]/45" />
 
         {/* Foreground Content Overlay */}
         <div className="relative z-20 max-w-6xl mx-auto space-y-6">

@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
+import CabFareBreakdownBubble, { FareBreakdownBubbleRow } from "@/components/CabFareBreakdownBubble";
 import { BANGALORE_BBOX } from "@/lib/googleMaps";
 import {
   CabFareSettings,
@@ -528,6 +529,7 @@ export default function PremiumCabsSplitShowcase({
     }
 
     if (lastRouteKeyRef.current === routeKey) {
+      setCalculatingRoute(false);
       return;
     }
 
@@ -538,11 +540,11 @@ export default function PremiumCabsSplitShowcase({
 
     const timer = window.setTimeout(() => {
       if (!active) return;
-      lastRouteKeyRef.current = routeKey;
       setCalculatingRoute(true);
       olaRouteDistance(originSnapshot, destSnapshot, wpSnapshot)
         .then((res) => {
           if (!active) return;
+          lastRouteKeyRef.current = routeKey;
           routeCacheRef.current.set(routeKey, res);
           setRouteInfo(res);
         })
@@ -558,7 +560,9 @@ export default function PremiumCabsSplitShowcase({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [routeKey, resolvedOrigin, resolvedDestination, resolvedWaypoints]);
+    // routeKey encodes exact origin, destination, and waypoint coordinates
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
 
   const selectService = (tab: ServiceTab) => {
     setActiveTab(tab);
@@ -1870,6 +1874,80 @@ export default function PremiumCabsSplitShowcase({
                     <span className="font-extrabold text-xs sm:text-sm text-foreground leading-tight">
                       {activeFareInfo.needsRoute ? "Est. Total" : "Total Payable"}
                     </span>
+                    <CabFareBreakdownBubble
+                      title="Fare Breakdown"
+                      subtitle={`${activeTab === "outstation" ? selectedCategory : localCat} · ${
+                        activeTab === "outstation"
+                          ? effectiveOutstationTripType === "round_trip"
+                            ? `Round Trip (${outstationBreakdown.days}D)`
+                            : "One Way"
+                          : activeTab === "airport"
+                          ? `Airport ${airportSubType === "pickup" ? "Pickup" : "Drop"}`
+                          : activeTab === "local"
+                          ? localHourlyBreakdown.label
+                          : p2pBreakdown.label
+                      }`}
+                      rows={(() => {
+                        const rows: FareBreakdownBubbleRow[] = [
+                          {
+                            label: activeFareInfo.labelLine1,
+                            value: `₹${activeFareInfo.val1.toLocaleString("en-IN")}`,
+                          },
+                        ];
+                        if (activeFareInfo.extraLabel && activeFareInfo.extraVal > 0) {
+                          rows.push({
+                            label: activeFareInfo.extraLabel,
+                            value: `₹${activeFareInfo.extraVal.toLocaleString("en-IN")}`,
+                          });
+                        }
+                        if (activeFareInfo.secondaryLabel && activeFareInfo.secondaryVal > 0) {
+                          rows.push({
+                            label: activeFareInfo.secondaryLabel,
+                            value: `₹${activeFareInfo.secondaryVal.toLocaleString("en-IN")}`,
+                          });
+                        }
+                        if (activeFareInfo.nightCharge > 0) {
+                          rows.push({
+                            label:
+                              activeTab === "airport"
+                                ? airportBreakdown.nightChargeLabel || "Night / Time Allowance"
+                                : activeTab === "local"
+                                ? localHourlyBreakdown.nightChargeLabel || "Night / Time Allowance"
+                                : "Night / Time Allowance",
+                            value: `₹${activeFareInfo.nightCharge.toLocaleString("en-IN")}`,
+                          });
+                        }
+                        if (activeFareInfo.platformFee > 0) {
+                          rows.push({
+                            label: "Platform Fee",
+                            value: `₹${activeFareInfo.platformFee.toLocaleString("en-IN")}`,
+                          });
+                        }
+                        if (activeDisplayGst > 0) {
+                          rows.push({
+                            label: `GST (${activeGstRule.gst_percentage || 5}%)`,
+                            value: `₹${activeDisplayGst.toLocaleString("en-IN")}`,
+                          });
+                        }
+                        if (activeFareInfo.discountAmount > 0) {
+                          rows.push({
+                            label: "Savings Applied",
+                            value: `-₹${activeFareInfo.discountAmount.toLocaleString("en-IN")}`,
+                            tone: "green",
+                          });
+                        }
+                        return rows;
+                      })()}
+                      totalLabel={activeFareInfo.needsRoute ? "Est. Total" : "Total Payable"}
+                      totalValue={`₹${displayGrandTotal.toLocaleString("en-IN")}`}
+                      totalSubtext={
+                        activeTab === "airport"
+                          ? "Incl. toll, parking & GST"
+                          : activeTab === "outstation"
+                          ? "Excl. toll, parking & state permits"
+                          : "Excl. toll & parking"
+                      }
+                    />
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#E5F76D]/55 dark:bg-[#005445]/60 text-[#005445] dark:text-[#E5F76D] text-[11px] sm:text-xs font-extrabold tracking-tight">
                       {activeTab === "outstation"
                         ? `${
@@ -1897,6 +1975,8 @@ export default function PremiumCabsSplitShowcase({
                     <p className="text-rose-500/80 dark:text-rose-300/80">
                       {activeTab === "airport"
                         ? "Book early for Bengaluru traffic to reach on time."
+                        : activeTab === "outstation"
+                        ? "Excl. toll, parking & state permits"
                         : "Excl. toll & parking"}
                     </p>
                   </div>

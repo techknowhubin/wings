@@ -719,9 +719,9 @@ export function generateWhatsAppPackageQuote(params: {
     ``,
     `Includes cab, driver allowance${nights > 0 ? " and night halt" : ""}.`,
     ``,
-    `Tolls & Parking: ₹${breakdown.tollsAndParkingIncluded.toLocaleString(
+    `Tolls, Parking & State Permits: ₹${breakdown.tollsAndParkingIncluded.toLocaleString(
       "en-IN"
-    )} included. Any additional amount is payable by the customer.`,
+    )} included. Any excess is payable by the customer at actuals.`,
   ].join("\n");
 }
 
@@ -730,7 +730,7 @@ export const DEFAULT_PACKAGE_INCLUSIONS = [
   "Flexible Any-Day, Any-Time departure — choose your own pickup date & slot",
   "2 hours of free sightseeing halt time at every itinerary stop",
   "Driver allowance & night halt charges (for multi-day circuits)",
-  "Included toll & parking allowance up to the quoted limit",
+  "Included toll, parking & state permit allowance up to the quoted limit",
   "24/7 Xplorwing trip support & live route assistance",
 ];
 
@@ -746,7 +746,7 @@ export const DEFAULT_PACKAGE_TERMS =
   "• Circuit Routing: Stops are arranged in a logical on-the-way circuit to minimize backtracking. You may add, remove, or reorder stops anytime before checkout.\n" +
   "• Sightseeing Halt Time: Up to 2 hours of waiting/sightseeing is included free per stop; additional waiting is billed at the configured hourly halt rate.\n" +
   "• Distance & Extra Days: Each booked day includes up to 350 KM. Additional distance is billed at the configured extra KM rate.\n" +
-  "• Tolls & Parking: Tolls and parking are included up to the capped amount shown in the fare summary; any excess is payable directly at actuals.\n" +
+  "• Tolls, Parking & State Permits: Tolls, parking, and state permits are included up to the capped amount shown in the fare summary; any excess is payable directly at actuals.\n" +
   "• Cancellation: Free rescheduling up to 24 hours before pickup. Standard cancellation policy applies within 24 hours of departure.";
 
 function sqDistKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -766,7 +766,9 @@ export function optimizeCircuitStops<
     suggested_halt_hours?: number;
     bestTimeToVisit?: string | null;
     openingTimings?: string | null;
+    city?: string | null;
     destination?: {
+      city?: string | null;
       latitude: number;
       longitude: number;
       best_time_to_visit?: string | null;
@@ -791,114 +793,249 @@ export function optimizeCircuitStops<
   const startMinOfDay =
     (Number(pickupParts[0]) || 6) * 60 + (Number(pickupParts[1]) || 0);
 
-  // Nearest-neighbor construction from pickup
-  const remaining = [...valid];
-  const ordered: T[] = [];
-  let curLat = startLat;
-  let curLng = startLng;
+  // Step 1: Group stops into city / geographic clusters (<= 35 km radius) so
+  // stops in the same city are ALWAYS visited contiguously (no Mysore -> Coorg -> Mysore zig-zag).
+  interface StopCluster {
+    key: string;
+    stops: T[];
+    lat: number;
+    lng: number;
+  }
+  const clusters: StopCluster[] = [];
+  for (const s of valid) {
+    const cityKey = (s.destination?.city || s.city || "").trim().toLowerCase();
+    let target = cityKey
+      ? clusters.find((c) => c.key === `city:${cityKey}`)
+      : undefined;
+    if (!target) {
+      target = clusters.find(
+        (c) => sqDistKm(c.lat, c.lng, s.destination!.latitude, s.destination!.longitude) <= 35
+      );
+    }
+    if (target) {
+      target.stops.push(s);
+      const n = target.stops.length;
+      target.lat = (target.lat * (n - 1) + s.destination!.latitude) / n;
+      target.lng = (target.lng * (n - 1) + s.destination!.longitude) / n;
+    } else {
+      clusters.push({
+        key: cityKey ? `city:${cityKey}` : `geo:${clusters.length}`,
+        stops: [s],
+        lat: s.destination!.latitude,
+        lng: s.destination!.longitude,
+      });
+    }
+  }
 
-  while (remaining.length > 0) {
+  // Step 2: Order city clusters via nearest-neighbor + 2-opt round-trip distance
+  const remainingClusters = [...clusters];
+  const orderedClusters: StopCluster[] = [];
+  let cLat = startLat;
+  let cLng = startLng;
+  while (remainingClusters.length > 0) {
     let bestIdx = 0;
     let bestDist = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const d = sqDistKm(
-        curLat,
-        curLng,
-        remaining[i].destination!.latitude,
-        remaining[i].destination!.longitude
-      );
+    for (let i = 0; i < remainingClusters.length; i++) {
+      const d = sqDistKm(cLat, cLng, remainingClusters[i].lat, remainingClusters[i].lng);
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
       }
     }
-    const [picked] = remaining.splice(bestIdx, 1);
-    ordered.push(picked);
-    curLat = picked.destination!.latitude;
-    curLng = picked.destination!.longitude;
+    const [picked] = remainingClusters.splice(bestIdx, 1);
+    orderedClusters.push(picked);
+    cLat = picked.lat;
+    cLng = picked.lng;
   }
 
-  // Combined route cost: geographical distance + best-time / opening-hours alignment penalty
-  const routeCost = (seq: T[]) => {
-    let totalDist = 0;
-    let timePenalty = 0;
-    let cursorMins = startMinOfDay;
-    let prevLat = startLat;
-    let prevLng = startLng;
-
-    for (let i = 0; i < seq.length; i++) {
-      const stop = seq[i];
-      const d = sqDistKm(
-        prevLat,
-        prevLng,
-        stop.destination!.latitude,
-        stop.destination!.longitude
-      );
-      totalDist += d;
-      // Approximate road travel time (~45 km/h avg = 1.33 min/km)
-      cursorMins += d * 1.33;
-      const arrMin = ((Math.round(cursorMins) % 1440) + 1440) % 1440;
-      const haltHrs = Number(stop.haltHours ?? stop.suggested_halt_hours ?? 2) || 2;
-      const depMin = Math.min(1440, arrMin + haltHrs * 60);
-
-      const bestWin = parseTimeWindowMinutes(
-        stop.destination?.best_time_to_visit ?? stop.bestTimeToVisit
-      );
-      if (bestWin) {
-        const overlaps = arrMin < bestWin.endMin && depMin > bestWin.startMin;
-        if (!overlaps) {
-          const gap =
-            arrMin >= bestWin.endMin
-              ? arrMin - bestWin.endMin
-              : bestWin.startMin - depMin;
-          timePenalty += 45 + gap * 0.15;
-        }
-      }
-
-      const openWin = parseTimeWindowMinutes(
-        stop.destination?.opening_timings ?? stop.openingTimings
-      );
-      if (openWin) {
-        const openOverlaps = arrMin < openWin.endMin && depMin > openWin.startMin;
-        if (!openOverlaps) {
-          timePenalty += 80;
-        }
-      }
-
-      cursorMins += haltHrs * 60;
-      prevLat = stop.destination!.latitude;
-      prevLng = stop.destination!.longitude;
+  const clusterLoopCost = (seq: StopCluster[]) => {
+    let dist = 0;
+    let pLat = startLat;
+    let pLng = startLng;
+    for (const cl of seq) {
+      dist += sqDistKm(pLat, pLng, cl.lat, cl.lng);
+      pLat = cl.lat;
+      pLng = cl.lng;
     }
-
-    if (returnToStart) {
-      totalDist += sqDistKm(prevLat, prevLng, startLat, startLng);
-    }
-    return totalDist + timePenalty;
+    if (returnToStart) dist += sqDistKm(pLat, pLng, startLat, startLng);
+    return dist;
   };
 
-  let improved = true;
-  let bestSeq = ordered;
-  let bestCost = routeCost(bestSeq);
-  while (improved) {
-    improved = false;
-    for (let i = 0; i < bestSeq.length - 1; i++) {
-      for (let k = i + 1; k < bestSeq.length; k++) {
-        const candidate = [
-          ...bestSeq.slice(0, i),
-          ...bestSeq.slice(i, k + 1).reverse(),
-          ...bestSeq.slice(k + 1),
+  let cImproved = true;
+  let bestClusterSeq = orderedClusters;
+  let bestClusterCost = clusterLoopCost(bestClusterSeq);
+  while (cImproved && bestClusterSeq.length > 2) {
+    cImproved = false;
+    for (let i = 0; i < bestClusterSeq.length - 1; i++) {
+      for (let k = i + 1; k < bestClusterSeq.length; k++) {
+        const cand = [
+          ...bestClusterSeq.slice(0, i),
+          ...bestClusterSeq.slice(i, k + 1).reverse(),
+          ...bestClusterSeq.slice(k + 1),
         ];
-        const c = routeCost(candidate);
-        if (c + 0.05 < bestCost) {
-          bestCost = c;
-          bestSeq = candidate;
-          improved = true;
+        const cost = clusterLoopCost(cand);
+        if (cost + 0.05 < bestClusterCost) {
+          bestClusterCost = cost;
+          bestClusterSeq = cand;
+          cImproved = true;
         }
       }
     }
   }
 
-  return [...bestSeq, ...invalid];
+  // Step 3: Within each city cluster, optimize stop order for local distance + best-time windows
+  const optimizeClusterStops = (
+    clusterStops: T[],
+    entryLat: number,
+    entryLng: number,
+    exitLat: number,
+    exitLng: number,
+    initialCursorMins: number
+  ): { sorted: T[]; endLat: number; endLng: number; endCursorMins: number } => {
+    if (clusterStops.length <= 1) {
+      const only = clusterStops[0];
+      const d = only
+        ? sqDistKm(entryLat, entryLng, only.destination!.latitude, only.destination!.longitude)
+        : 0;
+      const haltHrs = only ? Number(only.haltHours ?? only.suggested_halt_hours ?? 2) || 2 : 0;
+      return {
+        sorted: clusterStops,
+        endLat: only ? only.destination!.latitude : entryLat,
+        endLng: only ? only.destination!.longitude : entryLng,
+        endCursorMins: initialCursorMins + d * 1.33 + haltHrs * 60,
+      };
+    }
+
+    const rem = [...clusterStops];
+    const nn: T[] = [];
+    let curLat = entryLat;
+    let curLng = entryLng;
+    while (rem.length > 0) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < rem.length; i++) {
+        const d = sqDistKm(curLat, curLng, rem[i].destination!.latitude, rem[i].destination!.longitude);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      const [p] = rem.splice(bestIdx, 1);
+      nn.push(p);
+      curLat = p.destination!.latitude;
+      curLng = p.destination!.longitude;
+    }
+
+    const localCost = (seq: T[]) => {
+      let totalDist = 0;
+      let timePenalty = 0;
+      let cursorMins = initialCursorMins;
+      let prevLat = entryLat;
+      let prevLng = entryLng;
+
+      for (const stop of seq) {
+        const d = sqDistKm(prevLat, prevLng, stop.destination!.latitude, stop.destination!.longitude);
+        totalDist += d;
+        cursorMins += d * 1.33;
+        // Simulate overnight rest if crossing 8:30 PM so multi-day alignment stays daytime-realistic
+        let minOfDay = ((Math.round(cursorMins) % 1440) + 1440) % 1440;
+        if (minOfDay >= 20 * 60 + 30 || minOfDay < 5 * 60) {
+          const advance = minOfDay >= 20 * 60 + 30 ? 24 * 60 - minOfDay + 8 * 60 : 8 * 60 - minOfDay;
+          cursorMins += advance;
+          minOfDay = 8 * 60;
+        }
+        const haltHrs = Number(stop.haltHours ?? stop.suggested_halt_hours ?? 2) || 2;
+        const depMin = Math.min(1440, minOfDay + haltHrs * 60);
+
+        const bestWin = parseTimeWindowMinutes(
+          stop.destination?.best_time_to_visit ?? stop.bestTimeToVisit
+        );
+        if (bestWin) {
+          const overlaps = minOfDay < bestWin.endMin && depMin > bestWin.startMin;
+          if (!overlaps) {
+            const gap =
+              minOfDay >= bestWin.endMin ? minOfDay - bestWin.endMin : bestWin.startMin - depMin;
+            timePenalty += 35 + gap * 0.12;
+          }
+        }
+
+        const openWin = parseTimeWindowMinutes(
+          stop.destination?.opening_timings ?? stop.openingTimings
+        );
+        if (openWin) {
+          const openOverlaps = minOfDay < openWin.endMin && depMin > openWin.startMin;
+          if (!openOverlaps) {
+            timePenalty += 60;
+          }
+        }
+
+        cursorMins += haltHrs * 60;
+        prevLat = stop.destination!.latitude;
+        prevLng = stop.destination!.longitude;
+      }
+
+      totalDist += sqDistKm(prevLat, prevLng, exitLat, exitLng);
+      return totalDist + timePenalty;
+    };
+
+    let improved = true;
+    let bestSeq = nn;
+    let bestCost = localCost(bestSeq);
+    while (improved) {
+      improved = false;
+      for (let i = 0; i < bestSeq.length - 1; i++) {
+        for (let k = i + 1; k < bestSeq.length; k++) {
+          const candidate = [
+            ...bestSeq.slice(0, i),
+            ...bestSeq.slice(i, k + 1).reverse(),
+            ...bestSeq.slice(k + 1),
+          ];
+          const c = localCost(candidate);
+          if (c + 0.05 < bestCost) {
+            bestCost = c;
+            bestSeq = candidate;
+            improved = true;
+          }
+        }
+      }
+    }
+
+    let endCursor = initialCursorMins;
+    let pLat = entryLat;
+    let pLng = entryLng;
+    for (const s of bestSeq) {
+      const d = sqDistKm(pLat, pLng, s.destination!.latitude, s.destination!.longitude);
+      const haltHrs = Number(s.haltHours ?? s.suggested_halt_hours ?? 2) || 2;
+      endCursor += d * 1.33 + haltHrs * 60;
+      pLat = s.destination!.latitude;
+      pLng = s.destination!.longitude;
+    }
+
+    return {
+      sorted: bestSeq,
+      endLat: bestSeq[bestSeq.length - 1].destination!.latitude,
+      endLng: bestSeq[bestSeq.length - 1].destination!.longitude,
+      endCursorMins: endCursor,
+    };
+  };
+
+  const finalOrdered: T[] = [];
+  let entryLat = startLat;
+  let entryLng = startLng;
+  let cursorMins = startMinOfDay;
+  for (let idx = 0; idx < bestClusterSeq.length; idx++) {
+    const cl = bestClusterSeq[idx];
+    const nextCl = bestClusterSeq[idx + 1];
+    const exitLat = nextCl ? nextCl.lat : returnToStart ? startLat : cl.lat;
+    const exitLng = nextCl ? nextCl.lng : returnToStart ? startLng : cl.lng;
+    const res = optimizeClusterStops(cl.stops, entryLat, entryLng, exitLat, exitLng, cursorMins);
+    finalOrdered.push(...res.sorted);
+    entryLat = res.endLat;
+    entryLng = res.endLng;
+    cursorMins = res.endCursorMins;
+  }
+
+  return [...finalOrdered, ...invalid];
 }
 
 export interface TimeWindowMinutes {

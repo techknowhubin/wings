@@ -19,6 +19,7 @@ import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
 import InlineMapPickerPanel from "@/components/InlineMapPickerPanel";
+import CabFareBreakdownBubble, { FareBreakdownBubbleRow } from "@/components/CabFareBreakdownBubble";
 import {
   CabFareSettings,
   CabGstRates,
@@ -340,6 +341,7 @@ export default function OutstationBookingModalCard({
     }
 
     if (lastRouteKeyRef.current === routeKey) {
+      setCalculatingRoute(false);
       return;
     }
 
@@ -350,11 +352,11 @@ export default function OutstationBookingModalCard({
 
     const timer = window.setTimeout(() => {
       if (!active) return;
-      lastRouteKeyRef.current = routeKey;
       setCalculatingRoute(true);
       olaRouteDistance(originSnapshot, destSnapshot, wpSnapshot)
         .then((res) => {
           if (!active) return;
+          lastRouteKeyRef.current = routeKey;
           routeCacheRef.current.set(routeKey, res);
           setRouteInfo(res);
         })
@@ -370,7 +372,9 @@ export default function OutstationBookingModalCard({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [routeKey, pickup, drop, resolvedWaypoints]);
+    // routeKey encodes exact pickup, drop, and waypoint coordinates
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
 
   useEffect(() => {
     setTravelDate((prev) => (prev < minDate ? minDate : prev));
@@ -1031,6 +1035,73 @@ export default function OutstationBookingModalCard({
                 <span className="font-bold text-xs text-foreground leading-tight">
                   Total Payable
                 </span>
+                <CabFareBreakdownBubble
+                  title="Fare Breakdown"
+                  subtitle={`${selectedCategory} · ${
+                    effectiveTripType === "round_trip"
+                      ? `Round Trip (${breakdown.days}D)`
+                      : "One Way"
+                  }`}
+                  rows={(() => {
+                    const gstAmt = computeCabDisplayGst(
+                      finalGrandTotal,
+                      gstRates.outstation_cabs
+                    );
+                    const rows: FareBreakdownBubbleRow[] = [
+                      {
+                        label:
+                          breakdown.unusedKmDiscount > 0
+                            ? `${Math.round(breakdown.actualTripKm)} km Trip`
+                            : `${breakdown.effectiveBillableKm} km × ₹${breakdown.perKmRate}`,
+                        value: `₹${breakdown.distanceCharge.toLocaleString("en-IN")}`,
+                      },
+                      {
+                        label: `Driver Bata (${breakdown.days}d)`,
+                        value: `₹${breakdown.driverBataTotal.toLocaleString("en-IN")}`,
+                      },
+                    ];
+                    if (breakdown.extraHourCharge > 0) {
+                      rows.push({
+                        label: `Extra Waiting (${breakdown.extraHours}h)`,
+                        value: `₹${breakdown.extraHourCharge.toLocaleString("en-IN")}`,
+                      });
+                    }
+                    if (breakdown.nightCharge > 0) {
+                      rows.push({
+                        label: "Night / Time Allowance",
+                        value: `₹${breakdown.nightCharge.toLocaleString("en-IN")}`,
+                      });
+                    }
+                    if (breakdown.platformFee > 0) {
+                      rows.push({
+                        label: "Platform Fee",
+                        value: `₹${breakdown.platformFee.toLocaleString("en-IN")}`,
+                      });
+                    }
+                    if (gstAmt > 0) {
+                      rows.push({
+                        label: `GST (${gstRates.outstation_cabs.gst_percentage || 5}%)`,
+                        value: `₹${gstAmt.toLocaleString("en-IN")}`,
+                      });
+                    }
+                    const totalDisc =
+                      breakdown.unusedKmDiscount + breakdown.rateDiscountSavings;
+                    if (totalDisc > 0) {
+                      rows.push({
+                        label: "Savings Applied",
+                        value: `-₹${totalDisc.toLocaleString("en-IN")}`,
+                        tone: "green",
+                      });
+                    }
+                    return rows;
+                  })()}
+                  totalLabel="Total Payable"
+                  totalValue={`₹${(
+                    finalGrandTotal +
+                    computeCabDisplayGst(finalGrandTotal, gstRates.outstation_cabs)
+                  ).toLocaleString("en-IN")}`}
+                  totalSubtext="Excl. toll, parking & state permits"
+                />
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#E5F76D]/55 dark:bg-[#005445]/60 text-[#005445] dark:text-[#E5F76D] text-[10px] font-extrabold tracking-tight">
                   {breakdown.unusedKmDiscount > 0
                     ? Math.round(breakdown.actualTripKm)
@@ -1043,7 +1114,7 @@ export default function OutstationBookingModalCard({
                   Incl. driver allowance, night allowance &amp; GST
                 </p>
                 <p className="text-rose-500/80 dark:text-rose-300/80">
-                  Excl. toll &amp; parking
+                  Excl. toll, parking &amp; state permits
                 </p>
               </div>
             </div>

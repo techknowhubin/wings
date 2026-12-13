@@ -79,6 +79,7 @@ import {
   formatDurationLabel,
   generateWhatsAppPackageQuote,
   optimizeCircuitStops,
+  parseTimeWindowMinutes,
 } from "@/lib/cabPackageEstimator";
 import {
   BENGALURU_PICKUP_PRESETS,
@@ -568,10 +569,33 @@ export default function CabPackageDetail() {
     startDayMidnight.setHours(0, 0, 0, 0);
 
     let cursorMs = startDt.getTime();
+    let overnightsRemaining = Math.max(0, nights);
     const stopTimings = stops.map((s, idx) => {
       const driveMins = Math.max(0, Number(legs[idx]?.durationMins) || 0);
       cursorMs += driveMins * 60_000;
-      const arrivalDt = new Date(cursorMs);
+      let arrivalDt = new Date(cursorMs);
+
+      // For multi-day trips, insert an overnight stay break instead of scheduling midnight sightseeing
+      if (overnightsRemaining > 0 && idx > 0) {
+        const arrMins = arrivalDt.getHours() * 60 + arrivalDt.getMinutes();
+        const isLateEveningOrMidnight = arrMins >= 20 * 60 + 30 || arrMins < 5 * 60 + 30;
+        const prevCity = (stops[idx - 1]?.city || "").trim().toLowerCase();
+        const curCity = (s.city || "").trim().toLowerCase();
+        const changedCityInEvening = Boolean(prevCity && curCity && prevCity !== curCity && arrMins >= 17 * 60 + 30);
+
+        if (isLateEveningOrMidnight || changedCityInEvening) {
+          const nextMorning = new Date(arrivalDt);
+          if (arrMins >= 17 * 60 + 30) {
+            nextMorning.setDate(nextMorning.getDate() + 1);
+          }
+          const bestW = parseTimeWindowMinutes(s.bestTimeToVisit);
+          const morningStartHour = bestW && bestW.startMin < 8 * 60 ? 6 : 8;
+          nextMorning.setHours(morningStartHour, 0, 0, 0);
+          cursorMs = nextMorning.getTime();
+          arrivalDt = nextMorning;
+          overnightsRemaining -= 1;
+        }
+      }
 
       const haltMins = Math.round(Math.max(0, Number(s.haltHours) || 0) * 60);
       cursorMs += haltMins * 60_000;
@@ -627,7 +651,7 @@ export default function CabPackageDetail() {
         : null;
 
     return { pickupStartDt: startDt, stopTimings, returnArrivalDt };
-  }, [travelDate, pickupTime, stops, legs, returnToPickup]);
+  }, [travelDate, pickupTime, stops, legs, returnToPickup, nights]);
 
   // Main destination cities active in this package (e.g. ["Mysuru"] or ["Mysuru", "Coorg", "Madikeri"])
   const activeDestinationCities = useMemo(() => {
@@ -644,15 +668,23 @@ export default function CabPackageDetail() {
   }, [stops, pkg]);
 
   const primaryDestinationLabel = useMemo(() => {
-    const unique = Array.from(
-      new Set(
-        (pkg?.stops || [])
-          .map((s) => s.destination?.city)
-          .filter((c): c is string => Boolean(c))
-      )
-    );
+    const activeCities = stops
+      .map((s) => s.city?.trim())
+      .filter((c): c is string => Boolean(c));
+    const fallbackCities = (pkg?.stops || [])
+      .map((s) => s.destination?.city?.trim())
+      .filter((c): c is string => Boolean(c));
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const c of activeCities.length > 0 ? activeCities : fallbackCities) {
+      const key = c.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(c);
+      }
+    }
     return unique.length > 0 ? unique.join(" & ") : pkg?.name || "Destination";
-  }, [pkg]);
+  }, [stops, pkg]);
 
   // Sub-itinerary sightseeing places scoped to this package's destination(s)
   const scopedSightseeingDestinations = useMemo(() => {
@@ -2099,7 +2131,7 @@ export default function CabPackageDetail() {
 
                   {/* Optimized Pickup Date, Pickup Time & Pax Row */}
                   <div className="grid grid-cols-12 gap-1.5 items-end pt-0.5">
-                    <div className="col-span-5 space-y-0.5">
+                    <div className="col-span-4 sm:col-span-5 space-y-0.5">
                       <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pickup Date
                       </span>
@@ -2111,14 +2143,14 @@ export default function CabPackageDetail() {
                         }}
                         minDate={minCabBookingDateObj}
                         placeholder="Date"
-                        className="h-9 text-xs sm:text-sm font-extrabold px-2 rounded-xl"
+                        className="h-9 text-xs sm:text-sm font-extrabold px-1.5 sm:px-2 rounded-xl"
                       />
                     </div>
                     <div className="col-span-4 space-y-0.5">
                       <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pickup Time
                       </span>
-                      <div className="h-9 px-2 rounded-xl border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
+                      <div className="h-9 px-1.5 sm:px-2 rounded-xl border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
                         <CabTimeSlotPicker
                           value={pickupTime}
                           onChange={(t) => {
@@ -2131,7 +2163,7 @@ export default function CabPackageDetail() {
                         />
                       </div>
                     </div>
-                    <div className="col-span-3 space-y-0.5">
+                    <div className="col-span-4 sm:col-span-3 space-y-0.5">
                       <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pax
                       </span>
@@ -2139,18 +2171,18 @@ export default function CabPackageDetail() {
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.max(1, t - 1))}
-                          className="w-7 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-r border-[#003d32] flex items-center justify-center transition-colors shrink-0"
+                          className="w-6 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-r border-[#003d32] flex items-center justify-center transition-colors shrink-0"
                           aria-label="Decrease passengers"
                         >
                           <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
-                        <span className="flex-1 flex items-center justify-center text-sm font-extrabold text-foreground tabular-nums">
+                        <span className="flex-1 min-w-[26px] flex items-center justify-center text-sm font-extrabold text-foreground tabular-nums">
                           {travellers}
                         </span>
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.min(25, t + 1))}
-                          className="w-7 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-l border-[#003d32] flex items-center justify-center transition-colors shrink-0"
+                          className="w-6 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-l border-[#003d32] flex items-center justify-center transition-colors shrink-0"
                           aria-label="Increase passengers"
                         >
                           <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -2392,7 +2424,7 @@ export default function CabPackageDetail() {
                                 </div>
                               )}
                               <div className="flex justify-between gap-2">
-                                <span className="text-muted-foreground">Tolls &amp; Parking Incl.</span>
+                                <span className="text-muted-foreground">Tolls, Parking &amp; State Permits Incl.</span>
                                 <span className="font-semibold shrink-0">
                                   ₹{selectedBreakdown.tollsAndParkingIncluded.toLocaleString("en-IN")}
                                 </span>
@@ -2479,7 +2511,7 @@ export default function CabPackageDetail() {
                 <p className="text-[9.5px] text-muted-foreground bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-white/10 rounded-lg px-2 py-1 leading-snug flex items-center gap-1.5">
                   <ShieldCheck className="h-3 w-3 text-[#005445] shrink-0" />
                   <span className="truncate">
-                    Tolls &amp; parking included up to ₹
+                    Tolls, parking &amp; state permits included up to ₹
                     {selectedBreakdown.tollsAndParkingIncluded.toLocaleString("en-IN")}; excess at actuals.
                   </span>
                 </p>

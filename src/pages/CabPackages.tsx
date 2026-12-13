@@ -40,7 +40,7 @@ import {
   fetchCabPackageCatalog,
 } from "@/lib/cabPackageStorage";
 import fallbackImg from "@/assets/destinations/bangalore.jpg";
-import CabPackageSplitCover from "@/components/CabPackageSplitCover";
+import CabPackageCard from "@/components/CabPackageCard";
 
 const NEARBY_PILLS = [
   "Nandi Hills",
@@ -130,6 +130,28 @@ export default function CabPackages() {
     return Array.from(set).sort();
   }, [packages]);
 
+  // Unique covered places for the staggered hero mosaic
+  const heroPlaceTiles = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ id: string; name: string; city: string; imageUrl: string }> = [];
+    for (const p of packages) {
+      for (const s of p.stops) {
+        const d = s.destination;
+        if (!d?.name) continue;
+        const key = d.name.trim().toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({
+          id: d.id || `${p.id}-${key}`,
+          name: d.name,
+          city: d.city || "",
+          imageUrl: d.image_url || p.image_url || fallbackImg,
+        });
+      }
+    }
+    return list;
+  }, [packages]);
+
   const enrichedPackages = useMemo(() => {
     return packages.map((pkg) => {
       const distKm = Number(pkg.approx_distance_km || 0);
@@ -203,101 +225,15 @@ export default function CabPackages() {
     destTypeFilter !== "all";
 
   const renderCard = (item: (typeof enrichedPackages)[number]) => {
-    const { pkg, distKm, breakdown, routeText, primaryDest } = item;
-    const meta = CATEGORY_META[pkg.category];
+    const { pkg, distKm, breakdown } = item;
     return (
-      <div
+      <CabPackageCard
         key={pkg.id}
-        className="group bg-card border border-border rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col"
-      >
-        <div className="relative h-44 w-full overflow-hidden bg-muted">
-          <CabPackageSplitCover
-            places={pkg.stops.map((s) => ({
-              id: s.id,
-              name: s.destination?.name || pkg.name,
-              imageUrl: s.destination?.image_url,
-              subtitle: s.destination?.city || null,
-              bestTime: s.destination?.best_time_to_visit || null,
-            }))}
-            fallbackImage={pkg.image_url || fallbackImg}
-            packageName={pkg.name}
-            maxStrips={5}
-            interactive={false}
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none z-10" />
-          <div className="absolute top-3 left-3 flex items-center gap-1.5 z-20">
-            <Badge className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${meta.badgeClass}`}>
-              {meta.label}
-            </Badge>
-            <Badge className="bg-black/65 text-white border-0 text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-sm">
-              {pkg.duration_label}
-            </Badge>
-          </div>
-          {pkg.is_featured && (
-            <Badge className="absolute top-3 right-3 bg-white/90 text-[#005445] border-0 text-[10px] font-bold px-2 py-0.5 rounded-full z-20">
-              Popular
-            </Badge>
-          )}
-          <div className="absolute bottom-3 left-3 right-3 text-white z-20">
-            <h3 className="font-bold text-base leading-snug line-clamp-1">{pkg.name}</h3>
-            <p className="text-[11px] text-white/85 flex items-center gap-1 mt-0.5">
-              <MapPin className="h-3 w-3 shrink-0 text-[#E5F76D]" />
-              <span className="truncate">
-                {pkg.starting_location} → {primaryDest}
-              </span>
-            </p>
-          </div>
-        </div>
-
-        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-          <div className="space-y-2.5">
-            <p className="text-xs font-medium text-foreground/85 leading-relaxed line-clamp-2">
-              {routeText}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1 bg-muted/60 px-2 py-0.5 rounded-md font-medium">
-                <Navigation className="h-3 w-3 text-[#005445] dark:text-[#E5F76D]" />
-                {distKm > 0 ? `~${distKm} km` : "Custom route"}
-              </span>
-              <span className="inline-flex items-center gap-1 bg-muted/60 px-2 py-0.5 rounded-md font-medium">
-                <Calendar className="h-3 w-3 text-[#005445] dark:text-[#E5F76D]" />
-                {pkg.duration_label}
-              </span>
-              <span className="inline-flex items-center gap-1 bg-muted/60 px-2 py-0.5 rounded-md font-medium">
-                <Car className="h-3 w-3 text-[#005445] dark:text-[#E5F76D]" />
-                {PACKAGE_VEHICLES.map((v) => v.modelName).join(" · ")}
-              </span>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-border/70 flex items-end justify-between gap-2">
-            <div className="min-w-0">
-              <div className="space-y-0.5">
-                <div className="flex items-end gap-1">
-                  <span className="text-[8px] sm:text-[9px] font-medium leading-[1.05] text-muted-foreground shrink-0 pb-[2px]">
-                    Starting
-                    <br />
-                    from
-                  </span>
-                  <span className="text-[22px] sm:text-[24px] font-black leading-none tracking-tight text-[#005445] dark:text-[#E5F76D]">
-                    ₹{breakdown.totalFare.toLocaleString("en-IN")}
-                  </span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Sedan · ₹{breakdown.perPersonFare.toLocaleString("en-IN")}/person
-                </p>
-              </div>
-            </div>
-            <Link to={`/cab-packages/${pkg.slug}`} className="shrink-0">
-              <div className="inline-flex items-center justify-center gap-1 bg-[#005445]/10 hover:bg-[#005445]/20 dark:bg-white/20 dark:hover:bg-white/30 rounded-lg px-3 py-1.5 text-[#005445] dark:text-white text-[11px] sm:text-xs font-medium transition-colors shrink-0">
-                <span>View Package</span>
-                <ChevronRight className="h-3.5 w-3.5" />
-              </div>
-            </Link>
-          </div>
-        </div>
-      </div>
+        pkg={pkg}
+        distKm={distKm}
+        breakdown={breakdown}
+        perPersonLabel={`₹${breakdown.perPersonFare.toLocaleString("en-IN")}/pax`}
+      />
     );
   };
 
@@ -311,20 +247,130 @@ export default function CabPackages() {
       <Marquee />
       <Header />
 
-      {/* Hero + Search Card */}
-      <section className="relative bg-gradient-to-b from-[#005445] via-[#004438] to-[#00332a] text-white pt-8 pb-10 px-4 sm:px-6">
-        <div className="max-w-6xl mx-auto space-y-6">
-          <div className="text-center max-w-3xl mx-auto space-y-2">
-            <Badge className="bg-[#E5F76D] text-[#005445] border-0 font-bold text-xs px-3 py-1 rounded-full">
+      {/* Full-Bleed Flowing Covered-Places Mosaic Hero + Search Overlay */}
+      <section className="relative overflow-hidden bg-[#002921] text-white pt-8 pb-10 px-4 sm:px-6">
+        <style>{`
+          @keyframes cabHeroFlowLtr {
+            0% { transform: translate3d(-50%, 0, 0); }
+            100% { transform: translate3d(0%, 0, 0); }
+          }
+          @keyframes cabHeroFlowRtl {
+            0% { transform: translate3d(0%, 0, 0); }
+            100% { transform: translate3d(-50%, 0, 0); }
+          }
+        `}</style>
+
+        {/* Full-Bleed Seamless Alternating Left/Right Flowing Mosaic (covers 100% of hero background) */}
+        {heroPlaceTiles.length > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 overflow-hidden flex flex-col gap-1"
+          >
+            {[0, 1, 2, 3].map((rowIdx) => {
+              const rowTiles = heroPlaceTiles.filter((_, i) => i % 4 === rowIdx);
+              const baseTiles = rowTiles.length > 0 ? rowTiles : heroPlaceTiles;
+              // Ensure each half-track is wider than any desktop viewport so -50% <-> 0% wraps seamlessly
+              const minTilesPerTrack = Math.max(12, baseTiles.length);
+              const trackTiles: typeof baseTiles = [];
+              while (trackTiles.length < minTilesPerTrack) {
+                trackTiles.push(...baseTiles);
+              }
+              const widths = [
+                "w-28 sm:w-36",
+                "w-40 sm:w-52",
+                "w-24 sm:w-32",
+                "w-36 sm:w-44",
+                "w-32 sm:w-40",
+              ];
+              const durations = [160, 185, 170, 195];
+              const animName = rowIdx % 2 === 0 ? "cabHeroFlowLtr" : "cabHeroFlowRtl";
+
+              const optimizeTileSrc = (url: string) => {
+                if (url.includes("images.unsplash.com")) {
+                  try {
+                    const u = new URL(url);
+                    u.searchParams.set("auto", "format");
+                    u.searchParams.set("fit", "crop");
+                    u.searchParams.set("w", "360");
+                    u.searchParams.set("q", "65");
+                    return u.toString();
+                  } catch {
+                    return url;
+                  }
+                }
+                return url;
+              };
+
+              return (
+                <div key={`mosaic-row-${rowIdx}`} className="flex-1 min-h-0 overflow-hidden">
+                  <div
+                    className="flex h-full w-max will-change-transform"
+                    style={{
+                      animation: `${animName} ${durations[rowIdx]}s linear infinite`,
+                    }}
+                  >
+                    {[0, 1].map((dup) => (
+                      <div
+                        key={`r${rowIdx}-track-${dup}`}
+                        className="flex h-full gap-1 pr-1 shrink-0"
+                      >
+                        {trackTiles.map((place, idx) => (
+                          <div
+                            key={`r${rowIdx}-d${dup}-${place.id}-${idx}`}
+                            className={`h-full shrink-0 overflow-hidden bg-[#003b30]/40 ${widths[(idx + rowIdx * 2) % widths.length]}`}
+                          >
+                            <img
+                              src={optimizeTileSrc(place.imageUrl)}
+                              alt=""
+                              loading={idx < 8 ? "eager" : "lazy"}
+                              decoding="async"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (img.src !== fallbackImg) img.src = fallbackImg;
+                              }}
+                              className="w-full h-full object-cover object-center"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Balanced 42–50% Scrim Over Flowing Mosaic for Stronger Photo Visibility */}
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-[#00241d]/50 via-[#003b30]/42 to-[#00241d]/55" />
+
+        {/* Foreground Content Overlay */}
+        <div className="relative z-20 max-w-6xl mx-auto space-y-6">
+          <div className="text-center max-w-3xl mx-auto space-y-2.5">
+            <Badge className="bg-[#E5F76D] text-[#005445] border-0 font-bold text-[11px] px-3 py-1 rounded-full shadow-md">
               <Sparkles className="h-3.5 w-3.5 mr-1 inline" />
               Itinerary-Based Cab Package Estimator
             </Badge>
-            <h1 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-4xl font-extrabold tracking-tight">
+            <h1 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-4xl font-extrabold tracking-tight drop-shadow-md">
               Explore Cab Packages &amp; Plan Your Journey
             </h1>
-            <p className="text-xs sm:text-sm text-white/80">
-              30+ curated South India road trips from Bengaluru with live Ola Maps distances, multi-vehicle comparison, and transparent fare breakdowns.
+            <p className="text-xs sm:text-sm text-white/90 max-w-2xl mx-auto leading-relaxed drop-shadow-sm">
+              Curated South India road trips from Bengaluru with live Ola Maps distances, custom stops, and transparent round-trip fares.
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/35 border border-white/20 backdrop-blur-sm text-white">
+                <Compass className="h-3.5 w-3.5 text-[#E5F76D]" />
+                {packages.length || 30}+ Curated Circuits
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/35 border border-white/20 backdrop-blur-sm text-white">
+                <MapPin className="h-3.5 w-3.5 text-[#E5F76D]" />
+                {heroPlaceTiles.length || 100}+ Covered Places
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/35 border border-white/20 backdrop-blur-sm text-white">
+                <Navigation className="h-3.5 w-3.5 text-[#E5F76D]" />
+                Live Ola Maps Routing
+              </span>
+            </div>
           </div>
 
           {/* Search & Filters Card */}

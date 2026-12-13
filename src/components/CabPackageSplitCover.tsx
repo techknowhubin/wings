@@ -153,14 +153,18 @@ export default function CabPackageSplitCover({
                 {/* Subtle top-to-bottom readability scrim */}
                 <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/35 pointer-events-none" />
 
-                {/* Vertical place label along upper edge */}
+                {/* Vertical place label blended softly into the photo */}
                 {showVerticalLabels && displayed.length >= 1 && (
                   <span
                     style={{
                       writingMode: "vertical-rl",
                       transform: "rotate(180deg)",
                     }}
-                    className="pointer-events-none absolute top-2 right-1 sm:right-1.5 z-10 text-[8px] sm:text-[9px] font-black uppercase tracking-[0.12em] text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] max-h-[68%] overflow-hidden whitespace-nowrap"
+                    className={`pointer-events-none absolute right-1 sm:right-1.5 z-10 text-[7px] sm:text-[8px] font-semibold uppercase tracking-[0.18em] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] overflow-hidden whitespace-nowrap ${
+                      interactive
+                        ? "top-3 text-white/75 max-h-[65%]"
+                        : "top-10 text-white/60 max-h-[46%]"
+                    }`}
                   >
                     {shortLabel}
                   </span>

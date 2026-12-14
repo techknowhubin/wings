@@ -39,7 +39,7 @@ import {
   CAB_PACKAGES_UPDATED_EVENT,
   fetchCabPackageCatalog,
 } from "@/lib/cabPackageStorage";
-import fallbackImg from "@/assets/destinations/bangalore.jpg";
+const fallbackImg = "/cab-spots/fallback-bangalore.jpg";
 import CabPackageCard from "@/components/CabPackageCard";
 
 const NEARBY_PILLS = [
@@ -319,12 +319,12 @@ export default function CabPackages() {
                             key={`r${rowIdx}-d${dup}-${place.id}-${idx}`}
                             className={`h-full shrink-0 overflow-hidden bg-[#003b30]/40 ${widths[(idx + rowIdx * 2) % widths.length]}`}
                           >
-                            <img
-                              src={optimizeTileSrc(place.imageUrl)}
-                              alt=""
-                              loading={idx < 8 ? "eager" : "lazy"}
-                              decoding="async"
-                              onError={(e) => {
+                              <img
+                                src={optimizeTileSrc(place.imageUrl)}
+                                alt=""
+                                loading="eager"
+                                decoding="async"
+                                onError={(e) => {
                                 const img = e.currentTarget;
                                 if (img.src !== fallbackImg) img.src = fallbackImg;
                               }}

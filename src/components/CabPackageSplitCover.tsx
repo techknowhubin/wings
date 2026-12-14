@@ -6,7 +6,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import defaultFallbackImg from "@/assets/destinations/bangalore.jpg";
+const defaultFallbackImg = "/cab-spots/fallback-bangalore.jpg";
 
 export interface SplitCoverPlace {
   id?: string;
@@ -138,7 +138,9 @@ export default function CabPackageSplitCover({
                 <img
                   src={imgSrc}
                   alt={place.name}
-                  loading="lazy"
+                  loading="eager"
+                  decoding="async"
+                  fetchPriority={interactive ? "high" : undefined}
                   onError={(e) => {
                     const img = e.currentTarget;
                     if (img.src !== safeFallback) img.src = safeFallback;
@@ -197,37 +199,37 @@ export default function CabPackageSplitCover({
             if (!open) setLightboxIdx(null);
           }}
         >
-          <DialogContent className="w-[92vw] max-w-2xl p-0 gap-0 overflow-hidden rounded-2xl bg-zinc-950 border border-white/15 text-white shadow-2xl [&>button]:hidden">
+          <DialogContent className="w-[calc(100vw-1.5rem)] sm:w-[92vw] max-w-2xl max-h-[90dvh] p-0 gap-0 overflow-hidden rounded-2xl bg-zinc-950 border border-white/15 text-white shadow-2xl [&>button]:hidden">
             {activePlace && (
-              <div className="relative flex flex-col">
-                <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10">
-                  <div className="min-w-0 pr-2">
-                    <DialogTitle className="text-sm font-extrabold text-white truncate flex items-center gap-1.5">
+              <div className="relative flex flex-col w-full min-w-0 max-w-full">
+                <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-white/10 min-w-0">
+                  <div className="flex-1 min-w-0">
+                    <DialogTitle className="text-sm font-extrabold text-white flex items-center gap-1.5 min-w-0">
                       <MapPin className="h-3.5 w-3.5 text-[#E5F76D] shrink-0" />
-                      {activePlace.name}
+                      <span className="truncate">{activePlace.name}</span>
                     </DialogTitle>
-                    <DialogDescription className="text-[11px] text-white/70 truncate">
+                    <DialogDescription className="text-[11px] text-white/70 truncate block">
                       {activePlace.subtitle || packageName}
                       {activePlace.bestTime ? ` · Best time: ${activePlace.bestTime}` : ""}
                     </DialogDescription>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-bold text-[#E5F76D] bg-white/10 px-2.5 py-0.5 rounded-full">
+                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <span className="text-[11px] font-bold text-[#E5F76D] bg-white/10 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap">
                       {(lightboxIdx ?? 0) + 1} / {rawPlaces.length}
                     </span>
                     <button
                       type="button"
                       onClick={() => setLightboxIdx(null)}
                       aria-label="Close image preview"
-                      className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+                      className="h-7 w-7 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors shrink-0"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
 
                 {/* Fixed, consistent 4-sided image stage across all places */}
-                <div className="relative w-full h-[50vh] sm:h-[58vh] max-h-[500px] min-h-[260px] bg-black overflow-hidden">
+                <div className="relative w-full h-[46dvh] sm:h-[58vh] max-h-[500px] min-h-[240px] bg-black overflow-hidden">
                   <img
                     src={activePlace.imageUrl || safeFallback}
                     alt={activePlace.name}
@@ -251,7 +253,7 @@ export default function CabPackageSplitCover({
                               : (prev - 1 + rawPlaces.length) % rawPlaces.length
                           );
                         }}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 flex items-center justify-center text-white transition-colors shadow-md"
+                        className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 flex items-center justify-center text-white transition-colors shadow-md"
                       >
                         <ChevronLeft className="h-5 w-5" />
                       </button>
@@ -264,7 +266,7 @@ export default function CabPackageSplitCover({
                             prev === null ? 0 : (prev + 1) % rawPlaces.length
                           );
                         }}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 flex items-center justify-center text-white transition-colors shadow-md"
+                        className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 flex items-center justify-center text-white transition-colors shadow-md"
                       >
                         <ChevronRight className="h-5 w-5" />
                       </button>

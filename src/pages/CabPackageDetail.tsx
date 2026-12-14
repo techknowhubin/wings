@@ -92,7 +92,7 @@ import {
 import sedanImg from "@/assets/sedan.png";
 import muvImg from "@/assets/muv.png";
 import suvImg from "@/assets/suv.png";
-import fallbackImg from "@/assets/destinations/bangalore.jpg";
+const fallbackImg = "/cab-spots/fallback-bangalore.jpg";
 import CabPackageSplitCover from "@/components/CabPackageSplitCover";
 
 interface CustomStopItem {

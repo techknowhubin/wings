@@ -9,7 +9,7 @@ import {
   PACKAGE_VEHICLES,
   formatDurationLabel,
 } from "@/lib/cabPackageEstimator";
-import fallbackImg from "@/assets/destinations/bangalore.jpg";
+const fallbackImg = "/cab-spots/fallback-bangalore.jpg";
 
 export const CAB_PACKAGE_CATEGORY_META: Record<
   CabPackageCategory,

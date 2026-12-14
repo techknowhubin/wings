@@ -72,6 +72,10 @@ function isStaleBuildOrDevAssetUrl(url?: string | null): boolean {
   return u.startsWith("/src/") || u.startsWith("/assets/");
 }
 
+function isWikimediaUrl(url: string): boolean {
+  return url.includes("wikimedia.org");
+}
+
 function enrichDestination(d: CabDestination): CabDestination {
   const seed = SEED_DEST_BY_SLUG.get(d.slug);
   const seedImg = seed?.image_url || null;
@@ -79,6 +83,7 @@ function enrichDestination(d: CabDestination): CabDestination {
   const useSeed =
     Boolean(seedImg) &&
     (isStaleBuildOrDevAssetUrl(dbImg) ||
+      isWikimediaUrl(dbImg) ||
       (String(seedImg).includes("xw-spot-") && !dbImg.includes("xw-spot-")));
   return {
     ...d,

@@ -76,14 +76,16 @@ export async function requireAuth(
     throw new UnauthorizedError("Session has been revoked");
   }
 
-  // Fetch role from DB — never trust the JWT role claim
-  const { data: roleRow } = await admin
+  // Fetch role(s) from DB — never trust the JWT role claim
+  const { data: roleRows } = await admin
     .from("user_roles")
     .select("role")
-    .eq("user_id", user.id)
-    .maybeSingle();
+    .eq("user_id", user.id);
 
-  const role = (roleRow?.role ?? "user") as AppRole;
+  const roles = (roleRows ?? []).map((r: { role: string }) => r.role as AppRole);
+  const role: AppRole = roles.includes("admin")
+    ? "admin"
+    : (roles[0] ?? "user");
 
   // Verify required role
   if (opts.requiredRole) {

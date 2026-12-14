@@ -110,8 +110,14 @@ async function callAdminAction(
   if (error) {
     let errMsg = error.message;
     try {
-      const response = (error as any).context?.response;
-      if (response && typeof response.clone === 'function') {
+      const ctx = (error as any).context;
+      const response =
+        ctx && typeof ctx.clone === 'function'
+          ? ctx
+          : ctx?.response && typeof ctx.response.clone === 'function'
+            ? ctx.response
+            : null;
+      if (response) {
         const cloned = response.clone();
         const text = await cloned.text();
         try {

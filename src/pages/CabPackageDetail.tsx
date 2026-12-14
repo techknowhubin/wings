@@ -2091,8 +2091,8 @@ export default function CabPackageDetail() {
                         }}
                       />
                     </div>
-                    <div className="w-[104px] shrink-0">
-                      <div className="flex items-center justify-between h-9 px-1.5 rounded-md border border-border bg-background gap-1">
+                    <div className="w-[84px] shrink-0">
+                      <div className="flex items-center justify-between h-9 px-1 rounded-md border border-border bg-background gap-0.5">
                         <button
                           type="button"
                           disabled={days <= minRequiredDays}
@@ -2100,7 +2100,7 @@ export default function CabPackageDetail() {
                             setCustomReturnTime(null);
                             setDays((d) => Math.max(minRequiredDays, d - 1));
                           }}
-                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors disabled:opacity-35 shrink-0"
+                          className="h-5 w-5 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors disabled:opacity-35 shrink-0"
                           title={
                             days <= minRequiredDays
                               ? `Minimum ${minRequiredDays}D required (max ${maxDriverKmPerDay} km/day)`
@@ -2108,9 +2108,9 @@ export default function CabPackageDetail() {
                           }
                           aria-label="Decrease days"
                         >
-                          <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
+                          <Minus className="h-3 w-3 stroke-[2.5]" />
                         </button>
-                        <span className="flex-1 text-center text-sm font-extrabold text-foreground tabular-nums">
+                        <span className="flex-1 text-center text-xs font-extrabold text-foreground tabular-nums">
                           {days}D
                         </span>
                         <button
@@ -2119,11 +2119,11 @@ export default function CabPackageDetail() {
                             setCustomReturnTime(null);
                             setDays((d) => Math.min(15, d + 1));
                           }}
-                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
+                          className="h-5 w-5 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
                           title="Increase days"
                           aria-label="Increase days"
                         >
-                          <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                          <Plus className="h-3 w-3 stroke-[2.5]" />
                         </button>
                       </div>
                     </div>
@@ -2163,29 +2163,29 @@ export default function CabPackageDetail() {
                         />
                       </div>
                     </div>
-                    <div className="w-[104px] shrink-0 space-y-0.5">
+                    <div className="w-[84px] shrink-0 space-y-0.5">
                       <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pax
                       </span>
-                      <div className="flex items-center justify-between h-9 px-1.5 rounded-md border border-border bg-background gap-1">
+                      <div className="flex items-center justify-between h-9 px-1 rounded-md border border-border bg-background gap-0.5">
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.max(1, t - 1))}
-                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
+                          className="h-5 w-5 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
                           aria-label="Decrease passengers"
                         >
-                          <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
+                          <Minus className="h-3 w-3 stroke-[2.5]" />
                         </button>
-                        <span className="flex-1 text-center text-sm font-extrabold text-foreground tabular-nums">
+                        <span className="flex-1 text-center text-xs font-extrabold text-foreground tabular-nums">
                           {travellers}
                         </span>
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.min(25, t + 1))}
-                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
+                          className="h-5 w-5 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
                           aria-label="Increase passengers"
                         >
-                          <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                          <Plus className="h-3 w-3 stroke-[2.5]" />
                         </button>
                       </div>
                     </div>

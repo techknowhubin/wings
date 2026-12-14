@@ -122,7 +122,7 @@ const allDestinations = [
 
 const states = [...new Set(allDestinations.map((d) => d.state))].sort();
 
-const Destinations = () => {
+const Destinations = ({ showAllUnfiltered = false }: { showAllUnfiltered?: boolean }) => {
   const destinationImages = useDestinationImages();
   const [selectedState, setSelectedState] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -217,27 +217,34 @@ const Destinations = () => {
   }, []);
 
   const activeDestinations = useMemo(() => {
-    const knownActive = allDestinations
-      .filter((d) => (dbStats[d.title]?.count || 0) > 0)
-      .map((d) => {
-        const stat = dbStats[d.title];
-        const priceRange =
-          stat.minPrice > 0
-            ? `From ₹${stat.minPrice.toLocaleString("en-IN")} (${stat.count})`
-            : `${stat.count} service${stat.count === 1 ? "" : "s"}`;
-        return {
-          ...d,
-          image: resolveDestinationImage(d.title, "", d.image, destinationImages) || d.image,
-          liveCount: stat.count,
-          priceRange,
-        };
-      });
+    const baseList = showAllUnfiltered
+      ? allDestinations
+      : allDestinations.filter((d) => (dbStats[d.title]?.count || 0) > 0);
 
-    return [...knownActive, ...extraDestinations.map((d) => ({
-      ...d,
-      image: resolveDestinationImage(d.title, "", d.image, destinationImages) || d.image,
-    }))].sort((a, b) => b.liveCount - a.liveCount);
-  }, [dbStats, extraDestinations, destinationImages]);
+    const knownActive = baseList.map((d) => {
+      const stat = dbStats[d.title];
+      const priceRange =
+        stat && stat.count > 0
+          ? stat.minPrice > 0
+            ? `From ₹${stat.minPrice.toLocaleString("en-IN")} (${stat.count})`
+            : `${stat.count} service${stat.count === 1 ? "" : "s"}`
+          : d.priceRange;
+      return {
+        ...d,
+        image: resolveDestinationImage(d.title, "", d.image, destinationImages) || d.image,
+        liveCount: stat?.count || 0,
+        priceRange,
+      };
+    });
+
+    return [
+      ...knownActive,
+      ...extraDestinations.map((d) => ({
+        ...d,
+        image: resolveDestinationImage(d.title, "", d.image, destinationImages) || d.image,
+      })),
+    ].sort((a, b) => b.liveCount - a.liveCount);
+  }, [dbStats, extraDestinations, destinationImages, showAllUnfiltered]);
 
   const activeStates = useMemo(
     () => [...new Set(activeDestinations.map((d) => d.state))].sort(),
@@ -347,7 +354,11 @@ const Destinations = () => {
             </div>
             {filtered.length === 0 && (
               <div className="text-center py-20">
-                <p className="text-muted-foreground text-lg">No destinations with active services found right now.</p>
+                <p className="text-muted-foreground text-lg">
+                  {showAllUnfiltered
+                    ? "No destinations match your search or filter."
+                    : "No destinations with active services found right now."}
+                </p>
               </div>
             )}
           </>

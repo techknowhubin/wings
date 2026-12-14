@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import CabFareCard from "./CabFareCard";
 import CabFareKPIs from "./CabFareKPIs";
 import AutomatedCabFareCalculator from "./AutomatedCabFareCalculator";
@@ -577,6 +578,7 @@ interface CabFareSectionProps {
   withContainer?: boolean;
   showAutomatedCalculator?: boolean;
   useLiveCalculator?: boolean;
+  initialVisibleCount?: number;
 }
 
 const CabFareSection = ({
@@ -584,6 +586,7 @@ const CabFareSection = ({
   withContainer = false,
   showAutomatedCalculator = true,
   useLiveCalculator = false,
+  initialVisibleCount,
 }: CabFareSectionProps) => {
   const { selectedCity } = useCity();
   // Outstation cab journeys originate from Bangalore
@@ -591,6 +594,7 @@ const CabFareSection = ({
   const defaultState: DestinationState = 'karnataka';
 
   const [selectedState, setSelectedState] = useState<DestinationState>(defaultState);
+  const [showAll, setShowAll] = useState(false);
   const [cabFares, setCabFares] = useState<Record<OriginCity, Record<DestinationState, FareData[]>>>(emptyCityFares);
   const [loading, setLoading] = useState(true);
   const [fareSettings, setFareSettings] = useState<CabFareSettings>(DEFAULT_CAB_FARE_SETTINGS);
@@ -612,6 +616,10 @@ const CabFareSection = ({
   useEffect(() => {
     setSelectedState(currentCity === 'bangalore' ? 'karnataka' : 'telangana');
   }, [currentCity]);
+
+  useEffect(() => {
+    setShowAll(false);
+  }, [currentCity, selectedState]);
 
   useEffect(() => {
     const loadSheetFares = async () => {
@@ -774,6 +782,13 @@ const CabFareSection = ({
   })();
   const hasSheetConfigured = Boolean(sheetUrls[currentCity]?.[selectedState]);
   const originCityName = currentCity === 'bangalore' ? 'Bangalore' : 'Hyderabad';
+  const hasMoreToShow = Boolean(
+    initialVisibleCount && initialVisibleCount > 0 && activeStateFares.length > initialVisibleCount
+  );
+  const visibleStateFares =
+    hasMoreToShow && !showAll
+      ? activeStateFares.slice(0, initialVisibleCount)
+      : activeStateFares;
 
   return (
     <section
@@ -938,7 +953,7 @@ const CabFareSection = ({
                   : "grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-4"
               }
             >
-              {activeStateFares.map((fare, index) => (
+              {visibleStateFares.map((fare, index) => (
                 <CabFareCard
                   key={`${currentCity}-${selectedState}-${fare.toCode}`}
                   {...fare}
@@ -952,6 +967,33 @@ const CabFareSection = ({
             </motion.div>
           ) : null}
         </AnimatePresence>
+
+        {!loading && hasMoreToShow && (
+          <div className="mt-5 flex justify-center">
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={() => setShowAll((prev) => !prev)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setShowAll((prev) => !prev);
+                }
+              }}
+              className="inline-flex items-center gap-1 text-sm font-semibold text-[#005445] dark:text-[#E5F76D] hover:underline cursor-pointer select-none"
+            >
+              {showAll ? (
+                <>
+                  Show less <ChevronUp className="h-4 w-4" />
+                </>
+              ) : (
+                <>
+                  More ({activeStateFares.length - (initialVisibleCount || 0)} more) <ChevronDown className="h-4 w-4" />
+                </>
+              )}
+            </span>
+          </div>
+        )}
       </div>
     </section>
   );

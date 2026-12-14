@@ -276,8 +276,6 @@ const LandingPage = () => {
       const destListings = allListings.filter(l => 
         l.location?.toLowerCase().includes(dest.title.toLowerCase())
       );
-      
-      if (destListings.length === 0) return null;
 
       const prices = destListings
         .map(l => Number(l.price))
@@ -288,10 +286,10 @@ const LandingPage = () => {
       return {
         ...dest,
         image: resolveDestinationImage(dest.title, "", dest.image, destinationImages) || dest.image,
-        subtitle: `Over ${destListings.length} stays and vehicles`,
+        subtitle: destListings.length > 0 ? `Over ${destListings.length} stays and vehicles` : dest.subtitle,
         priceRange: minPrice > 0 ? `Starting ₹${minPrice.toLocaleString()}/night` : dest.priceRange
       };
-    }).filter(Boolean);
+    });
   }, [stays, bikes, cars, hotels, resorts, destinationImages]);
 
   return (

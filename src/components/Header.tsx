@@ -1,6 +1,34 @@
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { Moon, Sun, Menu, User, Heart, X, Home, Car, Bike, Compass, MapPin, ChevronRight, Building, Palmtree, LogOut, LayoutDashboard, Settings, Tag, Info, Phone } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+
+const GoldCoinIcon = ({ className = "h-4 w-4" }: { className?: string }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="10" fill="url(#goldCoinGrad)" stroke="#B45309" strokeWidth="1.5" />
+    <circle cx="12" cy="12" r="7" stroke="#FEF3C7" strokeOpacity="0.75" strokeWidth="1.2" />
+    <path
+      d="M12 7.5V16.5M9.5 10.2C9.5 9.1 10.5 8.5 12 8.5C13.5 8.5 14.3 9.1 14.3 10C14.3 11 13.3 11.4 12 11.7C10.7 12 9.5 12.5 9.5 13.7C9.5 14.8 10.5 15.5 12 15.5C13.5 15.5 14.5 14.8 14.5 13.8"
+      stroke="#78350F"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+    <defs>
+      <linearGradient id="goldCoinGrad" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#FDE68A" />
+        <stop offset="0.5" stopColor="#F59E0B" />
+        <stop offset="1" stopColor="#D97706" />
+      </linearGradient>
+    </defs>
+  </svg>
+);
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/ThemeProvider";
 import { motion, AnimatePresence } from "framer-motion";
@@ -69,6 +97,34 @@ const Header = () => {
   const [role, setRole] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
+
+  const { data: userWallet } = useQuery({
+    queryKey: ["user-wallet-balance", user?.id],
+    queryFn: async () => {
+      if (!user) return null;
+      try {
+        const { error: rpcErr } = await supabase.rpc("expire_due_wallet_credits" as any, {
+          p_user_id: user.id,
+        });
+        if (rpcErr) {
+          await supabase.functions.invoke("expire-wallet-credits");
+        }
+      } catch {
+        /* non-fatal */
+      }
+      const { data, error } = await supabase
+        .from("wallets")
+        .select("id, balance")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error && error.code !== "PGRST116") throw error;
+      return data || { id: null, balance: 0 };
+    },
+    enabled: !!user,
+    staleTime: 30 * 1000,
+  });
+
+  const wingCreditsBalance = Number(userWallet?.balance ?? 0);
 
 
 
@@ -168,60 +224,81 @@ const Header = () => {
               </Button>
 
               {user ? (
-                <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="gap-2 rounded-full p-1 pr-1 md:pr-3 hover:bg-muted/60 transition-all">
-                      <Avatar className="h-8 w-8 border border-border">
-                        <AvatarImage src={profile?.profile_image || user?.user_metadata?.avatar_url || ""} />
-                        <AvatarFallback className="bg-primary/10 text-primary-text text-xs">
-                          {avatarLetter || <User className="h-4 w-4" />}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="hidden md:inline text-sm font-medium text-foreground max-w-[100px] truncate">
-                        {displayName}
-                      </span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="z-[100] w-56 mt-1 rounded-xl shadow-xl border-border/50 backdrop-blur-md">
-                    <DropdownMenuLabel className="font-normal">
-                      <div className="flex flex-col space-y-1">
-                        <p className="text-sm font-semibold leading-none text-foreground">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <Link
+                    to="/profile/wallet"
+                    aria-label={`Balance ₹${wingCreditsBalance.toLocaleString("en-IN")}`}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 dark:bg-amber-400/15 border border-amber-500/30 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors shrink-0"
+                  >
+                    <GoldCoinIcon className="h-4 w-4 shrink-0" />
+                    <span className="tabular-nums">₹{wingCreditsBalance.toLocaleString("en-IN")}</span>
+                  </Link>
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" className="gap-2 rounded-full p-1 pr-1 md:pr-3 hover:bg-muted/60 transition-all">
+                        <Avatar className="h-8 w-8 border border-border">
+                          <AvatarImage src={profile?.profile_image || user?.user_metadata?.avatar_url || ""} />
+                          <AvatarFallback className="bg-primary/10 text-primary-text text-xs">
+                            {avatarLetter || <User className="h-4 w-4" />}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="hidden md:inline text-sm font-medium text-foreground max-w-[100px] truncate">
                           {displayName}
-                        </p>
-                        <p className="text-xs leading-none text-muted-foreground truncate">
-                          {displaySubtitle}
-                        </p>
-                      </div>
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
-                      <Link to="/profile" className="flex w-full items-center">
-                        <User className="mr-2 h-4 w-4" />
-                        <span>My Profile</span>
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
-                      <Link to={role === "host" || role === "admin" ? "/host/dashboard" : "/profile/bookings"} className="flex w-full items-center">
-                        <LayoutDashboard className="mr-2 h-4 w-4" />
-                        <span>Dashboard</span>
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
-                      <Link to="/profile/security" className="flex w-full items-center">
-                        <Settings className="mr-2 h-4 w-4" />
-                        <span>Settings</span>
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={handleSignOut}
-                      className="rounded-lg cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-                    >
-                      <LogOut className="mr-2 h-4 w-4" />
-                      <span>Log out</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                        </span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="z-[100] w-56 mt-1 rounded-xl shadow-xl border-border/50 backdrop-blur-md">
+                      <DropdownMenuLabel className="font-normal">
+                        <div className="flex flex-col space-y-1">
+                          <p className="text-sm font-semibold leading-none text-foreground">
+                            {displayName}
+                          </p>
+                          <p className="text-xs leading-none text-muted-foreground truncate">
+                            {displaySubtitle}
+                          </p>
+                        </div>
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
+                        <Link to="/profile/wallet" className="flex w-full items-center justify-between">
+                          <span className="flex items-center">
+                            <GoldCoinIcon className="mr-2 h-4 w-4 shrink-0" />
+                            <span>Wallet</span>
+                          </span>
+                          <span className="text-xs font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                            ₹{wingCreditsBalance.toLocaleString("en-IN")}
+                          </span>
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
+                        <Link to="/profile" className="flex w-full items-center">
+                          <User className="mr-2 h-4 w-4" />
+                          <span>My Profile</span>
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
+                        <Link to={role === "host" || role === "admin" ? "/host/dashboard" : "/profile/bookings"} className="flex w-full items-center">
+                          <LayoutDashboard className="mr-2 h-4 w-4" />
+                          <span>Dashboard</span>
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
+                        <Link to="/profile/security" className="flex w-full items-center">
+                          <Settings className="mr-2 h-4 w-4" />
+                          <span>Settings</span>
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={handleSignOut}
+                        className="rounded-lg cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+                      >
+                        <LogOut className="mr-2 h-4 w-4" />
+                        <span>Log out</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               ) : (
                 <>
                   <Link to="/auth" className="hidden md:flex">

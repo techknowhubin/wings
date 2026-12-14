@@ -272,6 +272,7 @@ const App = () =>
             <Route path="/link-in-bio" element={<LinkInBioLanding />} />
             <Route path="/p/:slug" element={<PublicLinkInBio />} />
             <Route path="/destinations" element={<Destinations />} />
+            <Route path="/destinations-all" element={<Destinations showAllUnfiltered />} />
             <Route path="/destinations/:name" element={<DestinationDetail />} />
             <Route path="/offers" element={<Offers />} />
             <Route path="/startup-community" element={<StartupCommunity />} />

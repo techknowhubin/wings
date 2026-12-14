@@ -403,11 +403,11 @@ const OutstationCabs = () => {
       />
 
       <main className="flex-grow flex flex-col">
-        <ExperiencesSection />
         <CabPackagesHomeSection />
+        <ExperiencesSection />
         <LocalAirportCabsSection showAutomatedCalculator={false} />
         <div className="pt-2 md:pt-16">
-          <CabFareSection showAutomatedCalculator={false} useLiveCalculator={true} />
+          <CabFareSection showAutomatedCalculator={false} useLiveCalculator={true} initialVisibleCount={6} />
         </div>
       </main>
 

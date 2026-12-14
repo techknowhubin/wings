@@ -2073,9 +2073,9 @@ export default function CabPackageDetail() {
                       );
                     })}
                   </div>
-                  {/* Pickup Location + Days side-by-side */}
-                  <div className="grid grid-cols-12 gap-1.5 items-center">
-                    <div className="col-span-8 sm:col-span-9 rounded-xl border border-border px-2 py-0.5 bg-background">
+                  {/* Pickup Location (flex-1) + Fixed-Width Days */}
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex-1 min-w-0 h-9 flex items-center [&>div]:w-full rounded-md border border-border px-2 bg-background">
                       <LocationAutocomplete
                         label=""
                         value={pickupText}
@@ -2091,8 +2091,8 @@ export default function CabPackageDetail() {
                         }}
                       />
                     </div>
-                    <div className="col-span-4 sm:col-span-3">
-                      <div className="flex items-stretch h-9 rounded-xl border border-[#005445]/25 dark:border-[#E5F76D]/30 bg-background overflow-hidden">
+                    <div className="w-[104px] shrink-0">
+                      <div className="flex items-center justify-between h-9 px-1.5 rounded-md border border-border bg-background gap-1">
                         <button
                           type="button"
                           disabled={days <= minRequiredDays}
@@ -2100,7 +2100,7 @@ export default function CabPackageDetail() {
                             setCustomReturnTime(null);
                             setDays((d) => Math.max(minRequiredDays, d - 1));
                           }}
-                          className="w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-r border-[#003d32] flex items-center justify-center transition-colors disabled:opacity-35 shrink-0"
+                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors disabled:opacity-35 shrink-0"
                           title={
                             days <= minRequiredDays
                               ? `Minimum ${minRequiredDays}D required (max ${maxDriverKmPerDay} km/day)`
@@ -2110,7 +2110,7 @@ export default function CabPackageDetail() {
                         >
                           <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
-                        <span className="flex-1 flex items-center justify-center text-sm font-extrabold text-foreground tabular-nums">
+                        <span className="flex-1 text-center text-sm font-extrabold text-foreground tabular-nums">
                           {days}D
                         </span>
                         <button
@@ -2119,7 +2119,7 @@ export default function CabPackageDetail() {
                             setCustomReturnTime(null);
                             setDays((d) => Math.min(15, d + 1));
                           }}
-                          className="w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-l border-[#003d32] flex items-center justify-center transition-colors shrink-0"
+                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
                           title="Increase days"
                           aria-label="Increase days"
                         >
@@ -2129,9 +2129,9 @@ export default function CabPackageDetail() {
                     </div>
                   </div>
 
-                  {/* Optimized Pickup Date, Pickup Time & Pax Row */}
-                  <div className="grid grid-cols-12 gap-1.5 items-end pt-0.5">
-                    <div className="col-span-4 sm:col-span-5 space-y-0.5">
+                  {/* Optimized Pickup Date (flex-1), Pickup Time (flex-1) & Fixed-Width Pax */}
+                  <div className="flex items-end gap-1.5 pt-0.5">
+                    <div className="flex-1 min-w-0 space-y-0.5">
                       <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pickup Date
                       </span>
@@ -2143,14 +2143,14 @@ export default function CabPackageDetail() {
                         }}
                         minDate={minCabBookingDateObj}
                         placeholder="Date"
-                        className="h-9 text-xs sm:text-sm font-extrabold px-1.5 sm:px-2 rounded-xl"
+                        className="h-9 text-xs sm:text-sm font-extrabold px-1.5 sm:px-2 rounded-md"
                       />
                     </div>
-                    <div className="col-span-4 space-y-0.5">
+                    <div className="flex-1 min-w-0 space-y-0.5">
                       <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pickup Time
                       </span>
-                      <div className="h-9 px-1.5 sm:px-2 rounded-xl border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
+                      <div className="h-9 px-1.5 sm:px-2 rounded-md border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
                         <CabTimeSlotPicker
                           value={pickupTime}
                           onChange={(t) => {
@@ -2163,26 +2163,26 @@ export default function CabPackageDetail() {
                         />
                       </div>
                     </div>
-                    <div className="col-span-4 sm:col-span-3 space-y-0.5">
+                    <div className="w-[104px] shrink-0 space-y-0.5">
                       <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                         Pax
                       </span>
-                      <div className="flex items-stretch h-9 rounded-xl border border-[#005445]/25 dark:border-[#E5F76D]/30 bg-background overflow-hidden">
+                      <div className="flex items-center justify-between h-9 px-1.5 rounded-md border border-border bg-background gap-1">
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.max(1, t - 1))}
-                          className="w-6 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-r border-[#003d32] flex items-center justify-center transition-colors shrink-0"
+                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
                           aria-label="Decrease passengers"
                         >
                           <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
-                        <span className="flex-1 min-w-[26px] flex items-center justify-center text-sm font-extrabold text-foreground tabular-nums">
+                        <span className="flex-1 text-center text-sm font-extrabold text-foreground tabular-nums">
                           {travellers}
                         </span>
                         <button
                           type="button"
                           onClick={() => setTravellers((t) => Math.min(25, t + 1))}
-                          className="w-6 sm:w-8 h-full bg-[#005445] hover:bg-[#004438] text-[#E5F76D] border-l border-[#003d32] flex items-center justify-center transition-colors shrink-0"
+                          className="h-6 w-6 rounded-full bg-[#005445]/10 hover:bg-[#005445] text-[#005445] hover:text-[#E5F76D] dark:bg-white/10 dark:text-[#E5F76D] dark:hover:bg-[#E5F76D] dark:hover:text-[#005445] flex items-center justify-center transition-colors shrink-0"
                           aria-label="Increase passengers"
                         >
                           <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -2211,14 +2211,14 @@ export default function CabPackageDetail() {
                             }
                           }}
                           placeholder="Return Date"
-                          className="h-9 text-xs sm:text-sm font-extrabold px-2 rounded-xl"
+                          className="h-9 text-xs sm:text-sm font-extrabold px-2 rounded-md"
                         />
                       </div>
                       <div className="col-span-5 space-y-0.5">
                         <span className="block text-[10px] font-bold text-muted-foreground leading-none">
                           Return Time
                         </span>
-                        <div className="h-9 px-2 rounded-xl border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
+                        <div className="h-9 px-2 rounded-md border border-border bg-background flex items-center [&_button]:text-xs [&_button]:sm:text-sm [&_button]:font-extrabold [&_input]:text-xs [&_input]:sm:text-sm [&_input]:font-extrabold">
                           <CabTimeSlotPicker
                             value={customReturnTime || estimatedReturnInfo.returnTime24}
                             onChange={setCustomReturnTime}

@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PasswordStrengthMeter } from "@/components/PasswordStrengthMeter";
-import { getUserReferralCode, clearUserReferral } from "@/lib/referral";
+import { getUserReferralCode, clearUserReferral, getOrCreateVisitorToken } from "@/lib/referral";
 import { updateProfile } from "@/lib/supabase-helpers";
 
 /* ─── validation ─── */
@@ -631,6 +631,13 @@ const Auth = () => {
         inWaCustomFlowRef.current = true;
         setShowWaPostOtp(true);
       }
+      if ((data as any)?.is_new_user && (data as any)?.user?.id) {
+        (supabase as any).rpc('bind_partner_attribution_to_user', {
+          p_visitor_token: getOrCreateVisitorToken(),
+          p_user_id: (data as any).user.id,
+          p_is_new_signup: true,
+        }).then(() => {}).catch(() => {});
+      }
       if (isHostSignupPath && !(data as any)?.is_new_user && (data as any)?.user?.id) {
         const { data: existingRoles } = await supabase
           .from('user_roles')
@@ -1065,6 +1072,14 @@ const Auth = () => {
       const userExists = data?.user && data.user.identities && data.user.identities.length === 0;
       if (userExists) {
         throw new Error("User already exists with this email");
+      }
+
+      if (data?.user?.id) {
+        (supabase as any).rpc('bind_partner_attribution_to_user', {
+          p_visitor_token: getOrCreateVisitorToken(),
+          p_user_id: data.user.id,
+          p_is_new_signup: true,
+        }).then(() => {}).catch(() => {});
       }
 
       // Clear WING referral code now that it's been passed to signup metadata

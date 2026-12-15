@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getReferralCode } from "@/lib/referral";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useListings";
 import { WingPassModal } from "@/components/flock/WingPassModal";
@@ -225,6 +226,7 @@ export default function FlockDetail() {
           body: {
             action: "verify-payment",
             flockId: flock.id,
+            referral_code: getReferralCode() || undefined,
             ...paymentRes,
           },
         });

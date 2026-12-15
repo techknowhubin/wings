@@ -243,42 +243,93 @@ Deno.serve(async (req) => {
       },
     });
 
-    // ── Referral tracking (non-fatal) ─────────────────────────
-    if (referral_code && updatedBooking) {
-      try {
-        // Resolve partner from the referral code (backend-only lookup)
+    // ── Referral tracking (non-fatal, 30-day + cross-device + fraud check) ──
+    try {
+      let effectiveRefCode = typeof referral_code === "string" ? referral_code.trim().toUpperCase() : "";
+      if (!effectiveRefCode && updatedBooking?.user_id) {
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("partner_referral_code, partner_referral_expires_at")
+          .eq("id", updatedBooking.user_id)
+          .maybeSingle();
+        if (prof?.partner_referral_code && prof?.partner_referral_expires_at && new Date(prof.partner_referral_expires_at) > new Date()) {
+          effectiveRefCode = String(prof.partner_referral_code).trim().toUpperCase();
+        }
+      }
+
+      if (effectiveRefCode && updatedBooking) {
         const { data: partner } = await admin
-          .from("hub_partners")
-          .select("id, commission_rate, is_active, total_referrals, total_revenue, total_commission")
-          .or(`qr_tracking_id.eq.${referral_code},referral_id.eq.${referral_code}`)
+          .from("referral_partners")
+          .select("id, commission_rate, is_active, total_referrals, total_revenue, total_commission, partner_phone, partner_email, owner_user_id")
+          .or(`qr_tracking_id.eq.${effectiveRefCode},referral_id.eq.${effectiveRefCode}`)
           .eq("is_active", true)
           .maybeSingle();
 
         if (partner) {
           const amount     = updatedBooking.total_price ?? 0;
-          const pct        = partner.commission_rate ?? 5;
+          const pct        = partner.commission_rate ?? 2.5;
           const commission = Math.round((amount * pct / 100) * 100) / 100;
 
-          await admin.from("referral_transactions").insert({
-            booking_id,
-            user_id:             updatedBooking.user_id,
-            partner_id:          partner.id,
-            referral_code,
-            booking_amount:      amount,
-            commission_percentage: pct,
-            payment_status:      "completed",
-          });
+          // Self-referral check
+          let isSelfReferral = false;
+          if (partner.owner_user_id && partner.owner_user_id === updatedBooking.user_id) {
+            isSelfReferral = true;
+          } else if (updatedBooking.user_id) {
+            const { data: custProf } = await admin
+              .from("profiles")
+              .select("phone")
+              .eq("id", updatedBooking.user_id)
+              .maybeSingle();
+            const norm = (v?: string | null) => (v || "").replace(/[^0-9]/g, "").slice(-10);
+            if (norm(custProf?.phone) && norm(custProf?.phone) === norm(partner.partner_phone)) {
+              isSelfReferral = true;
+            }
+          }
 
-          await admin.from("hub_partners").update({
+          const { data: txRow } = await admin.from("referral_transactions").insert({
+            booking_id,
+            user_id:               updatedBooking.user_id,
+            partner_id:            partner.id,
+            referral_code:         effectiveRefCode,
+            booking_amount:        amount,
+            commission_percentage: pct,
+            payment_status:        "completed",
+            approval_status:       "pending",
+            fraud_flag:            isSelfReferral,
+            fraud_reason:          isSelfReferral ? "self_referral" : null,
+            booking_source:        updatedBooking.listing_type || "bookings",
+          }).select("id").maybeSingle();
+
+          if (isSelfReferral && txRow?.id) {
+            await admin.from("referral_fraud_flags").insert({
+              partner_id:     partner.id,
+              transaction_id: txRow.id,
+              user_id:        updatedBooking.user_id,
+              flag_type:      "self_referral",
+              severity:       "high",
+              details:        `Customer matched partner contact/owner on booking ${booking_id}`,
+            });
+          }
+
+          await admin.from("partner_registrations")
+            .update({
+              has_booked:       true,
+              first_booking_id: booking_id,
+              first_booked_at:  new Date().toISOString(),
+            })
+            .eq("user_id", updatedBooking.user_id)
+            .eq("has_booked", false);
+
+          await admin.from("referral_partners").update({
             total_referrals:  (partner.total_referrals  ?? 0) + 1,
             total_revenue:    (partner.total_revenue    ?? 0) + amount,
             total_commission: (partner.total_commission ?? 0) + commission,
             updated_at:       new Date().toISOString(),
           }).eq("id", partner.id);
         }
-      } catch (refErr) {
-        console.error("[Referral] Non-fatal error:", refErr);
       }
+    } catch (refErr) {
+      console.error("[Referral] Non-fatal error:", refErr);
     }
 
     // ── Coupon redemption (non-fatal) ─────────────────────────

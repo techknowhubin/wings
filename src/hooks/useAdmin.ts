@@ -1174,7 +1174,7 @@ export function useHubPartners(search?: string) {
     queryFn: async () => {
       try {
         let query = supabase
-          .from('hub_partners' as any)
+          .from('referral_partners' as any)
           .select('*')
           .order('created_at', { ascending: false });
         if (search) {
@@ -1192,7 +1192,7 @@ export function useCreateHubPartner() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (hub: Record<string, any>) => {
-      const { data, error } = await supabase.from('hub_partners' as any).insert(hub).select().single();
+      const { data, error } = await supabase.from('referral_partners' as any).insert(hub).select().single();
       if (error) throw error;
       return data;
     },
@@ -1205,7 +1205,7 @@ export function useUpdateHubPartner() {
   return useMutation({
     mutationFn: async ({ id, ...fields }: Record<string, any>) => {
       const { error } = await supabase
-        .from('hub_partners' as any)
+        .from('referral_partners' as any)
         .update({ ...fields, updated_at: new Date().toISOString() })
         .eq('id', id);
       if (error) throw error;
@@ -1218,7 +1218,7 @@ export function useToggleHubStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
-      const { error } = await supabase.from('hub_partners' as any).update({ is_active: isActive, updated_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await supabase.from('referral_partners' as any).update({ is_active: isActive, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'hubs'] }),
@@ -1229,7 +1229,7 @@ export function useDeleteHubPartner() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('hub_partners' as any).delete().eq('id', id);
+      const { error } = await supabase.from('referral_partners' as any).delete().eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -1263,37 +1263,273 @@ export function useHubAnalytics() {
     queryKey: ['admin', 'hub-analytics'],
     queryFn: async () => {
       try {
-        const [{ data: partners }, { data: transactions }] = await Promise.all([
-          supabase.from('hub_partners' as any).select('id, is_active'),
-          supabase.from('referral_transactions' as any).select('commission_amount, booking_amount, payment_status, created_at'),
+        const [{ data: partners }, { data: transactions }, { data: regs }, { data: flags }] = await Promise.all([
+          supabase.from('referral_partners' as any).select('id, is_active, qr_scans, channel'),
+          supabase.from('referral_transactions' as any).select('commission_amount, booking_amount, payment_status, approval_status, created_at'),
+          supabase.from('partner_registrations' as any).select('id, has_booked, partner_id'),
+          supabase.from('referral_fraud_flags' as any).select('id, status'),
         ]);
 
-        const totalPartners = (partners ?? []).length;
-        const activePartners = (partners ?? []).filter((p: any) => p.is_active).length;
-        const txList = (transactions ?? []) as any[];
-        const completedTx = txList.filter((t) => t.payment_status === 'completed');
-        const totalReferralBookings = txList.length;
-        const totalReferralRevenue = completedTx.reduce((s: number, t: any) => s + Number(t.booking_amount ?? 0), 0);
-        const totalCommissionPaid = completedTx.reduce((s: number, t: any) => s + Number(t.commission_amount ?? 0), 0);
+        const partnerList = (partners ?? []) as any[];
+        const totalPartners = partnerList.length;
+        const activePartners = partnerList.filter((p) => p.is_active).length;
+        const offlinePartners = partnerList.filter((p) => (p.channel ?? 'offline') === 'offline').length;
+        const onlinePartners = partnerList.filter((p) => p.channel === 'online').length;
+        const totalScans = partnerList.reduce((s, p) => s + Number(p.qr_scans ?? 0), 0);
 
-        // Monthly breakdown (last 6 months)
+        const txList = (transactions ?? []) as any[];
+        const validTx = txList.filter((t) => t.payment_status === 'completed' && t.approval_status !== 'reversed');
+        const totalReferralBookings = validTx.length;
+        const totalReferralRevenue = validTx.reduce((s, t) => s + Number(t.booking_amount ?? 0), 0);
+        const totalCommissionEarned = validTx.reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+        const pendingCommission = validTx
+          .filter((t) => !t.approval_status || t.approval_status === 'pending')
+          .reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+        const approvedCommission = validTx
+          .filter((t) => t.approval_status === 'approved')
+          .reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+        const paidCommission = validTx
+          .filter((t) => t.approval_status === 'paid')
+          .reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+
+        const regList = (regs ?? []) as any[];
+        const totalRegistrations = regList.length;
+        const convertedRegistrations = regList.filter((r) => r.has_booked).length;
+        const openFraudFlags = ((flags ?? []) as any[]).filter((f) => f.status === 'open').length;
+
         const now = new Date();
         const monthly = Array.from({ length: 6 }, (_, i) => {
           const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
           const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
-          const count = txList.filter((t: any) => {
+          const count = validTx.filter((t) => {
             const td = new Date(t.created_at);
             return td.getMonth() === d.getMonth() && td.getFullYear() === d.getFullYear();
           }).length;
           return { label, count };
         });
 
-        return { totalPartners, activePartners, totalReferralBookings, totalReferralRevenue, totalCommissionPaid, monthly };
+        return {
+          totalPartners,
+          activePartners,
+          offlinePartners,
+          onlinePartners,
+          totalScans,
+          totalReferralBookings,
+          totalReferralRevenue,
+          totalCommissionPaid: paidCommission,
+          totalCommissionEarned,
+          pendingCommission,
+          approvedCommission,
+          paidCommission,
+          totalRegistrations,
+          convertedRegistrations,
+          openFraudFlags,
+          monthly,
+        };
       } catch {
-        return { totalPartners: 0, activePartners: 0, totalReferralBookings: 0, totalReferralRevenue: 0, totalCommissionPaid: 0, monthly: [] };
+        return {
+          totalPartners: 0,
+          activePartners: 0,
+          offlinePartners: 0,
+          onlinePartners: 0,
+          totalScans: 0,
+          totalReferralBookings: 0,
+          totalReferralRevenue: 0,
+          totalCommissionPaid: 0,
+          totalCommissionEarned: 0,
+          pendingCommission: 0,
+          approvedCommission: 0,
+          paidCommission: 0,
+          totalRegistrations: 0,
+          convertedRegistrations: 0,
+          openFraudFlags: 0,
+          monthly: [],
+        };
       }
     },
-    staleTime: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+export function useReferralCommissionRules() {
+  return useQuery({
+    queryKey: ['admin', 'referral-commission-rules'],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from('referral_commission_rules')
+        .select('*')
+        .order('channel', { ascending: true });
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+}
+
+export function useUpdateReferralCommissionRule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ partner_type, ...fields }: Record<string, any>) => {
+      const { error } = await (supabase as any)
+        .from('referral_commission_rules')
+        .update({ ...fields, updated_at: new Date().toISOString() })
+        .eq('partner_type', partner_type);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'referral-commission-rules'] }),
+  });
+}
+
+export function useAllReferralTransactions() {
+  return useQuery({
+    queryKey: ['admin', 'all-referral-tx'],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from('referral_transactions')
+        .select('*, referral_partners(id, business_name, partner_name, partner_type, referral_id, upi_id)')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+}
+
+export function usePartnerRegistrations() {
+  return useQuery({
+    queryKey: ['admin', 'partner-registrations'],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from('partner_registrations')
+        .select('*, referral_partners(business_name, partner_type, referral_id)')
+        .order('registered_at', { ascending: false })
+        .limit(200);
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+}
+
+export function usePartnerPayoutBatches() {
+  return useQuery({
+    queryKey: ['admin', 'partner-payout-batches'],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from('partner_payout_batches')
+        .select('*, referral_partners(business_name, partner_name, upi_id)')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+}
+
+export function useReferralFraudFlags() {
+  return useQuery({
+    queryKey: ['admin', 'referral-fraud-flags'],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from('referral_fraud_flags')
+        .select('*, referral_partners(business_name, partner_name, referral_id)')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+}
+
+export function useResolveFraudFlag() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status, transactionId }: { id: string; status: 'dismissed' | 'confirmed_fraud'; transactionId?: string | null }) => {
+      const { error } = await (supabase as any)
+        .from('referral_fraud_flags')
+        .update({ status, resolved_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw error;
+      if (status === 'confirmed_fraud' && transactionId) {
+        await (supabase as any).rpc('reverse_referral_commission', {
+          p_tx_id: transactionId,
+          p_reason: 'Confirmed referral fraud',
+        });
+      }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'referral-fraud-flags'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'all-referral-tx'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'hub-analytics'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'hubs'] });
+    },
+  });
+}
+
+export function useApproveReferralCommissions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (txIds: string[]) => {
+      const { error } = await (supabase as any).rpc('approve_referral_commissions', { p_tx_ids: txIds });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'all-referral-tx'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'hub-analytics'] });
+    },
+  });
+}
+
+export function useCreatePartnerPayout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ partnerId, txIds, method, reference, notes }: { partnerId: string; txIds: string[]; method: string; reference?: string; notes?: string }) => {
+      const { data, error } = await (supabase as any).rpc('create_partner_payout', {
+        p_partner_id: partnerId,
+        p_tx_ids: txIds,
+        p_method: method,
+        p_reference: reference || null,
+        p_notes: notes || null,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'all-referral-tx'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'partner-payout-batches'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'hub-analytics'] });
+    },
+  });
+}
+
+export function useReverseReferralCommission() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ txId, reason }: { txId: string; reason: string }) => {
+      const { error } = await (supabase as any).rpc('reverse_referral_commission', {
+        p_tx_id: txId,
+        p_reason: reason,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'all-referral-tx'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'hub-analytics'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'hubs'] });
+    },
+  });
+}
+
+export function useRenewPartnerCode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ partnerId, days = 30, newCode }: { partnerId: string; days?: number; newCode?: string }) => {
+      const { error } = await (supabase as any).rpc('renew_partner_code', {
+        p_partner_id: partnerId,
+        p_days: days,
+        p_new_code: newCode || null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'hubs'] }),
   });
 }
 
@@ -1301,7 +1537,7 @@ export function useValidateReferralCode() {
   return useMutation({
     mutationFn: async (code: string) => {
       const { data, error } = await supabase
-        .from('hub_partners' as any)
+        .from('referral_partners' as any)
         .select('id, business_name, partner_name, commission_rate, is_active, referral_id')
         .eq('referral_id', code.trim().toUpperCase())
         .maybeSingle();

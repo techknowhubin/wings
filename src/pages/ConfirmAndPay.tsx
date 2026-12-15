@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import type { BookingDetails } from "@/types/booking";
 import type { CouponOffer } from "@/lib/discounts";
-import { getReferralCode, clearReferral } from "@/lib/referral";
+import { getReferralCode } from "@/lib/referral";
 
 import { createNotification } from "@/lib/supabase-helpers";
 import LocationAutocomplete, { LocationData } from "@/components/LocationAutocomplete";
@@ -1308,7 +1308,6 @@ const ConfirmAndPay = () => {
             orderNumberConfig
           );
 
-          clearReferral();
           toast.success("Booking confirmed securely!");
           setIsProcessing(false);
           navigate("/booking-confirmation", {

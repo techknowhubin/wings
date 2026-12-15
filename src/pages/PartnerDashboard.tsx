@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { QRCodeCanvas } from 'qrcode.react';
-import { buildReferralLink } from '@/lib/referral';
 import { format } from 'date-fns';
 import {
   TrendingUp, Users, IndianRupee, Clock, Copy, Download,
-  QrCode, CheckCircle2, AlertCircle, BarChart3,
+  QrCode, CheckCircle2, AlertCircle, BarChart3, Printer, MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DynamicLogo } from '@/components/DynamicLogo';
+import { PARTNER_TYPE_MAP, buildReferralLink } from '@/lib/referral';
+import { QRPosterModal } from '@/components/admin/QRPosterModal';
 
 interface HubPartner {
   id: string;
@@ -19,7 +20,8 @@ interface HubPartner {
   partner_email: string;
   city: string;
   state: string;
-  hub_type: string;
+  hub_type?: string;
+  partner_type?: string;
   commission_rate: number;
   referral_id: string;
   referral_link: string;
@@ -29,6 +31,12 @@ interface HubPartner {
   is_active: boolean;
   created_at: string;
   qr_scans?: number;
+  upi_id?: string | null;
+  maps_url?: string | null;
+  channel?: string | null;
+  placement_type?: string | null;
+  creator_handle?: string | null;
+  show_registrations_override?: boolean | null;
 }
 
 interface Transaction {
@@ -37,22 +45,17 @@ interface Transaction {
   commission_amount: number;
   commission_percentage: number;
   payment_status: string;
+  approval_status?: string;
+  booking_source?: string;
   created_at: string;
   bookings: { listing_type: string; start_date: string; base_amount: number; gst_amount: number; total_price: number } | null;
 }
 
-const TYPE_LABEL: Record<string, string> = {
-  franchise:   'Franchise',
-  hub:         'Hub',
-  collaborator:'Hub',
-  restaurant:  'Chai Point / Restaurant',
-  cab_driver:  'Cab Driver',
-};
-
-const STATUS_STYLE: Record<string, { bg: string; icon: typeof CheckCircle2; label: string }> = {
-  completed: { bg: 'bg-green-100 text-green-700',  icon: CheckCircle2, label: 'Paid' },
-  pending:   { bg: 'bg-amber-100 text-amber-700',  icon: Clock,        label: 'Pending' },
-  refunded:  { bg: 'bg-red-100 text-red-700',      icon: AlertCircle,  label: 'Refunded' },
+const APPROVAL_STYLE: Record<string, { bg: string; icon: typeof CheckCircle2; label: string }> = {
+  paid:     { bg: 'bg-green-100 text-green-700',  icon: CheckCircle2, label: 'Paid' },
+  approved: { bg: 'bg-blue-100 text-blue-700',    icon: CheckCircle2, label: 'Approved' },
+  pending:  { bg: 'bg-amber-100 text-amber-700',  icon: Clock,        label: 'Pending' },
+  reversed: { bg: 'bg-red-100 text-red-700',      icon: AlertCircle,  label: 'Reversed' },
 };
 
 function downloadQR(referralId: string) {
@@ -70,8 +73,10 @@ export default function PartnerDashboard() {
   const lookupKey = partnerId || referralId;
   const [partner, setPartner] = useState<HubPartner | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [payouts, setPayouts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [posterOpen, setPosterOpen] = useState(false);
 
   const referralLink = partner
     ? (partner.referral_link || buildReferralLink(partner.referral_id))
@@ -89,7 +94,7 @@ export default function PartnerDashboard() {
 
       if (isUuid) {
         const { data: byId } = await (supabase as any)
-          .from('hub_partners')
+          .from('referral_partners')
           .select('*')
           .eq('id', lookupKey)
           .maybeSingle();
@@ -101,7 +106,7 @@ export default function PartnerDashboard() {
 
         // Try referral_id first, then fall back to qr_tracking_id for older partners
         const { data: byReferralId } = await (supabase as any)
-          .from('hub_partners')
+          .from('referral_partners')
           .select('*')
           .eq('referral_id', code)
           .maybeSingle();
@@ -110,7 +115,7 @@ export default function PartnerDashboard() {
           hub = byReferralId;
         } else {
           const { data: byQrId } = await (supabase as any)
-            .from('hub_partners')
+            .from('referral_partners')
             .select('*')
             .eq('qr_tracking_id', code)
             .maybeSingle();
@@ -121,14 +126,23 @@ export default function PartnerDashboard() {
       if (!hub) { setNotFound(true); setLoading(false); return; }
       setPartner(hub);
 
-      const { data: txns } = await (supabase as any)
-        .from('referral_transactions')
-        .select('id, booking_amount, commission_amount, commission_percentage, payment_status, created_at, bookings(listing_type, start_date, base_amount, gst_amount, total_price)')
-        .eq('partner_id', hub.id)
-        .order('created_at', { ascending: false })
-        .limit(50);
+      const [{ data: txns }, { data: batchRows }] = await Promise.all([
+        (supabase as any)
+          .from('referral_transactions')
+          .select('id, booking_amount, commission_amount, commission_percentage, payment_status, approval_status, booking_source, created_at, bookings(listing_type, start_date, base_amount, gst_amount, total_price)')
+          .eq('partner_id', hub.id)
+          .order('created_at', { ascending: false })
+          .limit(50),
+        (supabase as any)
+          .from('partner_payout_batches')
+          .select('id, amount, transaction_count, payout_method, payout_reference, paid_at')
+          .eq('partner_id', hub.id)
+          .order('paid_at', { ascending: false })
+          .limit(20),
+      ]);
 
       setTransactions(txns ?? []);
+      setPayouts(batchRows ?? []);
       setLoading(false);
     }
 
@@ -156,17 +170,19 @@ export default function PartnerDashboard() {
     );
   }
 
-  const totalEarned    = transactions.reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
-  const pendingAmount  = transactions.filter(t => t.payment_status === 'pending').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
-  const paidAmount     = transactions.filter(t => t.payment_status === 'completed').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
-  const totalBookings  = transactions.length;
+  const validTx        = transactions.filter(t => t.approval_status !== 'reversed' && t.payment_status !== 'refunded');
+  const totalEarned    = validTx.reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+  const pendingAmount  = validTx.filter(t => !t.approval_status || t.approval_status === 'pending').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+  const approvedAmount = validTx.filter(t => t.approval_status === 'approved').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+  const paidAmount     = validTx.filter(t => t.approval_status === 'paid').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+  const totalBookings  = validTx.length;
 
-  const totalBaseRevenue = transactions.reduce((s, t) => s + Number(t.bookings?.base_amount ?? t.booking_amount), 0);
-  const totalGstCollected = transactions.reduce((s, t) => s + Number(t.bookings?.gst_amount ?? 0), 0);
+  const totalBaseRevenue = validTx.reduce((s, t) => s + Number(t.bookings?.base_amount ?? t.booking_amount), 0);
+  const totalGstCollected = validTx.reduce((s, t) => s + Number(t.bookings?.gst_amount ?? 0), 0);
 
   const stats = [
     { label: 'QR Scans',        value: partner.qr_scans ?? 0, icon: QrCode,        color: 'text-indigo-600 bg-indigo-50', suffix: '' },
-    { label: 'Total Referrals', value: totalBookings, icon: Users,       color: 'text-blue-600 bg-blue-50',   suffix: '' },
+    { label: 'Total Bookings',  value: totalBookings, icon: Users,       color: 'text-blue-600 bg-blue-50',   suffix: '' },
     { label: 'Revenue (Before GST)', value: totalBaseRevenue.toFixed(0), icon: BarChart3, color: 'text-purple-600 bg-purple-50', prefix: '₹' },
     { label: 'GST Collected',   value: totalGstCollected.toFixed(0), icon: TrendingUp, color: 'text-orange-600 bg-orange-50', prefix: '₹' },
     { label: 'Total Revenue',   value: (totalBaseRevenue + totalGstCollected).toFixed(0), icon: BarChart3, color: 'text-emerald-600 bg-emerald-50', prefix: '₹' },
@@ -175,13 +191,20 @@ export default function PartnerDashboard() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top bar */}
-      <header className="bg-[#005445] text-white px-6 py-4 flex items-center justify-between">
-        <Link to="/">
-          <DynamicLogo />
-        </Link>
-        <div className="text-right">
-          <p className="text-xs text-white/60">Partner Portal</p>
-          <p className="text-sm font-semibold">{partner.business_name}</p>
+      <header className="bg-[#005445] text-white border-b border-white/10 sticky top-0 z-30 shadow-sm">
+        <div className="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
+          <Link to="/" className="flex items-center gap-3 shrink-0">
+            <DynamicLogo forceTheme="dark" darkHeightClass="h-7 sm:h-8" />
+          </Link>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="hidden sm:inline-flex items-center rounded-full bg-[#E5F76D] text-[#005445] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+              Partner Portal
+            </span>
+            <div className="text-right min-w-0">
+              <p className="text-sm font-bold text-white truncate">{partner.business_name}</p>
+              <p className="text-[11px] font-mono text-white/75 truncate">{partner.referral_id}</p>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -196,12 +219,26 @@ export default function PartnerDashboard() {
                 {partner.is_active ? 'Active' : 'Inactive'}
               </span>
             </div>
-            <p className="text-sm text-gray-500">{partner.partner_name} · {partner.city}{partner.state ? `, ${partner.state}` : ''}</p>
-            <p className="text-xs text-gray-400 mt-0.5">{TYPE_LABEL[partner.hub_type] ?? partner.hub_type} · {partner.commission_rate}% commission per booking</p>
+            <p className="text-sm text-gray-500 flex flex-wrap items-center gap-1.5">
+              <span>{partner.partner_name}{partner.partner_phone ? ` · ${partner.partner_phone}` : ''} · {partner.city}{partner.state ? `, ${partner.state}` : ''}</span>
+              {partner.maps_url && (
+                <a href={partner.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-[#005445] underline">
+                  <MapPin className="h-3 w-3" /> Map
+                </a>
+              )}
+            </p>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {PARTNER_TYPE_MAP[partner.partner_type ?? partner.hub_type ?? '']?.label ?? partner.partner_type ?? partner.hub_type}
+              {partner.placement_type ? ` · ${partner.placement_type}` : ''}
+              {partner.creator_handle ? ` · ${partner.creator_handle}` : ''}
+              {` · ${partner.commission_rate}% commission per booking`}
+            </p>
           </div>
-          <div className="text-sm text-gray-500">
+          <div className="text-sm text-gray-500 text-left sm:text-right">
             <p>Partner since {format(new Date(partner.created_at), 'MMM yyyy')}</p>
-            <p className="font-mono text-xs mt-0.5 text-gray-400">{partner.referral_id}</p>
+            <p className="font-mono text-xs mt-0.5 text-gray-400">
+              {partner.referral_id}
+            </p>
           </div>
         </div>
 
@@ -243,16 +280,22 @@ export default function PartnerDashboard() {
             <p className="text-xs text-gray-500 text-center mb-4">
               Display this QR at your location. Every customer who scans it and books on Xplorwing earns you <span className="font-semibold text-[#005445]">{partner.commission_rate}% commission</span>.
             </p>
-            <div className="flex gap-2 w-full">
+            <div className="flex flex-wrap gap-2 w-full">
               <button
                 onClick={() => { downloadQR(partner.referral_id); toast.success('QR downloaded!'); }}
-                className="flex-1 flex items-center justify-center gap-2 py-2 bg-[#005445] text-white text-sm font-medium rounded-xl hover:bg-[#005445]/90 transition"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 bg-[#005445] text-white text-xs sm:text-sm font-medium rounded-xl hover:bg-[#005445]/90 transition"
               >
-                <Download className="h-4 w-4" /> Download QR
+                <Download className="h-4 w-4" /> PNG
+              </button>
+              <button
+                onClick={() => setPosterOpen(true)}
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 bg-[#E5F76D] text-[#005445] text-xs sm:text-sm font-bold rounded-xl hover:opacity-90 transition"
+              >
+                <Printer className="h-4 w-4" /> Poster
               </button>
               <button
                 onClick={() => { navigator.clipboard.writeText(referralLink); toast.success('Referral link copied!'); }}
-                className="flex-1 flex items-center justify-center gap-2 py-2 border border-gray-200 text-gray-700 text-sm font-medium rounded-xl hover:bg-gray-50 transition"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 border border-gray-200 text-gray-700 text-xs sm:text-sm font-medium rounded-xl hover:bg-gray-50 transition"
               >
                 <Copy className="h-4 w-4" /> Copy Link
               </button>
@@ -268,8 +311,9 @@ export default function PartnerDashboard() {
             <div className="space-y-3 mb-6">
               {[
                 { label: 'Total commission earned', value: totalEarned, color: 'text-gray-900' },
+                { label: 'Pending approval',        value: pendingAmount, color: 'text-amber-600' },
+                { label: 'Approved (ready for payout)', value: approvedAmount, color: 'text-blue-600' },
                 { label: 'Paid out',                value: paidAmount,  color: 'text-green-600' },
-                { label: 'Pending payment',         value: pendingAmount, color: 'text-amber-600' },
               ].map(row => (
                 <div key={row.label} className="flex items-center justify-between py-2 border-b border-gray-50">
                   <span className="text-sm text-gray-600">{row.label}</span>
@@ -303,7 +347,7 @@ export default function PartnerDashboard() {
           ) : (
             <div className="divide-y divide-gray-50">
               {transactions.map(tx => {
-                const st = STATUS_STYLE[tx.payment_status] ?? STATUS_STYLE['pending'];
+                const st = APPROVAL_STYLE[tx.approval_status || (tx.payment_status === 'refunded' ? 'reversed' : 'pending')] ?? APPROVAL_STYLE['pending'];
                 const Icon = st.icon;
                 return (
                   <div key={tx.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50 transition">
@@ -313,7 +357,7 @@ export default function PartnerDashboard() {
                       </div>
                       <div>
                         <p className="text-sm font-semibold text-gray-800 capitalize">
-                          {tx.bookings?.listing_type?.replace('_', ' ') ?? 'Booking'}
+                          {(tx.bookings?.listing_type ?? tx.booking_source ?? 'Booking').replace('_', ' ')}
                         </p>
                         <p className="text-xs text-gray-400">
                           {format(new Date(tx.created_at), 'dd MMM yyyy, hh:mm a')}
@@ -339,10 +383,35 @@ export default function PartnerDashboard() {
           )}
         </div>
 
+        {/* Payout Settlements */}
+        {payouts.length > 0 && (
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-100">
+              <h2 className="text-base font-semibold text-gray-800">Payout Settlements</h2>
+              <p className="text-xs text-gray-400 mt-0.5">Completed commission payouts sent to your account</p>
+            </div>
+            <div className="divide-y divide-gray-50">
+              {payouts.map((p: any) => (
+                <div key={p.id} className="px-6 py-3.5 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-800 uppercase">{p.payout_method || 'UPI'}</p>
+                    <p className="text-xs text-gray-400">
+                      {format(new Date(p.paid_at), 'dd MMM yyyy')} · {p.transaction_count} booking{p.transaction_count === 1 ? '' : 's'}
+                      {p.payout_reference ? ` · Ref: ${p.payout_reference}` : ''}
+                    </p>
+                  </div>
+                  <span className="text-sm font-bold text-green-700">₹{Number(p.amount).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <p className="text-center text-xs text-gray-400 pb-4">
           Questions about your commissions? Contact us at <a href="mailto:hello@xplorwing.com" className="underline">hello@xplorwing.com</a>
         </p>
       </main>
+      <QRPosterModal partner={partner} open={posterOpen} onClose={() => setPosterOpen(false)} />
     </div>
   );
 }

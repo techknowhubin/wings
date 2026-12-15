@@ -240,6 +240,92 @@ Deno.serve(async (req) => {
         await admin.rpc("issue_creator_flock_reward", { p_flock_id: flockId, p_stage: "confirm" });
       }
 
+      // Partner referral tracking (non-fatal, 30-day + cross-device + fraud check)
+      try {
+        let effectiveRefCode = typeof body?.referral_code === "string" ? body.referral_code.trim().toUpperCase() : "";
+        if (!effectiveRefCode && caller.id) {
+          const { data: prof } = await admin
+            .from("profiles")
+            .select("partner_referral_code, partner_referral_expires_at")
+            .eq("id", caller.id)
+            .maybeSingle();
+          if (prof?.partner_referral_code && prof?.partner_referral_expires_at && new Date(prof.partner_referral_expires_at) > new Date()) {
+            effectiveRefCode = String(prof.partner_referral_code).trim().toUpperCase();
+          }
+        }
+
+        if (effectiveRefCode && paidAmount > 0) {
+          const { data: partner } = await admin
+            .from("referral_partners")
+            .select("id, commission_rate, is_active, total_referrals, total_revenue, total_commission, partner_phone, owner_user_id")
+            .or(`qr_tracking_id.eq.${effectiveRefCode},referral_id.eq.${effectiveRefCode}`)
+            .eq("is_active", true)
+            .maybeSingle();
+
+          if (partner) {
+            const pct = Number(partner.commission_rate ?? 2.5);
+            const commission = Math.round((paidAmount * pct / 100) * 100) / 100;
+
+            let isSelfReferral = false;
+            if (partner.owner_user_id && partner.owner_user_id === caller.id) {
+              isSelfReferral = true;
+            } else {
+              const { data: custProf } = await admin
+                .from("profiles")
+                .select("phone")
+                .eq("id", caller.id)
+                .maybeSingle();
+              const norm = (v?: string | null) => (v || "").replace(/[^0-9]/g, "").slice(-10);
+              if (norm(custProf?.phone) && norm(custProf?.phone) === norm(partner.partner_phone)) {
+                isSelfReferral = true;
+              }
+            }
+
+            const { data: txRow } = await admin.from("referral_transactions").insert({
+              booking_id: null,
+              user_id: caller.id,
+              partner_id: partner.id,
+              referral_code: effectiveRefCode,
+              booking_amount: paidAmount,
+              commission_percentage: pct,
+              payment_status: "completed",
+              approval_status: "pending",
+              fraud_flag: isSelfReferral,
+              fraud_reason: isSelfReferral ? "self_referral" : null,
+              booking_source: "flock",
+            }).select("id").maybeSingle();
+
+            if (isSelfReferral && txRow?.id) {
+              await admin.from("referral_fraud_flags").insert({
+                partner_id: partner.id,
+                transaction_id: txRow.id,
+                user_id: caller.id,
+                flag_type: "self_referral",
+                severity: "high",
+                details: `Customer matched partner contact/owner on flock ${flockId}`,
+              });
+            }
+
+            await admin.from("partner_registrations")
+              .update({
+                has_booked: true,
+                first_booked_at: new Date().toISOString(),
+              })
+              .eq("user_id", caller.id)
+              .eq("has_booked", false);
+
+            await admin.from("referral_partners").update({
+              total_referrals: (partner.total_referrals ?? 0) + 1,
+              total_revenue: (partner.total_revenue ?? 0) + paidAmount,
+              total_commission: (partner.total_commission ?? 0) + commission,
+              updated_at: new Date().toISOString(),
+            }).eq("id", partner.id);
+          }
+        }
+      } catch (refErr) {
+        console.error("[flock-payment] Referral tracking failed (non-fatal):", refErr);
+      }
+
       return json({ success: true, paidAmount });
     }
 

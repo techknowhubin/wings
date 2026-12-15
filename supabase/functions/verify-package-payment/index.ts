@@ -39,6 +39,7 @@ Deno.serve(async (req) => {
       booking_id,
       used_wing_credits,
       amount_paid,
+      referral_code,
     } = await req.json();
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !booking_id) {
@@ -189,6 +190,94 @@ Deno.serve(async (req) => {
       wingCreditsEarned = Number(earnedData || 0);
     } catch (earnErr) {
       console.error("[verify-package-payment] Wing credits award failed (non-fatal):", earnErr);
+    }
+
+    // Partner referral tracking (non-fatal, 30-day + cross-device + fraud check)
+    try {
+      let effectiveRefCode = typeof referral_code === "string" ? referral_code.trim().toUpperCase() : "";
+      if (!effectiveRefCode && booking.user_id) {
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("partner_referral_code, partner_referral_expires_at")
+          .eq("id", booking.user_id)
+          .maybeSingle();
+        if (prof?.partner_referral_code && prof?.partner_referral_expires_at && new Date(prof.partner_referral_expires_at) > new Date()) {
+          effectiveRefCode = String(prof.partner_referral_code).trim().toUpperCase();
+        }
+      }
+
+      if (effectiveRefCode) {
+        const { data: partner } = await admin
+          .from("referral_partners")
+          .select("id, commission_rate, is_active, total_referrals, total_revenue, total_commission, partner_phone, owner_user_id")
+          .or(`qr_tracking_id.eq.${effectiveRefCode},referral_id.eq.${effectiveRefCode}`)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (partner) {
+          const amount     = Number(booking.total_amount ?? 0);
+          const pct        = Number(partner.commission_rate ?? 2.5);
+          const commission = Math.round((amount * pct / 100) * 100) / 100;
+
+          let isSelfReferral = false;
+          if (partner.owner_user_id && partner.owner_user_id === booking.user_id) {
+            isSelfReferral = true;
+          } else if (booking.user_id) {
+            const { data: custProf } = await admin
+              .from("profiles")
+              .select("phone")
+              .eq("id", booking.user_id)
+              .maybeSingle();
+            const norm = (v?: string | null) => (v || "").replace(/[^0-9]/g, "").slice(-10);
+            if (norm(custProf?.phone) && norm(custProf?.phone) === norm(partner.partner_phone)) {
+              isSelfReferral = true;
+            }
+          }
+
+          const { data: txRow } = await admin.from("referral_transactions").insert({
+            booking_id:            null,
+            user_id:               booking.user_id,
+            partner_id:            partner.id,
+            referral_code:         effectiveRefCode,
+            booking_amount:        amount,
+            commission_percentage: pct,
+            payment_status:        "completed",
+            approval_status:       "pending",
+            fraud_flag:            isSelfReferral,
+            fraud_reason:          isSelfReferral ? "self_referral" : null,
+            booking_source:        "package_bookings",
+          }).select("id").maybeSingle();
+
+          if (isSelfReferral && txRow?.id) {
+            await admin.from("referral_fraud_flags").insert({
+              partner_id:     partner.id,
+              transaction_id: txRow.id,
+              user_id:        booking.user_id,
+              flag_type:      "self_referral",
+              severity:       "high",
+              details:        `Customer matched partner contact/owner on package booking ${booking_id}`,
+            });
+          }
+
+          await admin.from("partner_registrations")
+            .update({
+              has_booked:       true,
+              first_booking_id: booking_id,
+              first_booked_at:  new Date().toISOString(),
+            })
+            .eq("user_id", booking.user_id)
+            .eq("has_booked", false);
+
+          await admin.from("referral_partners").update({
+            total_referrals:  (partner.total_referrals  ?? 0) + 1,
+            total_revenue:    (partner.total_revenue    ?? 0) + amount,
+            total_commission: (partner.total_commission ?? 0) + commission,
+            updated_at:       new Date().toISOString(),
+          }).eq("id", partner.id);
+        }
+      }
+    } catch (refErr) {
+      console.error("[verify-package-payment] Referral tracking failed (non-fatal):", refErr);
     }
 
     return json({ success: true, booking: updated, wing_credits_earned: wingCreditsEarned });

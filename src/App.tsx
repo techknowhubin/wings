@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom";
 import { useEffect } from "react";
 import { HelmetProvider } from "react-helmet-async";
-import { captureReferral } from "@/lib/referral";
+import { captureReferral, getOrCreateVisitorToken, getReferralCode, isPartnerReferralCode } from "@/lib/referral";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { AuthProvider } from "./contexts/AuthContext";
 import { CookieConsentProvider } from "./contexts/CookieConsentContext";
@@ -159,26 +159,77 @@ import HubBookingsPackages from "./pages/HubPartner/Packages/HubBookings";
 
 const queryClient = new QueryClient();
 
-// Captures ?ref=HUB-XXXXXXXX from any page and stores in localStorage/cookie
+// Captures ?ref=CODE from any page, stores 30-day last-touch cookie, and records server attribution
 function ReferralCapture() {
   const [params] = useSearchParams();
   useEffect(() => {
     const ref = params.get('ref');
-    if (ref) {
-      captureReferral(ref);
-      
-      // Increment the QR scan count safely inside an async wrapper
-      const trackScan = async () => {
-        try {
-          const { error } = await supabase.rpc('increment_partner_qr_scans_by_code', { ref_code: ref });
-          if (error) console.error('Error tracking QR scan:', error);
-        } catch (err) {
-          console.error('Exception tracking QR scan:', err);
+    if (!ref) return;
+
+    captureReferral(ref);
+    const clean = ref.trim().toUpperCase();
+    if (!isPartnerReferralCode(clean)) return;
+
+    const trackScan = async () => {
+      try {
+        const visitorToken = getOrCreateVisitorToken();
+        const { data: sessionData } = await supabase.auth.getSession();
+        const userId = sessionData?.session?.user?.id ?? null;
+
+        const { data: attrData, error } = await (supabase as any).rpc('record_partner_attribution', {
+          p_code: clean,
+          p_visitor_token: visitorToken,
+          p_user_id: userId,
+          p_landing_path: window.location.pathname + window.location.search,
+          p_count_scan: true,
+        });
+        if (attrData?.ok && attrData?.window_days) {
+          captureReferral(clean, Number(attrData.window_days));
         }
-      };
-      trackScan();
-    }
+        if (error) {
+          // Backwards-compatible fallback if migration hasn't been applied yet
+          await supabase.rpc('increment_partner_qr_scans_by_code', { ref_code: clean });
+        }
+      } catch (err) {
+        console.error('Exception tracking referral attribution:', err);
+      }
+    };
+    trackScan();
   }, [params]);
+  return null;
+}
+
+// Binds anonymous 30-day partner attribution to authenticated user for cross-device support
+function ReferralAuthSync() {
+  useEffect(() => {
+    const syncUserAttribution = async (userId: string | null) => {
+      if (!userId) return;
+      try {
+        const visitorToken = getOrCreateVisitorToken();
+        const { data } = await (supabase as any).rpc('bind_partner_attribution_to_user', {
+          p_visitor_token: visitorToken,
+          p_user_id: userId,
+          p_is_new_signup: false,
+        });
+        if (data?.ok && data?.referral_code && !getReferralCode()) {
+          captureReferral(data.referral_code);
+        }
+      } catch {
+        // Non-fatal if RPC is not yet deployed
+      }
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      syncUserAttribution(data?.session?.user?.id ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session?.user?.id) {
+        syncUserAttribution(session.user.id);
+      }
+    });
+    return () => sub?.subscription?.unsubscribe();
+  }, []);
   return null;
 }
 
@@ -199,6 +250,7 @@ const App = () =>
           <ScrollToTop />
           <TrafficTracker />
           <ReferralCapture />
+          <ReferralAuthSync />
           <AuthRedirectHandler />
           <CitySelectionModal />
           <SEOSchema />

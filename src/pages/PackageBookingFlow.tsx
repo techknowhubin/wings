@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { fetchOrderNumberConfig, formatOrderNumber } from "@/lib/orderNumber";
+import { getReferralCode } from "@/lib/referral";
 
 type BookingState = {
   selectedPackages: any[];
@@ -400,6 +401,7 @@ export default function PackageBookingFlow() {
             booking_id:          booking.id,
             used_wing_credits:   wingCreditsDiscountAmount,
             amount_paid:         finalPayable,
+            referral_code:       getReferralCode() || undefined,
           },
         });
         if (freeErr) throw new Error(freeErr.message || "Failed to confirm booking");
@@ -472,6 +474,7 @@ export default function PackageBookingFlow() {
                 booking_id:          booking.id,
                 used_wing_credits:   wingCreditsDiscountAmount,
                 amount_paid:         finalPayable,
+                referral_code:       getReferralCode() || undefined,
               },
             });
             if (verifyErr) throw new Error(verifyErr.message || "Payment verification failed");

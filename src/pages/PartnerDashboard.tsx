@@ -11,6 +11,12 @@ import { toast } from 'sonner';
 import { DynamicLogo } from '@/components/DynamicLogo';
 import { PARTNER_TYPE_MAP, buildReferralLink } from '@/lib/referral';
 import { QRPosterModal } from '@/components/admin/QRPosterModal';
+import {
+  REFERRAL_DEMO_UPDATED_EVENT,
+  isPartnerMarkedDemo,
+  loadDemoPartnerIds,
+  loadReferralDemoState,
+} from '@/lib/referralDemoData';
 
 interface HubPartner {
   id: string;
@@ -48,7 +54,7 @@ interface Transaction {
   approval_status?: string;
   booking_source?: string;
   created_at: string;
-  bookings: { listing_type: string; start_date: string; base_amount: number; gst_amount: number; total_price: number } | null;
+  bookings: { listing_type: string; start_date: string; base_amount: number; gst_amount: number; total_price: number; discount_amount?: number; used_wing_credits?: number; fare_value?: number; wing_credits_used?: number } | null;
 }
 
 const APPROVAL_STYLE: Record<string, { bg: string; icon: typeof CheckCircle2; label: string }> = {
@@ -77,6 +83,14 @@ export default function PartnerDashboard() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
+  const [isDemoHub, setIsDemoHub] = useState(false);
+  const [demoOverview, setDemoOverview] = useState<{
+    scans: number;
+    bookings: number;
+    revenue: number;
+    paidCommission: number;
+    pendingCommission: number;
+  } | null>(null);
 
   const referralLink = partner
     ? (partner.referral_link || buildReferralLink(partner.referral_id))
@@ -124,12 +138,76 @@ export default function PartnerDashboard() {
       }
 
       if (!hub) { setNotFound(true); setLoading(false); return; }
+
+      const demoFlag = isPartnerMarkedDemo(hub, loadDemoPartnerIds());
+      setIsDemoHub(demoFlag);
+
+      if (demoFlag) {
+        const applyDemo = () => {
+          const demo = loadReferralDemoState();
+          setPartner({
+            ...hub,
+            commission_rate: demo.commissionRate,
+            qr_scans: demo.scans,
+            total_referrals: demo.bookings,
+            total_revenue: demo.revenue,
+            total_commission: demo.paidCommission + demo.pendingCommission,
+          });
+          setDemoOverview({
+            scans: demo.scans,
+            bookings: demo.bookings,
+            revenue: demo.revenue,
+            paidCommission: demo.paidCommission,
+            pendingCommission: demo.pendingCommission,
+          });
+          setTransactions(
+            demo.transactions.map((tx, idx) => {
+              const netExclGst = Math.round(tx.bookingAmount / 1.05);
+              const netCommission = Math.round(((netExclGst * demo.commissionRate) / 100) * 100) / 100;
+              return {
+                id: tx.id,
+                booking_amount: netExclGst,
+                commission_amount: netCommission,
+                commission_percentage: demo.commissionRate,
+                payment_status: tx.status === 'paid' ? 'paid' : 'completed',
+                approval_status: tx.status,
+                booking_source: tx.category,
+                created_at: new Date(Date.now() - idx * 86400_000).toISOString(),
+                bookings: {
+                  listing_type: `${tx.category} (${tx.routeOrPackage})`,
+                  start_date: new Date().toISOString(),
+                  base_amount: netExclGst,
+                  gst_amount: tx.bookingAmount - netExclGst,
+                  total_price: tx.bookingAmount,
+                  fare_value: tx.fareValue ?? tx.bookingAmount,
+                  wing_credits_used: tx.wingCreditsUsed ?? Math.max(0, (tx.fareValue ?? tx.bookingAmount) - tx.bookingAmount),
+                },
+              };
+            })
+          );
+          setPayouts([
+            {
+              id: 'demo-payout-1',
+              amount: demo.paidCommission,
+              transaction_count: Math.max(1, Math.round(demo.bookings * 0.7)),
+              payout_method: 'upi',
+              payout_reference: 'DEMO-UTR-88421',
+              paid_at: new Date().toISOString(),
+            },
+          ]);
+        };
+        applyDemo();
+        setLoading(false);
+        return;
+      }
+
+      setDemoOverview(null);
       setPartner(hub);
 
       const [{ data: txns }, { data: batchRows }] = await Promise.all([
         (supabase as any)
           .from('referral_transactions')
-          .select('id, booking_amount, commission_amount, commission_percentage, payment_status, approval_status, booking_source, created_at, bookings(listing_type, start_date, base_amount, gst_amount, total_price)')
+          .select('id, booking_amount, commission_amount, commission_percentage, payment_status, approval_status, booking_source, created_at, bookings(listing_type, start_date, base_amount, gst_amount, total_price, discount_amount, used_wing_credits)')
           .eq('partner_id', hub.id)
           .order('created_at', { ascending: false })
           .limit(50),
@@ -171,21 +249,27 @@ export default function PartnerDashboard() {
   }
 
   const validTx        = transactions.filter(t => t.approval_status !== 'reversed' && t.payment_status !== 'refunded');
-  const totalEarned    = validTx.reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
-  const pendingAmount  = validTx.filter(t => !t.approval_status || t.approval_status === 'pending').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+  const txEarned       = validTx.reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
+  const txPending      = validTx.filter(t => !t.approval_status || t.approval_status === 'pending').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
   const approvedAmount = validTx.filter(t => t.approval_status === 'approved').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
-  const paidAmount     = validTx.filter(t => t.approval_status === 'paid').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
-  const totalBookings  = validTx.length;
+  const txPaid         = validTx.filter(t => t.approval_status === 'paid').reduce((s, t) => s + Number(t.commission_amount ?? 0), 0);
 
-  const totalBaseRevenue = validTx.reduce((s, t) => s + Number(t.bookings?.base_amount ?? t.booking_amount), 0);
-  const totalGstCollected = validTx.reduce((s, t) => s + Number(t.bookings?.gst_amount ?? 0), 0);
+  const totalEarned    = isDemoHub && demoOverview ? (demoOverview.paidCommission + demoOverview.pendingCommission) : txEarned;
+  const pendingAmount  = isDemoHub && demoOverview ? demoOverview.pendingCommission : txPending;
+  const paidAmount     = isDemoHub && demoOverview ? demoOverview.paidCommission : txPaid;
+  const totalBookings  = isDemoHub && demoOverview ? demoOverview.bookings : validTx.length;
+
+  const txBaseRevenue     = validTx.reduce((s, t) => s + Math.max(0, Number(t.bookings?.total_price ?? t.booking_amount) - Number(t.bookings?.gst_amount ?? 0)), 0);
+  const txGstCollected    = validTx.reduce((s, t) => s + Number(t.bookings?.gst_amount ?? 0), 0);
+  const totalRevenueShown = isDemoHub && demoOverview ? demoOverview.revenue : (txBaseRevenue + txGstCollected);
+  const totalBaseRevenue  = isDemoHub && demoOverview ? Math.round(demoOverview.revenue / 1.05) : txBaseRevenue;
 
   const stats = [
-    { label: 'QR Scans',        value: partner.qr_scans ?? 0, icon: QrCode,        color: 'text-indigo-600 bg-indigo-50', suffix: '' },
-    { label: 'Total Bookings',  value: totalBookings, icon: Users,       color: 'text-blue-600 bg-blue-50',   suffix: '' },
-    { label: 'Revenue (Before GST)', value: totalBaseRevenue.toFixed(0), icon: BarChart3, color: 'text-purple-600 bg-purple-50', prefix: '₹' },
-    { label: 'GST Collected',   value: totalGstCollected.toFixed(0), icon: TrendingUp, color: 'text-orange-600 bg-orange-50', prefix: '₹' },
-    { label: 'Total Revenue',   value: (totalBaseRevenue + totalGstCollected).toFixed(0), icon: BarChart3, color: 'text-emerald-600 bg-emerald-50', prefix: '₹' },
+    { label: 'QR Scans',        value: (partner.qr_scans ?? 0).toLocaleString('en-IN'), icon: QrCode,        color: 'text-indigo-600 bg-indigo-50', suffix: '' },
+    { label: 'Total Bookings',  value: totalBookings.toLocaleString('en-IN'), icon: Users,       color: 'text-blue-600 bg-blue-50',   suffix: '' },
+    { label: 'Net Paid (Excl. GST)', value: Math.round(totalBaseRevenue).toLocaleString('en-IN'), icon: BarChart3, color: 'text-purple-600 bg-purple-50', prefix: '₹' },
+    { label: 'Total Paid',      value: Math.round(totalRevenueShown).toLocaleString('en-IN'), icon: BarChart3, color: 'text-slate-700 bg-slate-100', prefix: '₹' },
+    { label: 'Commission Earned', value: totalEarned.toLocaleString('en-IN', { maximumFractionDigits: 2 }), icon: IndianRupee, color: 'text-emerald-700 bg-emerald-50', prefix: '₹' },
   ];
 
   return (
@@ -197,6 +281,11 @@ export default function PartnerDashboard() {
             <DynamicLogo forceTheme="dark" darkHeightClass="h-7 sm:h-8" />
           </Link>
           <div className="flex items-center gap-2.5 min-w-0">
+            {isDemoHub && (
+              <span className="inline-flex items-center rounded-full bg-amber-500 text-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+                DEMO
+              </span>
+            )}
             <span className="hidden sm:inline-flex items-center rounded-full bg-[#E5F76D] text-[#005445] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shrink-0">
               Partner Portal
             </span>
@@ -325,7 +414,7 @@ export default function PartnerDashboard() {
             <div className="p-4 bg-[#005445]/5 rounded-xl border border-[#005445]/10">
               <p className="text-xs text-[#005445] font-semibold mb-1">How it works</p>
               <p className="text-xs text-gray-600 leading-relaxed">
-                When a customer scans your QR code and completes a booking on Xplorwing, you earn <strong>{partner.commission_rate}%</strong> of the booking amount. Commissions are reviewed and paid out periodically by the Xplorwing team.
+                When a customer scans your QR code and completes a booking on Xplorwing, you earn <strong>{partner.commission_rate}%</strong> commission strictly on the <strong>net amount actually paid</strong> by the customer (after subtracting GST, promo discounts, and Wing Credits). Commissions are reviewed and paid out periodically by the Xplorwing team.
               </p>
             </div>
           </div>
@@ -345,40 +434,83 @@ export default function PartnerDashboard() {
               <p className="text-xs text-gray-400 mt-1">Share your QR code to start earning commissions.</p>
             </div>
           ) : (
-            <div className="divide-y divide-gray-50">
-              {transactions.map(tx => {
-                const st = APPROVAL_STYLE[tx.approval_status || (tx.payment_status === 'refunded' ? 'reversed' : 'pending')] ?? APPROVAL_STYLE['pending'];
-                const Icon = st.icon;
-                return (
-                  <div key={tx.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50 transition">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-xl bg-[#005445]/8 flex items-center justify-center shrink-0">
-                        <TrendingUp className="h-4 w-4 text-[#005445]" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-800 capitalize">
-                          {(tx.bookings?.listing_type ?? tx.booking_source ?? 'Booking').replace('_', ' ')}
-                        </p>
-                        <p className="text-xs text-gray-400">
-                          {format(new Date(tx.created_at), 'dd MMM yyyy, hh:mm a')}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-gray-900">₹{Number(tx.bookings?.total_price ?? tx.booking_amount).toFixed(0)}</p>
-                      {tx.bookings?.gst_amount ? (
-                        <p className="text-[10px] text-gray-500">Includes ₹{Number(tx.bookings.gst_amount).toFixed(0)} GST</p>
-                      ) : null}
-                      <p className="text-xs text-green-600 font-medium">+₹{Number(tx.commission_amount).toFixed(2)} ({tx.commission_percentage}%)</p>
-                    </div>
-
-                    <span className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 ${st.bg}`}>
-                      <Icon className="h-3 w-3" />{st.label}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-100 bg-gray-50/70 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                    <th className="px-6 py-3">Booking / Service</th>
+                    <th className="px-4 py-3 text-right">Fare Value</th>
+                    <th className="px-4 py-3 text-right">Credits / Disc.</th>
+                    <th className="px-4 py-3 text-right">Customer Paid</th>
+                    <th className="px-4 py-3 text-right">Net (After GST &amp; Discounts)</th>
+                    <th className="px-4 py-3 text-right">Commission Earned</th>
+                    <th className="px-6 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {transactions.map(tx => {
+                    const st = APPROVAL_STYLE[tx.approval_status || (tx.payment_status === 'refunded' ? 'reversed' : 'pending')] ?? APPROVAL_STYLE['pending'];
+                    const Icon = st.icon;
+                    const grossPaid = Number(tx.bookings?.total_price ?? tx.booking_amount);
+                    const fareVal = Number(
+                      tx.bookings?.fare_value ??
+                      ((tx.bookings?.base_amount || tx.bookings?.gst_amount)
+                        ? Number(tx.bookings?.base_amount ?? 0) + Number(tx.bookings?.gst_amount ?? 0)
+                        : grossPaid)
+                    );
+                    const creditsUsed = Number(
+                      tx.bookings?.wing_credits_used ??
+                      ((Number(tx.bookings?.used_wing_credits ?? 0) + Number(tx.bookings?.discount_amount ?? 0)) ||
+                        Math.max(0, fareVal - grossPaid))
+                    );
+                    const netPaid = Math.max(0, grossPaid - Number(tx.bookings?.gst_amount ?? 0));
+                    return (
+                      <tr key={tx.id} className="hover:bg-gray-50/80 transition">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="h-9 w-9 rounded-xl bg-[#005445]/8 flex items-center justify-center shrink-0">
+                              <TrendingUp className="h-4 w-4 text-[#005445]" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-gray-800 capitalize">
+                                {(tx.bookings?.listing_type ?? tx.booking_source ?? 'Booking').replace('_', ' ')}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                {format(new Date(tx.created_at), 'dd MMM yyyy, hh:mm a')}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-right text-sm text-gray-500">
+                          ₹{fareVal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </td>
+                        <td className="px-4 py-4 text-right text-sm text-amber-600 font-medium">
+                          {creditsUsed > 0 ? `-₹${creditsUsed.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}
+                        </td>
+                        <td className="px-4 py-4 text-right text-sm font-medium text-gray-700">
+                          ₹{grossPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </td>
+                        <td className="px-4 py-4 text-right text-sm font-semibold text-gray-900">
+                          ₹{netPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </td>
+                        <td className="px-4 py-4 text-right">
+                          <span className="text-sm font-bold text-emerald-700">
+                            +₹{Number(tx.commission_amount).toFixed(2)}
+                          </span>
+                          <span className="block text-[10px] text-gray-400">
+                            {tx.commission_percentage}% on net
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium ${st.bg}`}>
+                            <Icon className="h-3 w-3" />{st.label}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

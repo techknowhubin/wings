@@ -215,7 +215,8 @@ Deno.serve(async (req) => {
           .maybeSingle();
 
         if (partner) {
-          const amount     = Number(booking.total_amount ?? 0);
+          // Commission is calculated strictly on real money paid excluding GST, discounts & Wing Credits
+          const amount     = Math.max(0, Number(booking.total_amount ?? 0) - Number(booking.gst_amount ?? 0));
           const pct        = Number(partner.commission_rate ?? 2.5);
           const commission = Math.round((amount * pct / 100) * 100) / 100;
 

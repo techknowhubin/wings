@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useHubPartners, useCreateHubPartner, useUpdateHubPartner, useToggleHubStatus,
@@ -34,6 +34,15 @@ import { format, differenceInDays } from 'date-fns';
 import { generatePartnerCode, buildReferralLink, PARTNER_TYPE_MAP } from '@/lib/referral';
 import { QRPosterModal } from '@/components/admin/QRPosterModal';
 import { PartnerOnboardingModal, PartnerFormState } from '@/components/admin/PartnerOnboardingModal';
+import { ReferralDemoTab } from '@/components/admin/ReferralDemoTab';
+import {
+  REFERRAL_DEMO_UPDATED_EVENT,
+  type ReferralDemoState,
+  isPartnerMarkedDemo,
+  loadDemoPartnerIds,
+  loadReferralDemoState,
+  saveDemoPartnerIds,
+} from '@/lib/referralDemoData';
 
 const HUB_TYPE_COLORS: Record<string, string> = {
   food_court:      'bg-orange-100 text-orange-700 border-orange-200',
@@ -124,7 +133,21 @@ function AnalyticsCards() {
 }
 
 // ─── QR Viewer Sheet ──────────────────────────────────────────────────────────
-function QRSheet({ hub, open, onClose, onOpenPoster }: { hub: any; open: boolean; onClose: () => void; onOpenPoster: (h: any) => void }) {
+function QRSheet({
+  hub,
+  open,
+  onClose,
+  onOpenPoster,
+  isDemo = false,
+  demoState,
+}: {
+  hub: any;
+  open: boolean;
+  onClose: () => void;
+  onOpenPoster: (h: any) => void;
+  isDemo?: boolean;
+  demoState?: ReferralDemoState;
+}) {
   const canvasId = `qr-canvas-${hub?.id}`;
   const refId = hub?.referral_id || hub?.qr_tracking_id || '';
   const referralLink = (hub?.referral_link && hub.referral_link.includes('=') && hub.referral_link.split('=')[1])
@@ -177,10 +200,10 @@ function QRSheet({ hub, open, onClose, onOpenPoster }: { hub: any; open: boolean
 
             <div className="grid grid-cols-4 gap-2">
               {[
-                { label: 'Scans', value: hub.qr_scans ?? 0 },
-                { label: 'Bookings', value: hub.total_referrals ?? 0 },
-                { label: 'Revenue', value: `₹${Number(hub.total_revenue ?? 0).toFixed(0)}` },
-                { label: 'Commission', value: `₹${Number(hub.total_commission ?? 0).toFixed(0)}` },
+                { label: 'Scans', value: isDemo && demoState ? demoState.scans : (hub.qr_scans ?? 0) },
+                { label: 'Bookings', value: isDemo && demoState ? demoState.bookings : (hub.total_referrals ?? 0) },
+                { label: 'Revenue', value: `₹${Number(isDemo && demoState ? demoState.revenue : (hub.total_revenue ?? 0)).toLocaleString('en-IN')}` },
+                { label: 'Commission', value: `₹${Number(isDemo && demoState ? (demoState.paidCommission + demoState.pendingCommission) : (hub.total_commission ?? 0)).toLocaleString('en-IN')}` },
               ].map((s) => (
                 <div key={s.label} className="p-2 rounded-xl bg-muted/40 text-center">
                   <p className="text-base font-bold">{s.value}</p>
@@ -223,8 +246,20 @@ function QRSheet({ hub, open, onClose, onOpenPoster }: { hub: any; open: boolean
 }
 
 // ─── Referral History Sheet ───────────────────────────────────────────────────
-function ReferralHistorySheet({ hub, open, onClose }: { hub: any; open: boolean; onClose: () => void }) {
-  const { data: transactions, isLoading } = useReferralTransactions(hub?.id);
+function ReferralHistorySheet({
+  hub,
+  open,
+  onClose,
+  isDemo = false,
+  demoState,
+}: {
+  hub: any;
+  open: boolean;
+  onClose: () => void;
+  isDemo?: boolean;
+  demoState?: ReferralDemoState;
+}) {
+  const { data: transactions, isLoading } = useReferralTransactions(isDemo ? undefined : hub?.id);
 
   const APPROVAL_STYLE: Record<string, string> = {
     pending:  'bg-amber-100 text-amber-700',
@@ -240,7 +275,29 @@ function ReferralHistorySheet({ hub, open, onClose }: { hub: any; open: boolean;
           <SheetTitle>Referral History — {hub?.business_name}</SheetTitle>
         </SheetHeader>
         <div className="mt-6 space-y-3">
-          {isLoading ? (
+          {isDemo && demoState ? (
+            demoState.transactions.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground text-sm">No demo bookings yet.</div>
+            ) : (
+              demoState.transactions.map((tx) => (
+                <div key={tx.id} className="flex items-center justify-between p-4 rounded-xl border bg-card">
+                  <div>
+                    <p className="text-sm font-semibold">
+                      {tx.category} — {tx.customerLabel}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{tx.routeOrPackage} • {tx.dateLabel}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-bold">₹{tx.bookingAmount.toLocaleString('en-IN')}</p>
+                    <p className="text-xs text-green-600 font-medium">+₹{tx.commissionEarned.toLocaleString('en-IN')}</p>
+                  </div>
+                  <Badge variant="outline" className={`text-[10px] ml-3 capitalize ${APPROVAL_STYLE[tx.status] ?? ''}`}>
+                    {tx.status}
+                  </Badge>
+                </div>
+              ))
+            )
+          ) : isLoading ? (
             Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-xl" />)
           ) : (transactions ?? []).length === 0 ? (
             <div className="text-center py-12 text-muted-foreground text-sm">No referral bookings yet.</div>
@@ -349,6 +406,22 @@ export default function AdminReferrals() {
   const [payoutModal, setPayoutModal] = useState<{ partnerId: string; partnerName: string; upiId?: string; txIds: string[]; total: number } | null>(null);
   const [payoutMethod, setPayoutMethod] = useState('upi');
   const [payoutRef, setPayoutRef] = useState('');
+  const [demoPartnerIds, setDemoPartnerIds] = useState<string[]>(() => loadDemoPartnerIds());
+  const [demoState, setDemoState] = useState<ReferralDemoState>(() => loadReferralDemoState());
+
+  useEffect(() => {
+    const syncDemo = () => setDemoState(loadReferralDemoState());
+    window.addEventListener(REFERRAL_DEMO_UPDATED_EVENT, syncDemo);
+    return () => window.removeEventListener(REFERRAL_DEMO_UPDATED_EVENT, syncDemo);
+  }, []);
+
+  const togglePartnerDemoBadge = (id: string) => {
+    setDemoPartnerIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      saveDemoPartnerIds(next);
+      return next;
+    });
+  };
 
   const { data: hubs, isLoading } = useHubPartners(search);
   const { data: analytics } = useHubAnalytics();
@@ -574,6 +647,12 @@ export default function AdminReferrals() {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="demo" className="gap-1.5">
+            Demo &amp; Potential
+            <Badge className="bg-amber-500 text-white border-0 text-[9px] px-1.5 py-0 h-4">
+              PITCH
+            </Badge>
+          </TabsTrigger>
         </TabsList>
 
         {/* ── 1. PARTNERS & CODES ───────────────────────────────────────── */}
@@ -628,16 +707,24 @@ export default function AdminReferrals() {
                       const referralLink = (h.referral_link && h.referral_link.split('=')[1]) ? h.referral_link : buildReferralLink(refId);
                       const daysLeft = h.code_expires_at ? differenceInDays(new Date(h.code_expires_at), new Date()) : null;
                       const isExpired = daysLeft !== null && daysLeft < 0;
+                      const isDemo = isPartnerMarkedDemo(h, demoPartnerIds);
 
                       return (
-                        <TableRow key={h.id}>
+                        <TableRow key={h.id} className={isDemo ? 'bg-amber-50/40 dark:bg-amber-950/10' : ''}>
                           <TableCell>
                             <div className="flex items-center gap-2.5">
                               <div className="h-8 w-8 rounded-lg bg-[#005445]/10 text-[#005445] flex items-center justify-center shrink-0">
                                 {h.channel === 'online' ? <Sparkles className="h-4 w-4" /> : <Building2 className="h-4 w-4" />}
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold whitespace-nowrap">{h.business_name}</p>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="text-sm font-semibold whitespace-nowrap">{h.business_name}</p>
+                                  {isDemo && (
+                                    <Badge className="bg-amber-500 hover:bg-amber-500 text-white border-0 text-[9px] px-1.5 py-0 h-4 shrink-0">
+                                      DEMO
+                                    </Badge>
+                                  )}
+                                </div>
                                 <p className="text-[11px] text-muted-foreground font-mono whitespace-nowrap">{refId || '—'}</p>
                               </div>
                             </div>
@@ -674,10 +761,18 @@ export default function AdminReferrals() {
                             })()}
                           </TableCell>
 
-                          <TableCell className="text-sm font-semibold">{h.commission_rate}%</TableCell>
-                          <TableCell className="text-sm">{h.qr_scans ?? 0}</TableCell>
-                          <TableCell className="text-sm font-medium">{h.total_referrals ?? 0}</TableCell>
-                          <TableCell className="text-sm">₹{Number(h.total_revenue ?? 0).toFixed(0)}</TableCell>
+                          <TableCell className="text-sm font-semibold">
+                            {isDemo ? demoState.commissionRate : h.commission_rate}%
+                          </TableCell>
+                          <TableCell className="text-sm">
+                            {isDemo ? demoState.scans.toLocaleString('en-IN') : (h.qr_scans ?? 0)}
+                          </TableCell>
+                          <TableCell className="text-sm font-medium">
+                            {isDemo ? demoState.bookings.toLocaleString('en-IN') : (h.total_referrals ?? 0)}
+                          </TableCell>
+                          <TableCell className="text-sm">
+                            ₹{Number(isDemo ? demoState.revenue : (h.total_revenue ?? 0)).toLocaleString('en-IN')}
+                          </TableCell>
 
                           <TableCell>
                             {h.onboarding_status === 'draft' ? (
@@ -715,6 +810,15 @@ export default function AdminReferrals() {
                                 onClick={() => toggleMut.mutate({ id: h.id, isActive: !h.is_active })}
                               >
                                 {h.is_active ? <ToggleRight className="h-3.5 w-3.5" /> : <ToggleLeft className="h-3.5 w-3.5" />}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className={`h-7 px-1.5 text-[10px] font-bold ${isDemo ? 'text-amber-600' : 'text-muted-foreground'}`}
+                                title={isDemo ? 'Remove custom Demo tag' : 'Mark as Demo Hub'}
+                                onClick={() => togglePartnerDemoBadge(h.id)}
+                              >
+                                DEMO
                               </Button>
                               <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" title="Delete" onClick={() => setDeleteConfirmId(h.id)}>
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -1079,12 +1183,30 @@ export default function AdminReferrals() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* ── 6. DEMO & CLIENT PITCH POTENTIAL ─────────────────────────────── */}
+        <TabsContent value="demo" className="mt-4">
+          <ReferralDemoTab />
+        </TabsContent>
       </Tabs>
 
       {/* Modals & Sheets */}
-      <QRSheet hub={qrHub} open={!!qrHub} onClose={() => setQrHub(null)} onOpenPoster={(h) => setPosterHub(h)} />
+      <QRSheet
+        hub={qrHub}
+        open={!!qrHub}
+        onClose={() => setQrHub(null)}
+        onOpenPoster={(h) => setPosterHub(h)}
+        isDemo={isPartnerMarkedDemo(qrHub, demoPartnerIds)}
+        demoState={demoState}
+      />
       <QRPosterModal partner={posterHub} open={!!posterHub} onClose={() => setPosterHub(null)} />
-      <ReferralHistorySheet hub={historyHub} open={!!historyHub} onClose={() => setHistoryHub(null)} />
+      <ReferralHistorySheet
+        hub={historyHub}
+        open={!!historyHub}
+        onClose={() => setHistoryHub(null)}
+        isDemo={isPartnerMarkedDemo(historyHub, demoPartnerIds)}
+        demoState={demoState}
+      />
 
       {/* Payout Modal */}
       <Dialog open={!!payoutModal} onOpenChange={(o) => !o && setPayoutModal(null)}>

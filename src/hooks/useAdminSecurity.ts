@@ -122,7 +122,12 @@ async function callAdminAction(
         const text = await cloned.text();
         try {
           const parsed = JSON.parse(text);
-          if (parsed?.error) errMsg = parsed.error;
+          if (parsed?.error) {
+            errMsg =
+              typeof parsed.error === 'string'
+                ? parsed.error
+                : parsed.error?.message || JSON.stringify(parsed.error);
+          }
         } catch {
           if (text) errMsg = text;
         }

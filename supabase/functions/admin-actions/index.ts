@@ -478,20 +478,28 @@ Deno.serve(async (req) => {
           console.warn("[admin-actions] admin_change_user_role RPC failed, using direct fallback:", rpcError.message);
           const { data: existingRoles } = await admin
             .from("user_roles")
-            .select("role")
+            .select("id, role")
             .eq("user_id", userId);
           const oldRole = existingRoles?.[0]?.role ?? null;
 
-          const { error: delErr } = await admin
-            .from("user_roles")
-            .delete()
-            .eq("user_id", userId);
-          if (delErr) throw delErr;
+          if (existingRoles && existingRoles.length > 0) {
+            const keepId = existingRoles[0].id;
+            const { error: updErr } = await admin
+              .from("user_roles")
+              .update({ role: newRole })
+              .eq("id", keepId);
+            if (updErr) throw updErr;
 
-          const { error: insErr } = await admin
-            .from("user_roles")
-            .insert({ user_id: userId, role: newRole });
-          if (insErr) throw insErr;
+            if (existingRoles.length > 1) {
+              const extraIds = existingRoles.slice(1).map((r: { id: string }) => r.id);
+              await admin.from("user_roles").delete().in("id", extraIds);
+            }
+          } else {
+            const { error: insErr } = await admin
+              .from("user_roles")
+              .insert({ user_id: userId, role: newRole });
+            if (insErr) throw insErr;
+          }
 
           await admin.from("profiles").update({ role: newRole }).eq("id", userId);
           await admin.from("users").update({ role: newRole }).eq("id", userId);
@@ -692,16 +700,29 @@ Deno.serve(async (req) => {
         });
         if (rpcError) {
           console.warn("[admin-actions] admin_assign_super_admin RPC failed, using direct fallback:", rpcError.message);
-          const { error: delErr } = await admin
+          const { data: existingRoles } = await admin
             .from("user_roles")
-            .delete()
+            .select("id, role")
             .eq("user_id", userId);
-          if (delErr) throw delErr;
 
-          const { error: insErr } = await admin
-            .from("user_roles")
-            .insert({ user_id: userId, role: "admin" });
-          if (insErr) throw insErr;
+          if (existingRoles && existingRoles.length > 0) {
+            const keepId = existingRoles[0].id;
+            const { error: updErr } = await admin
+              .from("user_roles")
+              .update({ role: "admin" })
+              .eq("id", keepId);
+            if (updErr) throw updErr;
+
+            if (existingRoles.length > 1) {
+              const extraIds = existingRoles.slice(1).map((r: { id: string }) => r.id);
+              await admin.from("user_roles").delete().in("id", extraIds);
+            }
+          } else {
+            const { error: insErr } = await admin
+              .from("user_roles")
+              .insert({ user_id: userId, role: "admin" });
+            if (insErr) throw insErr;
+          }
 
           await admin.from("profiles").update({ role: "admin" }).eq("id", userId);
           await admin.from("users").update({ role: "admin" }).eq("id", userId);

@@ -21,6 +21,7 @@ type ThemeProviderState = {
   toggleTheme: () => void;
   themeConfig: ThemeConfig;
   setThemeConfig: (config: ThemeConfig) => void;
+  isThemeLoaded: boolean;
 };
 
 const initialState: ThemeProviderState = {
@@ -29,6 +30,7 @@ const initialState: ThemeProviderState = {
   toggleTheme: () => null,
   themeConfig: DEFAULT_THEME_CONFIG,
   setThemeConfig: () => null,
+  isThemeLoaded: false,
 };
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
@@ -40,6 +42,13 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps) {
   const [themeConfig, setThemeConfigState] = useState<ThemeConfig>(() => readCachedThemeConfig());
+  const [isThemeLoaded, setIsThemeLoaded] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem("wings_theme_config_v1"));
+    } catch {
+      return false;
+    }
+  });
 
   const [theme, setThemeState] = useState<Theme>(() => {
     const cached = readCachedThemeConfig();
@@ -57,6 +66,7 @@ export function ThemeProvider({
     fetchThemeConfig().then(({ config }) => {
       if (!active) return;
       setThemeConfigState(config);
+      setIsThemeLoaded(true);
       if (!config.allowUserToggle) {
         localStorage.removeItem(storageKey);
         setThemeState(config.defaultMode);
@@ -103,6 +113,7 @@ export function ThemeProvider({
     toggleTheme,
     themeConfig,
     setThemeConfig,
+    isThemeLoaded,
   };
 
   return (

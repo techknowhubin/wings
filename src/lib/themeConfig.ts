@@ -14,6 +14,25 @@ export interface ThemePaletteColors {
   primaryText: string;
 }
 
+export type MarqueeMode = "custom_text" | "coupons";
+export type MarqueeCouponSource = "all" | "experiences" | "other";
+export type MarqueeFontWeight = "normal" | "semibold" | "bold";
+
+export interface MarqueeConfig {
+  mode: MarqueeMode;
+  customText: string;
+  couponSource: MarqueeCouponSource;
+  selectedCouponCodes: string[];
+  excludedCouponCodes: string[];
+  speedSeconds: number;
+  backgroundColor: string;
+  textColor: string;
+  fontWeight: MarqueeFontWeight;
+  italic: boolean;
+  uppercase: boolean;
+  underline: boolean;
+}
+
 export interface ThemeConfig {
   defaultMode: "light" | "dark";
   allowUserToggle: boolean;
@@ -22,7 +41,23 @@ export interface ThemeConfig {
   borderRadiusRem: number;
   light: ThemePaletteColors;
   dark: ThemePaletteColors;
+  marquee?: MarqueeConfig;
 }
+
+export const DEFAULT_MARQUEE_CONFIG: MarqueeConfig = {
+  mode: "custom_text",
+  customText: "STAY. EXPLORE. DISCOVER. EXPERIENCE.",
+  couponSource: "all",
+  selectedCouponCodes: [],
+  excludedCouponCodes: [],
+  speedSeconds: 60,
+  backgroundColor: "",
+  textColor: "",
+  fontWeight: "semibold",
+  italic: false,
+  uppercase: false,
+  underline: false,
+};
 
 export const THEME_FONT_OPTIONS: { label: string; value: string }[] = [
   { label: "Plus Jakarta Sans (Default)", value: "Plus Jakarta Sans" },
@@ -65,6 +100,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
     border: "#164139",
     primaryText: "#d0f056",
   },
+  marquee: DEFAULT_MARQUEE_CONFIG,
 };
 
 export interface ThemePreset {
@@ -447,6 +483,41 @@ export function normalizeThemeConfig(raw: any): ThemeConfig {
         : DEFAULT_THEME_CONFIG.borderRadiusRem,
     light: mergePalette(raw?.light, DEFAULT_THEME_CONFIG.light),
     dark: mergePalette(raw?.dark, DEFAULT_THEME_CONFIG.dark),
+    marquee: {
+      mode: raw?.marquee?.mode === "coupons" ? "coupons" : "custom_text",
+      customText:
+        typeof raw?.marquee?.customText === "string" && raw.marquee.customText.trim()
+          ? raw.marquee.customText
+          : DEFAULT_MARQUEE_CONFIG.customText,
+      couponSource:
+        raw?.marquee?.couponSource === "experiences" || raw?.marquee?.couponSource === "other"
+          ? raw.marquee.couponSource
+          : "all",
+      selectedCouponCodes: Array.isArray(raw?.marquee?.selectedCouponCodes)
+        ? raw.marquee.selectedCouponCodes.filter((c: unknown): c is string => typeof c === "string")
+        : [],
+      excludedCouponCodes: Array.isArray(raw?.marquee?.excludedCouponCodes)
+        ? raw.marquee.excludedCouponCodes.filter((c: unknown): c is string => typeof c === "string")
+        : [],
+      speedSeconds:
+        typeof raw?.marquee?.speedSeconds === "number" &&
+        raw.marquee.speedSeconds >= 10 &&
+        raw.marquee.speedSeconds <= 180
+          ? raw.marquee.speedSeconds
+          : DEFAULT_MARQUEE_CONFIG.speedSeconds,
+      backgroundColor:
+        typeof raw?.marquee?.backgroundColor === "string" ? raw.marquee.backgroundColor : "",
+      textColor: typeof raw?.marquee?.textColor === "string" ? raw.marquee.textColor : "",
+      fontWeight:
+        raw?.marquee?.fontWeight === "normal" ||
+        raw?.marquee?.fontWeight === "bold" ||
+        raw?.marquee?.fontWeight === "semibold"
+          ? raw.marquee.fontWeight
+          : "semibold",
+      italic: Boolean(raw?.marquee?.italic),
+      uppercase: Boolean(raw?.marquee?.uppercase),
+      underline: Boolean(raw?.marquee?.underline),
+    },
   };
 }
 

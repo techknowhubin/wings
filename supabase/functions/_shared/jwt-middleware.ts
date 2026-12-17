@@ -124,11 +124,20 @@ export function makeAdminClient(): SupabaseClient {
  * Set ALLOWED_ORIGIN in Supabase secrets.
  */
 export function getCorsHeaders(requestOrigin?: string): Record<string, string> {
-  const origin = requestOrigin ?? Deno.env.get("ALLOWED_ORIGIN") ?? "*";
+  const configured = Deno.env.get("ALLOWED_ORIGIN");
+  const isLocalOrigin =
+    Boolean(requestOrigin) &&
+    (requestOrigin!.startsWith("http://localhost:") ||
+      requestOrigin!.startsWith("http://127.0.0.1:"));
+  const origin =
+    requestOrigin && (!configured || isLocalOrigin || requestOrigin === configured)
+      ? requestOrigin
+      : (configured ?? "*");
   return {
     "Access-Control-Allow-Origin":  origin,
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-forwarded-for",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-forwarded-for, x-supabase-api-version",
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+    "Vary":                         "Origin",
     "X-Content-Type-Options":       "nosniff",
     "X-Frame-Options":              "DENY",
     "Referrer-Policy":              "strict-origin-when-cross-origin",
@@ -154,7 +163,18 @@ export function errorResponse(err: unknown): Response {
   if (err instanceof ForbiddenError) {
     return jsonResponse({ error: err.message }, 403);
   }
-  const msg = err instanceof Error ? err.message : String(err);
+  let msg = "Unknown server error";
+  if (err instanceof Error) {
+    msg = err.message;
+  } else if (err && typeof err === "object") {
+    const e = err as Record<string, unknown>;
+    const parts = [e.message, e.details, e.hint, e.code].filter(
+      (v): v is string => typeof v === "string" && v.trim().length > 0
+    );
+    msg = parts.length > 0 ? parts.join(" | ") : JSON.stringify(err);
+  } else if (err !== undefined && err !== null) {
+    msg = String(err);
+  }
   console.error("[edge-fn error]", msg);
   return jsonResponse({ error: msg }, 500);
 }

@@ -247,7 +247,7 @@ const OutstationCabs = () => {
       .select("id, title, excerpt, featured_image, published_at, slug, tags, status")
       .eq("status", "published")
       .order("published_at", { ascending: false })
-      .limit(3);
+      .limit(4);
 
     if (error) {
       console.error("[fetchBlogs] Error:", error.message);
@@ -423,7 +423,7 @@ const OutstationCabs = () => {
               Read more <ChevronRight className="h-4 w-4" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {blogs.map((post, index) => (
               <Link key={post.id} to={`/blog/${post.slug}`}>
                 <motion.article

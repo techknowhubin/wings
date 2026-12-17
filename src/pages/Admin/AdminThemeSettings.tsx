@@ -13,26 +13,43 @@ import { useTheme } from '@/components/ThemeProvider';
 import {
   applyThemeConfigToDocument,
   DARK_THEME_TEMPLATES,
+  DEFAULT_MARQUEE_CONFIG,
   DEFAULT_THEME_CONFIG,
   fetchThemeConfig,
   LIGHT_THEME_TEMPLATES,
   saveThemeConfig,
   THEME_FONT_OPTIONS,
   THEME_PRESETS,
+  type MarqueeConfig,
+  type MarqueeCouponSource,
+  type MarqueeFontWeight,
   type ThemeConfig,
   type ThemePaletteColors,
 } from '@/lib/themeConfig';
 import {
+  fetchMarqueeCoupons,
+  filterMarqueeCoupons,
+  formatMarqueeCouponText,
+  type MarqueeCouponItem,
+} from '@/lib/marqueeCoupons';
+import {
   AlertCircle,
+  Bold,
   Check,
   Eye,
+  Gauge,
+  Italic,
+  Megaphone,
   Moon,
   Palette,
   RotateCcw,
   Save,
   Sparkles,
   Sun,
+  Tag,
   Type,
+  Underline,
+  X,
 } from 'lucide-react';
 
 const COLOR_TOKENS: {
@@ -70,6 +87,7 @@ export default function AdminThemeSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [columnMissing, setColumnMissing] = useState(false);
+  const [availableCoupons, setAvailableCoupons] = useState<MarqueeCouponItem[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -82,10 +100,61 @@ export default function AdminThemeSettings() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    fetchMarqueeCoupons('all').then((items) => {
+      if (active) setAvailableCoupons(items);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  const marqueeConfig: MarqueeConfig = config.marquee ?? DEFAULT_MARQUEE_CONFIG;
+
+  const updateMarquee = (patch: Partial<MarqueeConfig>) => {
+    setConfig((prev) => ({
+      ...prev,
+      marquee: {
+        ...(prev.marquee ?? DEFAULT_MARQUEE_CONFIG),
+        ...patch,
+      },
+    }));
+  };
+
+  const includeMarqueeCoupon = (code: string) => {
+    const upper = code.toUpperCase();
+    const nextExcluded = (marqueeConfig.excludedCouponCodes || []).filter((c) => c !== upper);
+    const currentIncluded = marqueeConfig.selectedCouponCodes || [];
+    const nextIncluded =
+      currentIncluded.length > 0 && !currentIncluded.includes(upper)
+        ? [...currentIncluded, upper]
+        : currentIncluded;
+    updateMarquee({ excludedCouponCodes: nextExcluded, selectedCouponCodes: nextIncluded });
+  };
+
+  const excludeMarqueeCoupon = (code: string) => {
+    const upper = code.toUpperCase();
+    const nextIncluded = (marqueeConfig.selectedCouponCodes || []).filter((c) => c !== upper);
+    const currentExcluded = marqueeConfig.excludedCouponCodes || [];
+    const nextExcluded = currentExcluded.includes(upper)
+      ? currentExcluded
+      : [...currentExcluded, upper];
+    updateMarquee({ excludedCouponCodes: nextExcluded, selectedCouponCodes: nextIncluded });
+  };
+
+  const pinOnlyMarqueeCoupon = (code: string) => {
+    const upper = code.toUpperCase();
+    const current = marqueeConfig.selectedCouponCodes || [];
+    const next = current.includes(upper)
+      ? current.filter((c) => c !== upper)
+      : [...current, upper];
+    const nextExcluded = (marqueeConfig.excludedCouponCodes || []).filter((c) => c !== upper);
+    updateMarquee({ selectedCouponCodes: next, excludedCouponCodes: nextExcluded });
+  };
+
+  const filteredMarqueeCoupons = availableCoupons.filter(
+    (c) => marqueeConfig.couponSource === 'all' || c.source === marqueeConfig.couponSource
+  );
+  const activePreviewCoupons = filterMarqueeCoupons(availableCoupons, marqueeConfig);
 
   const activePalette = editingMode === 'dark' ? config.dark : config.light;
 
@@ -301,6 +370,401 @@ export default function AdminThemeSettings() {
                     setConfig((prev) => ({ ...prev, allowUserToggle: checked }))
                   }
                 />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Top Marquee Banner Settings */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Megaphone className="h-4 w-4 text-[#005445]" />
+                Top Marquee Banner
+              </CardTitle>
+              <CardDescription>
+                Choose whether the scrolling top bar displays custom text or active offer coupon codes from Experiences or other modules.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => updateMarquee({ mode: 'custom_text' })}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition ${
+                    marqueeConfig.mode === 'custom_text'
+                      ? 'border-[#005445] ring-1 ring-[#005445] bg-[#005445]/5'
+                      : 'hover:border-[#005445]/50'
+                  }`}
+                >
+                  <Type className="h-4 w-4 mt-0.5 text-[#005445] shrink-0" />
+                  <div>
+                    <div className="text-sm font-semibold flex items-center gap-1.5">
+                      Custom Text
+                      {marqueeConfig.mode === 'custom_text' && (
+                        <Check className="h-3.5 w-3.5 text-[#005445]" />
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Display your own customizable announcement text.
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => updateMarquee({ mode: 'coupons' })}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition ${
+                    marqueeConfig.mode === 'coupons'
+                      ? 'border-[#005445] ring-1 ring-[#005445] bg-[#005445]/5'
+                      : 'hover:border-[#005445]/50'
+                  }`}
+                >
+                  <Tag className="h-4 w-4 mt-0.5 text-[#005445] shrink-0" />
+                  <div>
+                    <div className="text-sm font-semibold flex items-center gap-1.5">
+                      Offer Coupon Codes
+                      {marqueeConfig.mode === 'coupons' && (
+                        <Check className="h-3.5 w-3.5 text-[#005445]" />
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Automatically scroll active offer coupon codes.
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              {marqueeConfig.mode === 'custom_text' ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="marquee-custom-text">Marquee Text</Label>
+                  <Input
+                    id="marquee-custom-text"
+                    value={marqueeConfig.customText}
+                    onChange={(e) => updateMarquee({ customText: e.target.value })}
+                    placeholder="STAY. EXPLORE. DISCOVER. EXPERIENCE."
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label>Coupon Module Source</Label>
+                    <Select
+                      value={marqueeConfig.couponSource}
+                      onValueChange={(val) =>
+                        updateMarquee({ couponSource: val as MarqueeCouponSource })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select coupon module" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Modules (Experiences &amp; Others)</SelectItem>
+                        <SelectItem value="experiences">Experiences Only</SelectItem>
+                        <SelectItem value="other">Other Modules (Stays, Cabs, Rentals)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label className="text-xs font-semibold">
+                        Customize Coupons ({activePreviewCoupons.length} shown / {filteredMarqueeCoupons.length} available)
+                      </Label>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateMarquee({ selectedCouponCodes: [], excludedCouponCodes: [] })
+                          }
+                          className="text-[11px] font-medium text-[#005445] hover:underline"
+                        >
+                          Include All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateMarquee({
+                              selectedCouponCodes: [],
+                              excludedCouponCodes: filteredMarqueeCoupons.map((c) => c.code),
+                            })
+                          }
+                          className="text-[11px] font-medium text-destructive hover:underline"
+                        >
+                          Exclude All
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Pin specific coupons to show only those, or exclude individual coupons from the marquee.
+                    </p>
+
+                    {filteredMarqueeCoupons.length === 0 ? (
+                      <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                        No active coupons found for this module. The marquee will fall back to your custom text.
+                      </div>
+                    ) : (
+                      <div className="divide-y rounded-lg border max-h-56 overflow-y-auto">
+                        {filteredMarqueeCoupons.map((c) => {
+                          const isExcluded = (marqueeConfig.excludedCouponCodes || []).includes(c.code);
+                          const isPinned = (marqueeConfig.selectedCouponCodes || []).includes(c.code);
+                          const isShown =
+                            !isExcluded &&
+                            ((marqueeConfig.selectedCouponCodes || []).length === 0 || isPinned);
+                          return (
+                            <div
+                              key={`${c.source}-${c.code}`}
+                              className={`flex items-center justify-between gap-2 px-3 py-2 text-xs transition ${
+                                isExcluded ? 'bg-muted/40 opacity-60' : 'bg-background'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                <span className="font-mono font-bold px-2 py-0.5 rounded bg-[#005445]/10 text-[#005445] dark:bg-[#E5F76D]/15 dark:text-[#E5F76D] shrink-0">
+                                  {c.code}
+                                </span>
+                                <span className="font-medium text-foreground whitespace-nowrap">
+                                  {c.benefitText}
+                                </span>
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 shrink-0">
+                                  {c.source === 'experiences' ? 'Experiences' : c.moduleLabel}
+                                </Badge>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => pinOnlyMarqueeCoupon(c.code)}
+                                  className={`px-2 py-1 rounded text-[11px] font-medium border transition ${
+                                    isPinned
+                                      ? 'bg-[#005445] text-white border-[#005445]'
+                                      : 'hover:border-[#005445]/60 text-muted-foreground'
+                                  }`}
+                                  title="Pin only selected coupons"
+                                >
+                                  {isPinned ? 'Added ✓' : 'Add'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    isExcluded
+                                      ? includeMarqueeCoupon(c.code)
+                                      : excludeMarqueeCoupon(c.code)
+                                  }
+                                  className={`px-2 py-1 rounded text-[11px] font-medium border transition inline-flex items-center gap-1 ${
+                                    isExcluded
+                                      ? 'bg-destructive text-destructive-foreground border-destructive'
+                                      : isShown
+                                        ? 'hover:border-destructive/60 text-muted-foreground hover:text-destructive'
+                                        : 'text-muted-foreground'
+                                  }`}
+                                  title={isExcluded ? 'Restore coupon' : 'Exclude coupon from marquee'}
+                                >
+                                  {isExcluded ? (
+                                    <>
+                                      <X className="h-3 w-3" /> Excluded
+                                    </>
+                                  ) : (
+                                    'Exclude'
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Scroll Speed, Colors & Text Format Controls */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t">
+                {/* Scroll Speed */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold flex items-center gap-1.5">
+                      <Gauge className="h-3.5 w-3.5 text-[#005445]" />
+                      Scroll Animation Speed ({marqueeConfig.speedSeconds}s)
+                    </Label>
+                    <div className="flex items-center gap-1">
+                      {[
+                        { label: 'Fast', val: 25 },
+                        { label: 'Normal', val: 60 },
+                        { label: 'Slow', val: 95 },
+                      ].map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => updateMarquee({ speedSeconds: p.val })}
+                          className={`px-2 py-0.5 rounded text-[10px] font-medium border transition ${
+                            marqueeConfig.speedSeconds === p.val
+                              ? 'bg-[#005445] text-white border-[#005445]'
+                              : 'hover:bg-muted'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={15}
+                    max={120}
+                    step={5}
+                    value={marqueeConfig.speedSeconds}
+                    onChange={(e) => updateMarquee({ speedSeconds: Number(e.target.value) })}
+                    className="w-full accent-[#005445] cursor-pointer"
+                  />
+                </div>
+
+                {/* Text Formatting */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold">Text Format</Label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['normal', 'semibold', 'bold'] as MarqueeFontWeight[]).map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => updateMarquee({ fontWeight: w })}
+                        className={`px-2.5 py-1 rounded border text-xs capitalize transition inline-flex items-center gap-1 ${
+                          marqueeConfig.fontWeight === w
+                            ? 'bg-[#005445] text-white border-[#005445]'
+                            : 'hover:bg-muted'
+                        }`}
+                      >
+                        {w === 'bold' && <Bold className="h-3 w-3" />}
+                        {w}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => updateMarquee({ italic: !marqueeConfig.italic })}
+                      className={`px-2.5 py-1 rounded border text-xs transition inline-flex items-center gap-1 ${
+                        marqueeConfig.italic
+                          ? 'bg-[#005445] text-white border-[#005445]'
+                          : 'hover:bg-muted'
+                      }`}
+                      title="Italic"
+                    >
+                      <Italic className="h-3 w-3" />
+                      Italic
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateMarquee({ underline: !marqueeConfig.underline })}
+                      className={`px-2.5 py-1 rounded border text-xs transition inline-flex items-center gap-1 ${
+                        marqueeConfig.underline
+                          ? 'bg-[#005445] text-white border-[#005445]'
+                          : 'hover:bg-muted'
+                      }`}
+                      title="Underline"
+                    >
+                      <Underline className="h-3 w-3" />
+                      Underline
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateMarquee({ uppercase: !marqueeConfig.uppercase })}
+                      className={`px-2.5 py-1 rounded border text-xs transition ${
+                        marqueeConfig.uppercase
+                          ? 'bg-[#005445] text-white border-[#005445]'
+                          : 'hover:bg-muted'
+                      }`}
+                      title="Uppercase"
+                    >
+                      AA
+                    </button>
+                  </div>
+                </div>
+
+                {/* Background Color */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold">Marquee Background Color</Label>
+                    {marqueeConfig.backgroundColor && (
+                      <button
+                        type="button"
+                        onClick={() => updateMarquee({ backgroundColor: '' })}
+                        className="text-[11px] text-[#005445] hover:underline"
+                      >
+                        Use theme default
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={marqueeConfig.backgroundColor || activePalette.primary}
+                      onChange={(e) => updateMarquee({ backgroundColor: e.target.value })}
+                      className="h-8 w-10 rounded border cursor-pointer bg-transparent p-0.5 shrink-0"
+                    />
+                    <Input
+                      value={marqueeConfig.backgroundColor}
+                      onChange={(e) => updateMarquee({ backgroundColor: e.target.value })}
+                      placeholder={`Theme Primary (${activePalette.primary})`}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Text Color */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold">Marquee Text Color</Label>
+                    {marqueeConfig.textColor && (
+                      <button
+                        type="button"
+                        onClick={() => updateMarquee({ textColor: '' })}
+                        className="text-[11px] text-[#005445] hover:underline"
+                      >
+                        Use theme default
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={marqueeConfig.textColor || activePalette.primaryForeground}
+                      onChange={(e) => updateMarquee({ textColor: e.target.value })}
+                      className="h-8 w-10 rounded border cursor-pointer bg-transparent p-0.5 shrink-0"
+                    />
+                    <Input
+                      value={marqueeConfig.textColor}
+                      onChange={(e) => updateMarquee({ textColor: e.target.value })}
+                      placeholder={`Theme Foreground (${activePalette.primaryForeground})`}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Marquee Bar Preview */}
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">Marquee Preview</span>
+                <div
+                  className={`h-8 rounded-md px-3 flex items-center gap-8 overflow-hidden text-xs tracking-wider whitespace-nowrap ${
+                    marqueeConfig.fontWeight === 'bold'
+                      ? 'font-bold'
+                      : marqueeConfig.fontWeight === 'normal'
+                        ? 'font-normal'
+                        : 'font-semibold'
+                  } ${marqueeConfig.italic ? 'italic' : ''} ${
+                    marqueeConfig.underline ? 'underline' : ''
+                  } ${marqueeConfig.uppercase ? 'uppercase' : ''}`}
+                  style={{
+                    backgroundColor: marqueeConfig.backgroundColor || activePalette.primary,
+                    color: marqueeConfig.textColor || activePalette.primaryForeground,
+                  }}
+                >
+                  {marqueeConfig.mode === 'custom_text' ? (
+                    <span>{marqueeConfig.customText || DEFAULT_MARQUEE_CONFIG.customText}</span>
+                  ) : activePreviewCoupons.length === 0 ? (
+                    <span>{marqueeConfig.customText || DEFAULT_MARQUEE_CONFIG.customText}</span>
+                  ) : (
+                    activePreviewCoupons.slice(0, 4).map((c) => (
+                      <span key={`prev-${c.code}`}>{formatMarqueeCouponText(c)}</span>
+                    ))
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>

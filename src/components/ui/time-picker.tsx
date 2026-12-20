@@ -129,47 +129,68 @@ export function TimePickerPopover({
           </div>
         </div>
 
-        {/* Analog Clock Dial */}
-        <div className="relative w-48 h-48 mx-auto rounded-full bg-muted/50 border border-border flex items-center justify-center select-none">
-          {/* Center dot */}
-          <div className="w-2.5 h-2.5 rounded-full bg-[#005445] z-10" />
-          {/* Clock Hand */}
-          <div
-            className="absolute bottom-1/2 left-1/2 w-0.5 h-[66px] bg-[#005445] origin-bottom transition-transform duration-200"
-            style={{ transform: `translateX(-50%) rotate(${handAngle}deg)` }}
-          />
-          {(mode === "hour" ? hours : minutes).map((num, idx) => {
-            const angleRad = ((idx * 30 - 90) * Math.PI) / 180;
-            const radius = 76;
-            const x = Math.cos(angleRad) * radius;
-            const y = Math.sin(angleRad) * radius;
-            const isSelected = mode === "hour" ? hour12 === num : minute === num;
-            return (
+        {/* Digital Scrollable Columns */}
+        <div className="grid grid-cols-3 gap-2 mt-2">
+          <div className="h-44 overflow-y-auto rounded-lg border bg-muted/20 p-1 space-y-1">
+            {hours.map((h) => (
               <button
-                key={num}
+                key={h}
                 type="button"
-                style={{ transform: `translate(${x}px, ${y}px)` }}
                 onClick={() => {
-                  if (mode === "hour") {
-                    setHour12(num);
-                    commit(num, minute, period);
-                    setMode("minute");
-                  } else {
-                    setMinute(num);
-                    commit(hour12, num, period);
-                  }
+                  setHour12(h);
+                  commit(h, minute, period);
                 }}
                 className={cn(
-                  "absolute w-8 h-8 rounded-full text-xs font-semibold flex items-center justify-center transition-colors z-20",
-                  isSelected
-                    ? "bg-[#005445] text-[#E5F76D] shadow-sm"
-                    : "text-foreground hover:bg-[#005445]/10"
+                  "w-full py-1.5 rounded text-xs font-semibold transition-colors",
+                  hour12 === h
+                    ? "bg-[#005445] text-[#E5F76D]"
+                    : "hover:bg-[#005445]/10 text-foreground"
                 )}
               >
-                {mode === "minute" ? String(num).padStart(2, "0") : num}
+                {String(h).padStart(2, "0")}
               </button>
-            );
-          })}
+            ))}
+          </div>
+          <div className="h-44 overflow-y-auto rounded-lg border bg-muted/20 p-1 space-y-1">
+            {Array.from({ length: 60 }, (_, m) => m).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setMinute(m);
+                  commit(hour12, m, period);
+                }}
+                className={cn(
+                  "w-full py-1.5 rounded text-xs font-semibold transition-colors",
+                  minute === m
+                    ? "bg-[#005445] text-[#E5F76D]"
+                    : "hover:bg-[#005445]/10 text-foreground"
+                )}
+              >
+                {String(m).padStart(2, "0")}
+              </button>
+            ))}
+          </div>
+          <div className="h-44 flex flex-col justify-center gap-2 rounded-lg border bg-muted/20 p-1.5">
+            {(["AM", "PM"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => {
+                  setPeriod(p);
+                  commit(hour12, minute, p);
+                }}
+                className={cn(
+                  "w-full py-2.5 rounded text-xs font-bold transition-colors",
+                  period === p
+                    ? "bg-[#005445] text-[#E5F76D]"
+                    : "hover:bg-[#005445]/10 text-foreground"
+                )}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Footer actions */}

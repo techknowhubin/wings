@@ -118,11 +118,20 @@ export default function OrganizerFlocks() {
           .order("created_at", { ascending: false }),
       ]);
 
+      const loadedLocks = locksRes.data ?? [];
+      const latestLockStatusByFlock = new Map<string, FlockOrganizerLock["status"]>();
+      for (const lock of loadedLocks) {
+        if (!latestLockStatusByFlock.has(lock.flock_id)) {
+          latestLockStatusByFlock.set(lock.flock_id, lock.status);
+        }
+      }
       setWingPass(wpRes.data ?? null);
       setOrgProfile(orgRes.data ?? null);
       setOpenLedFlocks(openRes.data ?? []);
-      setMyFlocks(mineRes.data ?? []);
-      setMyLocks(locksRes.data ?? []);
+      setMyFlocks(
+        (mineRes.data ?? []).filter((f) => latestLockStatusByFlock.get(f.id) !== "withdrawn")
+      );
+      setMyLocks(loadedLocks);
       setReports(repRes.data ?? []);
       setPayouts(payRes.data ?? []);
     } finally {
@@ -247,6 +256,21 @@ export default function OrganizerFlocks() {
     if (error) {
       toast.error(error.message || "Failed to withdraw");
       return;
+    }
+
+    // Best-effort flock unlock; admin can also mark unassigned if RLS restricts organizer update
+    try {
+      await flockDb
+        .from("flocks")
+        .update({
+          organizer_id: null,
+          organizer_lock_status: "unassigned",
+          organizer_locked_at: null,
+        })
+        .eq("id", flock.id)
+        .eq("organizer_id", user.id);
+    } catch {
+      // ignore if restricted by RLS
     }
 
     toast.success(

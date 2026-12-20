@@ -219,7 +219,7 @@ export default function CabCircuitMap({
               Start (Pickup)
             </span>
             <span className="inline-flex items-center gap-1 font-semibold text-foreground">
-              <span className="h-4 w-4 rounded-full bg-[#005445] text-[#E5F76D] border border-white text-[9px] font-extrabold inline-flex items-center justify-center">
+              <span className="h-4 px-1.5 rounded-full bg-[#005445] text-[#E5F76D] text-[9px] font-extrabold inline-flex items-center justify-center">
                 1..N
               </span>
               Circuit Stops

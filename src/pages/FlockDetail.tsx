@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Header from "@/components/Header";
 import Marquee from "@/components/Marquee";
 import Footer from "@/components/Footer";
@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   ArrowLeft,
   BedDouble,
@@ -18,13 +19,27 @@ import {
   Car,
   CheckCircle2,
   Clock,
+  Compass,
+  Copy,
   CreditCard,
+  Heart,
   Loader2,
+  Lock,
   MapPin,
+  MessageCircle,
+  MessageSquare,
+  MessageSquareText,
+  Pencil,
+  Receipt,
+  Send,
   ShieldCheck,
+  Trash2,
+  UserPlus,
   Users,
   XCircle,
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getReferralCode } from "@/lib/referral";
@@ -33,11 +48,22 @@ import { useProfile } from "@/hooks/useListings";
 import { WingPassModal } from "@/components/flock/WingPassModal";
 import { FlockChatPanel } from "@/components/flock/FlockChatPanel";
 import {
+  buildDepartureBookingReference,
+  computeCurrentPerPersonShare,
+  computeEffectivePoolCost,
   computeFlockPriceTiers,
   DEFAULT_FLOCK_SETTINGS,
+  enrichRosterWithProfiles,
+  extractDepartureDateFromReference,
+  extractIncludedMiscCost,
   fetchFlockSettings,
   flockDb,
   formatINR,
+  parseDeparturesBackup,
+  parseIncludedMiscBreakdown,
+  resolveVehicleCostForHeadcount,
+  serializeDeparturesBackup,
+  type FlockDeparture,
   type FlockMemberRecord,
   type FlockPublicRosterMember,
   type FlockRecord,
@@ -63,15 +89,30 @@ function loadRazorpayCheckout(): Promise<boolean> {
   });
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (val?: string | null): val is string => Boolean(val && UUID_PATTERN.test(val));
+
 export default function FlockDetail() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const inviteCodeFromUrl = (searchParams.get("invite") || "").trim();
+  const preferredDateFromUrl = (searchParams.get("date") || "").trim().slice(0, 10);
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { data: profile } = useProfile(user?.id);
 
   const [flock, setFlock] = useState<FlockRecord | null>(null);
+  const [departures, setDepartures] = useState<FlockDeparture[]>([]);
+  const [selectedDepartureId, setSelectedDepartureId] = useState<string | null>(null);
+  const [popupDeparture, setPopupDeparture] = useState<FlockDeparture | null>(null);
+  const [isInvitedUser, setIsInvitedUser] = useState(false);
+  const [invitedList, setInvitedList] = useState<Array<{ id: string; invited_email: string | null }>>([]);
+  const [inviteEmailInput, setInviteEmailInput] = useState("");
+  const [invitingEmail, setInvitingEmail] = useState(false);
   const [settings, setSettings] = useState<FlockSettings>(DEFAULT_FLOCK_SETTINGS);
   const [roster, setRoster] = useState<FlockPublicRosterMember[]>([]);
-  const [myMember, setMyMember] = useState<FlockMemberRecord | null>(null);
+  const [myMembersList, setMyMembersList] = useState<FlockMemberRecord[]>([]);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [wingPass, setWingPass] = useState<FlockWingPass | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -79,52 +120,431 @@ export default function FlockDetail() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [deletingFlock, setDeletingFlock] = useState(false);
   const [wingPassOpen, setWingPassOpen] = useState(false);
+
+  type FlockTab = "overview" | "feed" | "members" | "budget";
+  const [activeTab, setActiveTab] = useState<FlockTab>("overview");
+
+  interface FeedComment {
+    id: string;
+    author: string;
+    text: string;
+    createdAt: string;
+  }
+  interface FeedPost {
+    id: string;
+    authorId: string;
+    authorName: string;
+    authorRole: string;
+    category: "Update" | "Question" | "Tip" | "Spot";
+    content: string;
+    createdAt: string;
+    likes: string[];
+    comments: FeedComment[];
+    poll?: {
+      question: string;
+      yesVotes: string[];
+      noVotes: string[];
+    };
+  }
+
+  const [feedPosts, setFeedPosts] = useState<FeedPost[]>([]);
+  const [feedFilter, setFeedFilter] = useState<"All" | FeedPost["category"]>("All");
+  const [newPostCategory, setNewPostCategory] = useState<FeedPost["category"]>("Update");
+  const [newPostText, setNewPostText] = useState("");
+  const [includeSpotPoll, setIncludeSpotPoll] = useState(false);
+  const [spotPollQuestion, setSpotPollQuestion] = useState("");
+  const [openCommentsFor, setOpenCommentsFor] = useState<Record<string, boolean>>({});
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [itineraryOutlineMode, setItineraryOutlineMode] = useState<"detailed" | "summary">("detailed");
+  const [collapsedItineraryDays, setCollapsedItineraryDays] = useState<Record<number, boolean>>({});
+  const [finalizedByOwner, setFinalizedByOwner] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!id) return;
+    try {
+      setFinalizedByOwner(localStorage.getItem(`xplorwing_flock_finalized_${id}`) === "true");
+    } catch {
+      setFinalizedByOwner(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    try {
+      const raw = localStorage.getItem(`xplorwing_flock_feed_${id}`);
+      if (raw) {
+        setFeedPosts(JSON.parse(raw) as FeedPost[]);
+      } else {
+        setFeedPosts([
+          {
+            id: "welcome-1",
+            authorId: "system",
+            authorName: "Xplorwing Trip Team",
+            authorRole: "Host",
+            category: "Update",
+            content:
+              "Welcome to the Flock Community Feed! Introduce yourself, ask questions about packing, pickup points, or sightseeing stops before departure.",
+            createdAt: new Date().toISOString(),
+            likes: [],
+            comments: [],
+          },
+        ]);
+      }
+    } catch {
+      setFeedPosts([]);
+    }
+  }, [id]);
+
+  const persistFeed = (next: FeedPost[]) => {
+    setFeedPosts(next);
+    if (!id) return;
+    try {
+      localStorage.setItem(`xplorwing_flock_feed_${id}`, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleAddFeedPost = () => {
+    if (!user) {
+      toast.error("Please sign in to post in the Community Feed.");
+      return;
+    }
+    const text = newPostText.trim();
+    if (!text) return;
+    const post: FeedPost = {
+      id: `post-${Date.now()}`,
+      authorId: user.id,
+      authorName: profile?.full_name || user.email?.split("@")[0] || "Explorer",
+      authorRole: flock?.organizer_id === user.id ? "Organizer" : "Explorer",
+      category: newPostCategory,
+      content: text,
+      createdAt: new Date().toISOString(),
+      likes: [],
+      comments: [],
+      ...(newPostCategory === "Spot" && includeSpotPoll
+        ? {
+            poll: {
+              question: spotPollQuestion.trim() || "Should we include this spot in our trip?",
+              yesVotes: [],
+              noVotes: [],
+            },
+          }
+        : {}),
+    };
+    persistFeed([post, ...feedPosts]);
+    setNewPostText("");
+    setIncludeSpotPoll(false);
+    setSpotPollQuestion("");
+    toast.success("Posted to Community Feed");
+  };
+
+  const handleVoteSpotPoll = (postId: string, choice: "yes" | "no") => {
+    if (!user) {
+      toast.error("Please sign in to vote on this poll.");
+      return;
+    }
+    persistFeed(
+      feedPosts.map((p) => {
+        if (p.id !== postId || !p.poll) return p;
+        const alreadyYes = p.poll.yesVotes.includes(user.id);
+        const alreadyNo = p.poll.noVotes.includes(user.id);
+        let yesVotes = p.poll.yesVotes.filter((uid) => uid !== user.id);
+        let noVotes = p.poll.noVotes.filter((uid) => uid !== user.id);
+        if (choice === "yes" && !alreadyYes) yesVotes = [...yesVotes, user.id];
+        if (choice === "no" && !alreadyNo) noVotes = [...noVotes, user.id];
+        return {
+          ...p,
+          poll: {
+            ...p.poll,
+            yesVotes,
+            noVotes,
+          },
+        };
+      })
+    );
+  };
+
+  const handleToggleLike = (postId: string) => {
+    if (!user) {
+      toast.error("Sign in to like posts.");
+      return;
+    }
+    persistFeed(
+      feedPosts.map((p) => {
+        if (p.id !== postId) return p;
+        const liked = p.likes.includes(user.id);
+        return {
+          ...p,
+          likes: liked ? p.likes.filter((uid) => uid !== user.id) : [...p.likes, user.id],
+        };
+      })
+    );
+  };
+
+  const handleAddComment = (postId: string) => {
+    if (!user) {
+      toast.error("Sign in to comment.");
+      return;
+    }
+    const text = (commentDrafts[postId] || "").trim();
+    if (!text) return;
+    const c: FeedComment = {
+      id: `c-${Date.now()}`,
+      author: profile?.full_name || user.email?.split("@")[0] || "Explorer",
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    persistFeed(
+      feedPosts.map((p) => (p.id === postId ? { ...p, comments: [...p.comments, c] } : p))
+    );
+    setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
+  };
 
   const loadData = useCallback(async () => {
     if (!id) return;
     setLoading(true);
     try {
-      const [{ data: flockData }, settingsRes, { data: rosterData }] = await Promise.all([
+      const [{ data: initialFlockData }, settingsRes, rosterRes] = await Promise.all([
         flockDb.from<FlockRecord>("flocks").select("*").eq("id", id).maybeSingle<FlockRecord>(),
         fetchFlockSettings(),
         flockDb.rpc<FlockPublicRosterMember[]>("get_flock_public_roster", { p_flock_id: id }),
       ]);
+      let rosterData: Array<FlockPublicRosterMember & { booking_reference?: string | null }> | null =
+        rosterRes.data;
+      if (rosterRes.error || !Array.isArray(rosterData)) {
+        const { data: fallbackMembers } = await flockDb
+          .from<Array<{ id: string; departure_id?: string | null; booking_reference?: string | null; user_id: string; status: FlockMemberRecord["status"]; queue_position: number }>>("flock_members")
+          .select("id, departure_id, booking_reference, user_id, status, queue_position")
+          .eq("flock_id", id)
+          .in("status", ["queued", "waitlisted", "awaiting_payment", "paid"])
+          .order("queue_position", { ascending: true });
+        if (Array.isArray(fallbackMembers)) {
+          rosterData = fallbackMembers.map((m) => ({
+            member_id: m.id,
+            departure_id: m.departure_id ?? null,
+            booking_reference: m.booking_reference ?? null,
+            user_id: m.user_id,
+            status: m.status,
+            queue_position: m.queue_position,
+            first_name: "Explorer",
+            age_band: "25-34",
+            profile_photo_url: null,
+            short_bio: null,
+          }));
+        }
+      }
 
-      setFlock(flockData ?? null);
+      let flockData = initialFlockData ?? null;
+      if (!flockData && inviteCodeFromUrl && user?.id) {
+        const { data: invitedFlockRows } = await flockDb.rpc<FlockRecord[]>("get_private_flock_by_invite", {
+          p_flock_id: id,
+          p_invite_code: inviteCodeFromUrl,
+        });
+        if (Array.isArray(invitedFlockRows) && invitedFlockRows.length > 0) {
+          flockData = invitedFlockRows[0];
+        }
+      }
+
+      const enrichedRoster = await enrichRosterWithProfiles(
+        rosterData ?? [],
+        user?.id
+          ? {
+              id: user.id,
+              avatarUrl:
+                profile?.profile_image ||
+                (user.user_metadata?.avatar_url as string | undefined) ||
+                null,
+              fullName: profile?.full_name || null,
+            }
+          : undefined
+      );
+      setFlock(flockData);
       setSettings(settingsRes.settings);
-      setRoster(rosterData ?? []);
+      setRoster(enrichedRoster);
+
+      // Load independent departures for this Flock (hiding past dates on public page)
+      const nowDt = new Date();
+      const todayIso = `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, "0")}-${String(nowDt.getDate()).padStart(2, "0")}`;
+      const depRes = await flockDb
+        .from<FlockDeparture[]>("flock_departures")
+        .select("*")
+        .eq("flock_id", id)
+        .order("departure_date", { ascending: true });
+      let rawDeps: FlockDeparture[] = [];
+      if (!depRes.error && Array.isArray(depRes.data) && depRes.data.length > 0) {
+        rawDeps = depRes.data;
+      } else {
+        const hasBackupMarker =
+          typeof flockData?.terms_version === "string" && flockData.terms_version.includes("|DEPS:");
+        if (hasBackupMarker) {
+          rawDeps = parseDeparturesBackup(flockData?.terms_version, id);
+        } else {
+          try {
+            const cached = localStorage.getItem("xplorwing_flock_departures_cache");
+            rawDeps = cached ? (JSON.parse(cached) as FlockDeparture[]).filter((d) => d.flock_id === id) : [];
+          } catch {
+            rawDeps = [];
+          }
+          // Auto-backfill Supabase flocks.terms_version when departures exist only in this browser's cache
+          if (rawDeps.length > 0 && user?.id) {
+            void (async () => {
+              try {
+                await flockDb
+                  .from("flocks")
+                  .update({ terms_version: serializeDeparturesBackup(rawDeps) })
+                  .eq("id", id);
+              } catch {
+                // ignore if non-admin or update blocked by RLS
+              }
+            })();
+          }
+        }
+      }
+      const upcomingDeps = rawDeps.filter((d) => d.departure_date >= todayIso);
+      const finalDeps = upcomingDeps.length > 0 ? upcomingDeps : rawDeps;
+      const depIdByDate = new Map<string, string>();
+      for (const d of finalDeps) {
+        depIdByDate.set(d.departure_date.slice(0, 10), d.id);
+      }
+      const resolveNormalizedDepId = (
+        depId: string | null | undefined,
+        bookingRef: string | null | undefined
+      ): string | null => {
+        if (depId) return depId;
+        const parsedDate = extractDepartureDateFromReference(bookingRef);
+        return (parsedDate && depIdByDate.get(parsedDate)) || null;
+      };
+      if (finalDeps.length > 0) {
+        const normalizedRoster = enrichedRoster.map((m) => {
+          const bookingRef = (m as FlockPublicRosterMember & { booking_reference?: string | null }).booking_reference;
+          const resolvedDepId = resolveNormalizedDepId(m.departure_id, bookingRef);
+          return resolvedDepId !== m.departure_id ? { ...m, departure_id: resolvedDepId } : m;
+        });
+        setRoster(normalizedRoster);
+      }
+      setDepartures(finalDeps);
+      if (finalDeps.length > 0) {
+        const matchedDep = preferredDateFromUrl
+          ? finalDeps.find((d) => d.departure_date.slice(0, 10) === preferredDateFromUrl)
+          : undefined;
+        setSelectedDepartureId((prev) => prev || matchedDep?.id || finalDeps[0].id);
+      }
+
+      if (user?.id && flockData?.visibility === "private") {
+        const { data: inviteRows } = await flockDb
+          .from<Array<{ id: string; invited_email: string | null; invited_user_id: string | null }>>("flock_invites")
+          .select("id, invited_email, invited_user_id")
+          .eq("flock_id", id);
+        const rows = inviteRows ?? [];
+        setInvitedList(rows.map((r) => ({ id: r.id, invited_email: r.invited_email })));
+        const userEmailLower = (user.email || "").toLowerCase();
+        setIsInvitedUser(
+          rows.some(
+            (r) =>
+              r.invited_user_id === user.id ||
+              (r.invited_email && userEmailLower && r.invited_email.toLowerCase() === userEmailLower)
+          )
+        );
+      } else {
+        setInvitedList([]);
+        setIsInvitedUser(false);
+      }
 
       if (user?.id) {
-        const [{ data: memData }, { data: wpData }] = await Promise.all([
+        // Trigger non-blocking stale reservation expiration check in DB (0-arg RPC)
+        try {
+          await flockDb.rpc("expire_stale_flock_reservations");
+        } catch {
+          // ignore if migration not yet applied
+        }
+
+        const [{ data: memRows }, { data: wpData }] = await Promise.all([
           flockDb
-            .from<FlockMemberRecord>("flock_members")
+            .from<FlockMemberRecord[]>("flock_members")
             .select("*")
             .eq("flock_id", id)
-            .eq("user_id", user.id)
-            .maybeSingle<FlockMemberRecord>(),
+            .eq("user_id", user.id),
           flockDb
             .from<FlockWingPass>("flock_wing_pass")
             .select("*")
             .eq("user_id", user.id)
             .maybeSingle<FlockWingPass>(),
         ]);
-        setMyMember(memData ?? null);
-        setWingPass(wpData ?? null);
+
+        const existingRows = Array.isArray(memRows) ? memRows : [];
+        // Ensure Flock creator/owner is automatically joined in flock_members
+        if (existingRows.length === 0 && flockData?.creator_user_id === user.id) {
+          const defaultDepId = isUuid(finalDeps[0]?.id) ? finalDeps[0].id : null;
+          const { data: insertedOwner } = await flockDb
+            .from("flock_members")
+            .insert({
+              flock_id: id,
+              departure_id: defaultDepId,
+              user_id: user.id,
+              status: "queued",
+              queue_position: 1,
+              amount_due: flockData.current_per_person_price || flockData.per_person_max_price || 0,
+            })
+            .select("*")
+            .maybeSingle<FlockMemberRecord>();
+          setMyMembersList(insertedOwner ? [insertedOwner] : []);
+          const { data: refreshedRoster } = await flockDb.rpc<FlockPublicRosterMember[]>(
+            "get_flock_public_roster",
+            { p_flock_id: id }
+          );
+          if (refreshedRoster) {
+            const enrichedRefreshed = await enrichRosterWithProfiles(refreshedRoster, {
+              id: user.id,
+              avatarUrl:
+                profile?.profile_image ||
+                (user.user_metadata?.avatar_url as string | undefined) ||
+                null,
+              fullName: profile?.full_name || null,
+            });
+            setRoster(enrichedRefreshed);
+          }
+        } else {
+          const normalizedRows = existingRows.map((row) => {
+            const resolvedDepId = resolveNormalizedDepId(row.departure_id, row.booking_reference);
+            return resolvedDepId !== row.departure_id ? { ...row, departure_id: resolvedDepId } : row;
+          });
+          setMyMembersList(normalizedRows);
+        }
+        const userPhoto =
+          profile?.profile_image ||
+          (user.user_metadata?.avatar_url as string | undefined) ||
+          null;
+        if (wpData && !wpData.profile_photo_url && userPhoto) {
+          void flockDb
+            .from("flock_wing_pass")
+            .update({ profile_photo_url: userPhoto })
+            .eq("user_id", user.id);
+          setWingPass({ ...wpData, profile_photo_url: userPhoto });
+        } else {
+          setWingPass(wpData ?? null);
+        }
       } else {
-        setMyMember(null);
+        setMyMembersList([]);
         setWingPass(null);
       }
     } finally {
       setLoading(false);
     }
-  }, [id, user?.id]);
+  }, [id, user?.id, user?.email, inviteCodeFromUrl, preferredDateFromUrl, profile?.profile_image, profile?.full_name, user?.user_metadata?.avatar_url]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  // Realtime sync on flock & members
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Realtime sync on flock, departures & members
   useEffect(() => {
     if (!id) return;
     const channel = supabase
@@ -132,6 +552,11 @@ export default function FlockDetail() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "flocks", filter: `id=eq.${id}` },
+        () => void loadData()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "flock_departures", filter: `flock_id=eq.${id}` },
         () => void loadData()
       )
       .on(
@@ -146,8 +571,170 @@ export default function FlockDetail() {
     };
   }, [id, loadData]);
 
+  const activeDepartureId =
+    selectedDepartureId && !selectedDepartureId.startsWith("primary-") ? selectedDepartureId : null;
+  const primaryDepId = departures[0]?.id ?? null;
+  const isViewingPrimaryDep = !activeDepartureId || activeDepartureId === primaryDepId;
+  const myMember: FlockMemberRecord | null = activeDepartureId
+    ? myMembersList.find(
+        (m) => m.departure_id === activeDepartureId && m.status !== "cancelled" && m.status !== "expired"
+      ) ??
+      (isViewingPrimaryDep
+        ? myMembersList.find(
+            (m) => m.departure_id == null && m.status !== "cancelled" && m.status !== "expired"
+          ) ?? null
+        : null)
+    : myMembersList.find((m) => m.status !== "cancelled" && m.status !== "expired") ?? null;
+  const joinedDepartureIds = myMembersList
+    .filter((m) => ["queued", "waitlisted", "awaiting_payment", "paid"].includes(m.status))
+    .map((m) => m.departure_id || primaryDepId || (flock ? `primary-${flock.id}` : ""))
+    .filter(Boolean);
+
+  const invokeJoinFlockRpc = async (
+    flockId: string,
+    departureId: string | null,
+    departureDate?: string | null
+  ): Promise<{ status: string; booking_reference?: string } | null> => {
+    const validDbDepartureId = isUuid(departureId) ? departureId : null;
+    const targetDepDate =
+      departureDate ||
+      departures.find((d) => d.id === departureId)?.departure_date ||
+      flock?.departure_date ||
+      null;
+    const baseParams: Record<string, unknown> = {
+      p_flock_id: flockId,
+      p_private_room: privateRoom,
+    };
+    const threeArgParams: Record<string, unknown> = {
+      ...baseParams,
+      p_invite_code: inviteCodeFromUrl || null,
+    };
+    // Pass all 4 named parameters first so PostgreSQL unambiguously resolves
+    // the 4-argument overload instead of failing with "Could not choose the best candidate function"
+    const fourArgParams: Record<string, unknown> = {
+      ...threeArgParams,
+      p_departure_id: validDbDepartureId,
+    };
+
+    let res = await flockDb.rpc<{ status: string; booking_reference?: string }>("join_flock", fourArgParams);
+    if (res.error && /schema cache|Could not find the function/i.test(res.error.message || "")) {
+      res = await flockDb.rpc<{ status: string; booking_reference?: string }>("join_flock", threeArgParams);
+    }
+    if (res.error && /schema cache|Could not find the function/i.test(res.error.message || "")) {
+      res = await flockDb.rpc<{ status: string; booking_reference?: string }>("join_flock", baseParams);
+    }
+
+    // Allow users to join multiple Flocks even when travel dates overlap,
+    // or fall back to direct flock_members insert if RPC overloads collide or
+    // recalculate_flock_state(uuid) is missing on the remote database
+    if (
+      res.error &&
+      /overlapping travel dates|Could not choose the best candidate function|recalculate_flock_state.*does not exist/i.test(
+        res.error.message || ""
+      ) &&
+      user?.id &&
+      flock
+    ) {
+      const nextCount = activeMembers.length + 1;
+      const initialStatus =
+        nextCount > depMaxMembers
+          ? "waitlisted"
+          : nextCount >= depMinMembers || flock.status === "confirming" || flock.status === "confirmed"
+            ? "awaiting_payment"
+            : "queued";
+      const dueAt =
+        initialStatus === "awaiting_payment"
+          ? new Date(Date.now() + (settings.payment_window_hours || 48) * 3_600_000).toISOString()
+          : null;
+      const bookingRef = buildDepartureBookingReference(targetDepDate);
+      const payload: Record<string, unknown> = {
+        flock_id: flockId,
+        user_id: user.id,
+        status: initialStatus,
+        queue_position: nextCount,
+        private_room: privateRoom,
+        amount_due: currentMaxShare,
+        payment_due_at: dueAt,
+        booking_reference: bookingRef,
+      };
+      if (validDbDepartureId) payload.departure_id = validDbDepartureId;
+
+      let directRes = await flockDb
+        .from<Array<{ status: string; booking_reference?: string }>>("flock_members")
+        .insert(payload)
+        .select("status, booking_reference");
+
+      if (directRes.error && validDbDepartureId && /departure_id|schema cache/i.test(directRes.error.message || "")) {
+        const { departure_id: _omit, ...withoutDep } = payload;
+        directRes = await flockDb
+          .from<Array<{ status: string; booking_reference?: string }>>("flock_members")
+          .insert(withoutDep)
+          .select("status, booking_reference");
+      }
+
+      if (directRes.error && /duplicate|unique/i.test(directRes.error.message || "")) {
+        let updateQuery = flockDb
+          .from<Array<{ status: string; booking_reference?: string }>>("flock_members")
+          .update({
+            status: initialStatus,
+            private_room: privateRoom,
+            amount_due: currentMaxShare,
+            payment_due_at: dueAt,
+            booking_reference: bookingRef,
+            cancelled_at: null,
+            cancellation_reason: null,
+          })
+          .eq("flock_id", flockId)
+          .eq("user_id", user.id);
+        updateQuery = validDbDepartureId
+          ? updateQuery.eq("departure_id", validDbDepartureId)
+          : updateQuery.is("departure_id", null);
+
+        let updateRes = await updateQuery.select("status, booking_reference");
+        if (updateRes.error && /departure_id|schema cache/i.test(updateRes.error.message || "")) {
+          updateRes = await flockDb
+            .from<Array<{ status: string; booking_reference?: string }>>("flock_members")
+            .update({
+              status: initialStatus,
+              private_room: privateRoom,
+              amount_due: currentMaxShare,
+              payment_due_at: dueAt,
+              booking_reference: bookingRef,
+              cancelled_at: null,
+              cancellation_reason: null,
+            })
+            .eq("flock_id", flockId)
+            .eq("user_id", user.id)
+            .select("status, booking_reference");
+        }
+        if (updateRes.error) throw new Error(updateRes.error.message || "Could not join Flock");
+        return (
+          (Array.isArray(updateRes.data) ? updateRes.data[0] : updateRes.data) ?? {
+            status: initialStatus,
+            booking_reference: bookingRef,
+          }
+        );
+      }
+
+      if (directRes.error) throw new Error(directRes.error.message || "Could not join Flock");
+      return (
+        (Array.isArray(directRes.data) ? directRes.data[0] : directRes.data) ?? {
+          status: initialStatus,
+          booking_reference: bookingRef,
+        }
+      );
+    }
+
+    if (res.error) throw new Error(res.error.message || "Could not join Flock");
+    return res.data;
+  };
+
   const handleJoin = async () => {
     if (!flock || !user) return;
+    if (activeMembers.length >= depMaxMembers) {
+      toast.error("This departure is already full. Please select another open departure date.");
+      return;
+    }
     if (!termsAccepted) {
       toast.error("Please accept the Flock Terms and Conditions to join.");
       return;
@@ -155,18 +742,19 @@ export default function FlockDetail() {
 
     setSubmitting(true);
     try {
-      const { data, error } = await flockDb.rpc<{ status: string }>("join_flock", {
-        p_flock_id: flock.id,
-        p_private_room: privateRoom,
-      });
-      if (error) throw new Error(error.message || "Could not join Flock");
+      const data = await invokeJoinFlockRpc(
+        flock.id,
+        activeDepartureId,
+        activeDep?.departure_date || flock.departure_date
+      );
 
+      const refNote = data?.booking_reference ? ` (Ref: ${data.booking_reference})` : "";
       toast.success(
         data?.status === "awaiting_payment"
-          ? "Minimum headcount reached! Payment window is now open."
+          ? `Minimum headcount reached! Payment window is now open.${refNote}`
           : data?.status === "waitlisted"
-            ? "Added to the Flock waitlist."
-            : "Joined the Flock queue for free!"
+            ? `Added to the Flock waitlist.${refNote}`
+            : `Joined the Flock queue for free!${refNote}`
       );
       await loadData();
     } catch (err: unknown) {
@@ -190,7 +778,23 @@ export default function FlockDetail() {
         p_flock_id: flock.id,
         p_reason: "User requested cancellation",
       });
-      if (error) throw new Error(error.message || "Cancellation failed");
+      if (error) {
+        if (/recalculate_flock_state.*does not exist|Could not find the function|schema cache/i.test(error.message || "")) {
+          const { error: updErr } = await flockDb
+            .from("flock_members")
+            .update({
+              status: "cancelled",
+              cancelled_at: new Date().toISOString(),
+              cancellation_reason: "User requested cancellation",
+            })
+            .eq("id", myMember.id);
+          if (updErr) throw new Error(updErr.message || "Cancellation failed");
+          toast.success("Removed from Flock.");
+          await loadData();
+          return;
+        }
+        throw new Error(error.message || "Cancellation failed");
+      }
 
       toast.success(
         data?.refund_amount && data.refund_amount > 0
@@ -316,7 +920,11 @@ export default function FlockDetail() {
         <Marquee />
         <Header />
         <div className="flex-1 flex flex-col items-center justify-center py-20 gap-3 px-4 text-center">
-          <h1 className="text-2xl font-bold">Flock Not Found</h1>
+          <Lock className="h-10 w-10 text-muted-foreground" />
+          <h1 className="text-2xl font-bold">Trip Unavailable or Private</h1>
+          <p className="text-sm text-muted-foreground max-w-md">
+            This trip either does not exist or is a private trip accessible only to the creator and authorized invited members.
+          </p>
           <Button asChild variant="outline">
             <Link to="/flocks">Back to All Flocks</Link>
           </Button>
@@ -326,13 +934,291 @@ export default function FlockDetail() {
     );
   }
 
-  const activeMembers = roster.filter(
+  const isPrivateFlock = flock.visibility === "private";
+  const hasValidInviteCode = Boolean(
+    inviteCodeFromUrl && flock.invite_code && inviteCodeFromUrl === flock.invite_code
+  );
+  const isAuthorizedPrivate =
+    !isPrivateFlock ||
+    Boolean(user?.id && flock.creator_user_id === user.id) ||
+    Boolean(myMember) ||
+    isInvitedUser ||
+    hasValidInviteCode;
+
+  if (!isAuthorizedPrivate) {
+    return (
+      <div className="min-h-screen flex flex-col bg-background">
+        <Marquee />
+        <Header />
+        <div className="flex-1 flex flex-col items-center justify-center py-20 gap-3 px-4 text-center">
+          <Lock className="h-10 w-10 text-[#005445]" />
+          <h1 className="text-2xl font-bold">Private Trip — Access Restricted</h1>
+          <p className="text-sm text-muted-foreground max-w-md">
+            Only the trip creator and authorized invited members can view or join this private Flock.
+          </p>
+          <Button asChild variant="outline">
+            <Link to="/flocks">Browse Public Flocks</Link>
+          </Button>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  const activeDep = departures.find((d) => d.id === selectedDepartureId) ?? null;
+  const baseScopedRoster = activeDepartureId
+    ? roster.filter((m) =>
+        m.departure_id != null
+          ? m.departure_id === activeDepartureId
+          : isViewingPrimaryDep
+      )
+    : roster;
+  const scopedRoster: FlockPublicRosterMember[] = (() => {
+    if (
+      myMember &&
+      ["queued", "waitlisted", "awaiting_payment", "paid"].includes(myMember.status) &&
+      !baseScopedRoster.some((m) => m.user_id === myMember.user_id || m.member_id === myMember.id)
+    ) {
+      const selfPhoto =
+        wingPass?.profile_photo_url ||
+        profile?.profile_image ||
+        (user?.user_metadata?.avatar_url as string | undefined) ||
+        null;
+      const selfFirstName =
+        wingPass?.first_name ||
+        profile?.full_name?.trim().split(/\s+/)[0] ||
+        (user?.email ? user.email.split("@")[0] : "Explorer");
+      return [
+        ...baseScopedRoster,
+        {
+          member_id: myMember.id,
+          departure_id: myMember.departure_id ?? null,
+          user_id: myMember.user_id,
+          status: myMember.status,
+          queue_position: myMember.queue_position || 1,
+          first_name: selfFirstName,
+          age_band: wingPass?.age_band || "25-34",
+          profile_photo_url: selfPhoto,
+          short_bio: wingPass?.short_bio ?? null,
+        },
+      ];
+    }
+    return baseScopedRoster;
+  })();
+  const activeMembers = scopedRoster.filter(
     (m) => m.status === "queued" || m.status === "awaiting_payment" || m.status === "paid"
   );
-  const paidMembers = roster.filter((m) => m.status === "paid");
-  const tiers = computeFlockPriceTiers(flock.total_pool_cost, flock.min_members, flock.max_members);
-  const currentMaxShare = flock.current_per_person_price || flock.per_person_max_price;
+  const paidMembers = scopedRoster.filter((m) => m.status === "paid");
+  const depMinMembers = Math.max(1, activeDep?.min_capacity ?? flock.min_members);
+  const depMaxMembers = Math.max(depMinMembers, activeDep?.max_capacity ?? flock.max_members);
+  const splitHeadcount = Math.min(
+    depMaxMembers,
+    Math.max(depMinMembers, activeMembers.length)
+  );
+  const activeVehicleCost = resolveVehicleCostForHeadcount(flock, splitHeadcount);
+  const basePoolCost = computeEffectivePoolCost(flock, splitHeadcount);
+  const effectivePoolCost = basePoolCost;
+  const tiers = (() => {
+    const out: Array<{ headcount: number; perPerson: number }> = [];
+    for (let hc = depMinMembers; hc <= depMaxMembers; hc++) {
+      const hcPool = computeEffectivePoolCost(flock, hc);
+      out.push({ headcount: hc, perPerson: Math.round(hcPool / Math.max(1, hc)) });
+    }
+    return out;
+  })();
+  const fullCapacityPool = computeEffectivePoolCost(flock, depMaxMembers);
+  const fullCapacityShare =
+    fullCapacityPool > 0
+      ? Math.round(fullCapacityPool / depMaxMembers)
+      : flock.current_per_person_price || flock.per_person_max_price;
+  const currentMaxShare =
+    effectivePoolCost > 0
+      ? Math.round(effectivePoolCost / splitHeadcount)
+      : flock.current_per_person_price || flock.per_person_max_price;
+  const lockedShare =
+    myMember?.status === "paid"
+      ? Number(myMember.locked_price ?? myMember.amount_paid ?? currentMaxShare)
+      : null;
+  const liveAmountDue = Math.max(
+    0,
+    (lockedShare ?? currentMaxShare) - (Number(myMember?.discount_applied) || 0)
+  );
   const isParticipant = myMember?.status === "paid" || flock.organizer_id === user?.id;
+  const isFlockOwner = Boolean(user?.id && flock.creator_user_id === user.id);
+  const hasJoinedFlock =
+    isFlockOwner ||
+    flock.organizer_id === user?.id ||
+    Boolean(
+      myMember &&
+        (myMember.status === "queued" ||
+          myMember.status === "waitlisted" ||
+          myMember.status === "awaiting_payment" ||
+          myMember.status === "paid")
+    );
+  const isFinalized = finalizedByOwner || flock.status === "confirming" || flock.status === "confirmed";
+  const allMembersJoined =
+    activeMembers.length >= depMaxMembers ||
+    (isFinalized && activeMembers.length >= depMinMembers);
+
+  const handleOwnerDeleteFlock = async () => {
+    if (!isFlockOwner || !flock || !user?.id) return;
+    const msg =
+      paidMembers.length > 0
+        ? `"${flock.title}" has ${paidMembers.length} paid member(s). Are you sure you want to permanently delete this Flock?`
+        : `Permanently delete "${flock.title}"?`;
+    if (!window.confirm(msg)) return;
+
+    setDeletingFlock(true);
+    try {
+      if (flock.proposal_id) {
+        await flockDb
+          .from("flock_proposals")
+          .update({ created_flock_id: null })
+          .eq("id", flock.proposal_id);
+      }
+      await flockDb.from("flock_members").delete().eq("flock_id", flock.id);
+      const { error } = await flockDb
+        .from("flocks")
+        .delete()
+        .eq("id", flock.id)
+        .eq("creator_user_id", user.id);
+      if (error) throw new Error(error.message || "Could not delete Flock");
+      toast.success(`"${flock.title}" deleted`);
+      navigate("/flocks");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete Flock");
+    } finally {
+      setDeletingFlock(false);
+    }
+  };
+
+  const handleFinalizeFlock = async () => {
+    if (!isFlockOwner) return;
+    if (activeMembers.length < depMinMembers) {
+      toast.error(
+        `Minimum ${depMinMembers} members required to finalize (currently ${activeMembers.length}/${depMinMembers}).`
+      );
+      return;
+    }
+    if (flock.status === "forming") {
+      const { error } = await flockDb
+        .from("flocks")
+        .update({ status: "confirming" })
+        .eq("id", flock.id);
+      if (error) {
+        toast.error(error.message || "Could not finalize Flock right now.");
+        return;
+      }
+      setFlock((prev) => (prev ? { ...prev, status: "confirming" } : prev));
+    }
+    setFinalizedByOwner(true);
+    try {
+      localStorage.setItem(`xplorwing_flock_finalized_${flock.id}`, "true");
+    } catch {
+      // ignore
+    }
+    toast.success(
+      `Flock finalized with ${activeMembers.length} member(s)! Payment is now enabled.`
+    );
+  };
+
+  const dynamicVehicleLabel =
+    flock.flock_type === "small"
+      ? splitHeadcount <= 4
+        ? "1 × Dzire (Sedan)"
+        : splitHeadcount <= 6
+          ? "1 × Ertiga (MUV)"
+          : "1 × Innova (SUV)"
+      : flock.vehicle_type;
+
+  const goToCabBookingCheckout = (overrideDep?: FlockDeparture) => {
+    const chosenDepDate = overrideDep?.departure_date || flock.departure_date;
+    const chosenRetDate = overrideDep?.return_date || flock.return_date || chosenDepDate;
+    const chosenPrice = liveAmountDue > 0 ? liveAmountDue : Number(overrideDep?.pricing) || 0;
+    const depDt = new Date(`${chosenDepDate}T00:00:00`);
+    const retDt = new Date(`${chosenRetDate}T00:00:00`);
+    const daysCount =
+      !Number.isNaN(depDt.getTime()) && !Number.isNaN(retDt.getTime())
+        ? Math.max(1, Math.round((retDt.getTime() - depDt.getTime()) / 86_400_000) + 1)
+        : 1;
+    const vehTotal = activeVehicleCost;
+    const stTotal = flock.stay_included !== false ? Number(flock.stay_cost) || 0 : 0;
+
+    const flockBooking = {
+      listingId: flock.id,
+      listingType: "experience" as const,
+      listingCouponType: "experiences" as const,
+      bookingChannel: "marketplace" as const,
+      listingTitle: flock.title,
+      listingImage: flock.cover_image || undefined,
+      packageType: `${flock.flock_type === "led" ? "Large Flock" : "Small Flock"} · Equal Split (${splitHeadcount} pax)`,
+      currencySymbol: "₹",
+      unitLabel: "person",
+      unitPrice: chosenPrice,
+      quantity: 1,
+      startDate: chosenDepDate,
+      endDate: chosenRetDate,
+      description: `${flock.origin_city} → ${flock.destination} · ${daysCount} Day${daysCount === 1 ? "" : "s"} · ${splitHeadcount}/${flock.max_members} joined`,
+      subtotal: chosenPrice,
+      discount: 0,
+      serviceFee: 0,
+      total: chosenPrice,
+      flockDetails: {
+        flockId: flock.id,
+        originCity: flock.origin_city,
+        destination: flock.destination,
+        departureDate: chosenDepDate,
+        departureTime: flock.departure_time || "06:00 AM",
+        returnDate: chosenRetDate,
+        returnTime: flock.return_time || "09:00 PM",
+        daysCount,
+        joinedCount: splitHeadcount,
+        maxMembers: overrideDep?.max_capacity || flock.max_members,
+        vehicleIncluded: flock.vehicle_included !== false,
+        vehicleType: overrideDep?.vehicle_allocation || dynamicVehicleLabel || "Cab",
+        vehicleTotalCost: vehTotal,
+        vehiclePerPerson: Math.round(vehTotal / Math.max(1, splitHeadcount)),
+        stayIncluded: flock.stay_included !== false,
+        stayType: flock.stay_type || "Stay",
+        stayOccupancy: flock.stay_occupancy || "Shared occupancy",
+        stayTotalCost: stTotal,
+        stayPerPerson: Math.round(stTotal / Math.max(1, splitHeadcount)),
+        platformFeeTotal: 0,
+        platformFeePerPerson: 0,
+        totalPoolCost: effectivePoolCost,
+        perPersonShare: chosenPrice,
+        itineraryPlaces: Array.isArray(flock.itinerary) ? flock.itinerary : [],
+      },
+      cabDetails:
+        flock.vehicle_included !== false
+          ? {
+              pickup_location: flock.origin_city,
+              drop_location: flock.destination,
+              travel_date: chosenDepDate,
+              pickup_time: flock.departure_time || "06:00",
+              return_date: chosenRetDate,
+              cab_type: overrideDep?.vehicle_allocation || dynamicVehicleLabel || "Cab",
+              fare_amount: chosenPrice,
+              state: "Karnataka",
+              distance_km: flock.distance_km || undefined,
+              booking_source: "outstation_cab" as const,
+            }
+          : undefined,
+    };
+
+    try {
+      localStorage.setItem(
+        "pending_booking",
+        JSON.stringify({ booking: flockBooking, timestamp: Date.now() })
+      );
+    } catch {
+      // ignore storage errors
+    }
+
+    navigate("/confirm-and-pay", {
+      state: { booking: flockBooking, flockId: flock.id },
+    });
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -340,12 +1226,91 @@ export default function FlockDetail() {
       <Header />
 
       <main className="flex-1 container mx-auto max-w-6xl px-4 py-8 space-y-6">
-        <Link
-          to="/flocks"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" /> Back to Flocks
-        </Link>
+        {/* Top Breadcrumb + Title */}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Link
+            to="/flocks"
+            className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground font-medium"
+          >
+            <ArrowLeft className="h-4 w-4" /> Discover
+          </Link>
+          <span className="text-muted-foreground">/</span>
+          <span className="font-bold text-[#005445] text-base sm:text-lg">{flock.title}</span>
+        </div>
+
+        {/* Navigation Pill Bar (Overview, Community Feed, Members, Budget Breakdown) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar border-b border-border/60">
+          {(
+            [
+              { key: "overview", label: "Overview", icon: Compass },
+              { key: "feed", label: "Community Feed", icon: MessageSquareText },
+              { key: "members", label: "Members", icon: Users },
+              { key: "budget", label: "Budget Breakdown", icon: Receipt },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                  active
+                    ? "bg-[#005445] text-white shadow-xs"
+                    : "text-muted-foreground hover:text-[#005445] hover:bg-muted/60"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+          {isFlockOwner && (
+            <div className="ml-auto flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/flocks/propose?editFlockId=${encodeURIComponent(flock.id)}`)}
+                className="rounded-full border-[#005445]/30 text-[#005445] hover:bg-[#005445]/5 text-xs sm:text-sm font-semibold h-9 px-4"
+              >
+                <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                Edit Flock
+              </Button>
+              <button
+                type="button"
+                onClick={() => void handleFinalizeFlock()}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-colors shrink-0 border ${
+                  isFinalized
+                    ? "bg-emerald-50 text-[#005445] border-emerald-300"
+                    : "bg-[#E5F76D] text-[#005445] border-[#005445]/25 hover:bg-[#E5F76D]/90"
+                }`}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                <span>{isFinalized ? "Flock Finalized" : "Finalize Flock"}</span>
+              </button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={deletingFlock}
+                onClick={() => void handleOwnerDeleteFlock()}
+                className="rounded-full border-destructive/30 text-destructive hover:bg-destructive/10 text-xs sm:text-sm font-semibold h-9 px-4"
+              >
+                {deletingFlock ? (
+                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                Delete Flock
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {activeTab === "overview" && (
+          <>
 
         {/* Top Banner */}
         <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#005445] to-[#022a22] text-white min-h-[240px] flex items-end">
@@ -366,6 +1331,11 @@ export default function FlockDetail() {
               <Badge variant="outline" className="border-white/30 text-white capitalize">
                 {flock.trip_scope === "day_trip" ? "Same-Day Excursion" : flock.trip_scope === "local" ? "Local City Trip" : "Outstation Trip"}
               </Badge>
+              {isPrivateFlock && (
+                <Badge className="bg-amber-400 text-slate-950 gap-1">
+                  <Lock className="h-3 w-3" /> Private · Invite Only
+                </Badge>
+              )}
               {flock.women_only && <Badge className="bg-pink-600 text-white">Women-Only</Badge>}
               {flock.age_band_restriction && (
                 <Badge variant="outline" className="border-white/30 text-white">
@@ -391,9 +1361,425 @@ export default function FlockDetail() {
           </div>
         </div>
 
+        {/* Prominent Departure Date Cards (Admin / In-house Flocks only) */}
+        {!flock.creator_user_id && !flock.proposal_id && (() => {
+          const fallbackPrimary: FlockDeparture = {
+            id: `primary-${flock.id}`,
+            flock_id: flock.id,
+            itinerary_id: flock.slug || flock.id,
+            departure_date: flock.departure_date,
+            return_date: flock.return_date,
+            max_capacity: flock.max_members,
+            joined_members: activeMembers.length,
+            available_capacity: Math.max(0, flock.max_members - activeMembers.length),
+            pricing: liveAmountDue,
+            departure_status:
+              flock.status === "cancelled"
+                ? "Cancelled"
+                : flock.status === "completed"
+                  ? "Completed"
+                  : activeMembers.length >= flock.max_members
+                    ? "Full"
+                    : "Open",
+            vehicle_allocation: flock.vehicle_type || "Xplorwing Cab",
+            booking_status: activeMembers.length >= flock.max_members ? "closed" : "open",
+          };
+          const hasPrimaryInDb = departures.some((d) => d.departure_date === flock.departure_date);
+          const displayDepartures = (
+            departures.length > 0
+              ? hasPrimaryInDb
+                ? departures
+                : [fallbackPrimary, ...departures]
+              : [fallbackPrimary]
+          ).sort((a, b) => a.departure_date.localeCompare(b.departure_date));
+
+          const activeRosterAll = roster.filter(
+            (m) => m.status === "queued" || m.status === "awaiting_payment" || m.status === "paid"
+          );
+          const getDepartureMetrics = (dep: FlockDeparture) => {
+            const isPrimary =
+              dep.id === primaryDepId ||
+              (dep.id.startsWith("primary-") && displayDepartures.length === 1);
+            const depRoster = activeRosterAll.filter((m) =>
+              m.departure_id != null
+                ? m.departure_id === dep.id
+                : isPrimary
+            );
+            const maxCap = Math.max(1, Number(dep.max_capacity) || flock.max_members);
+            const joinedCount = Math.max(Number(dep.joined_members) || 0, depRoster.length);
+            const seatsLeft = Math.max(0, maxCap - joinedCount);
+            const effectiveStatus =
+              dep.departure_status === "Cancelled" || dep.departure_status === "Completed"
+                ? dep.departure_status
+                : dep.departure_status === "Full" || seatsLeft <= 0
+                  ? "Full"
+                  : "Open";
+            return { depRoster, maxCap, joinedCount, seatsLeft, effectiveStatus };
+          };
+
+          const handleJoinDepartureCard = async (dep: FlockDeparture) => {
+            if (!user) {
+              navigate("/auth");
+              return;
+            }
+            const { seatsLeft, effectiveStatus } = getDepartureMetrics(dep);
+            if (effectiveStatus === "Full" || seatsLeft <= 0) {
+              toast.error("This departure is full. Please select another open departure date.");
+              return;
+            }
+            setSelectedDepartureId(dep.id);
+            const isPrimary =
+              dep.id === primaryDepId ||
+              (dep.id.startsWith("primary-") && displayDepartures.length === 1);
+            const existingDepMember = myMembersList.find(
+              (m) =>
+                ["queued", "waitlisted", "awaiting_payment", "paid"].includes(m.status) &&
+                (m.departure_id != null ? m.departure_id === dep.id : isPrimary)
+            );
+
+            if (existingDepMember) {
+              setPopupDeparture(null);
+              goToCabBookingCheckout(dep);
+              return;
+            }
+
+            setSubmitting(true);
+            try {
+              const data = await invokeJoinFlockRpc(
+                flock.id,
+                !dep.id.startsWith("primary-") ? dep.id : null,
+                dep.departure_date
+              );
+
+              setPopupDeparture(null);
+              setActiveTab("overview");
+              await loadData();
+              const refNote = data?.booking_reference ? ` (Ref: ${data.booking_reference})` : "";
+              toast.success(`Joined departure!${refNote} Overview, Community Feed, Members & Payment are now open.`);
+            } catch (err: unknown) {
+              toast.error(err instanceof Error ? err.message : "Could not join departure");
+            } finally {
+              setSubmitting(false);
+            }
+          };
+
+          return (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-[#005445] flex items-center gap-2">
+                  <Calendar className="h-4 w-4" />
+                  Upcoming Departures ({displayDepartures.length})
+                </h2>
+                <span className="text-xs text-muted-foreground">
+                  Click any departure date or &quot;Open&quot; to view limited seats &amp; join
+                </span>
+              </div>
+
+              {/* Next-by-next Tag-1 Calendar Tile Strip */}
+              <div className="flex flex-wrap gap-3">
+                {displayDepartures.map((dep) => {
+                  const depDt = new Date(`${dep.departure_date}T00:00:00`);
+                  const retDt = dep.return_date ? new Date(`${dep.return_date}T00:00:00`) : depDt;
+                  const isValidDep = !Number.isNaN(depDt.getTime());
+                  const isMultiDay = isValidDep && !Number.isNaN(retDt.getTime()) && retDt.getTime() > depDt.getTime();
+                  const depDayName = isValidDep ? depDt.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase() : "DAY";
+                  const depDayNum = isValidDep ? depDt.getDate() : dep.departure_date;
+                  const depMonth = isValidDep ? depDt.toLocaleDateString("en-US", { month: "short" }).toUpperCase() : "";
+                  const retDayName = isMultiDay ? retDt.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase() : "";
+                  const retDayNum = isMultiDay ? retDt.getDate() : "";
+                  const retMonth = isMultiDay ? retDt.toLocaleDateString("en-US", { month: "short" }).toUpperCase() : "";
+                  const daysToCutoff = Math.max(
+                    0,
+                    Math.ceil((new Date(flock.cutoff_at).getTime() - Date.now()) / 86_400_000)
+                  );
+                  const { seatsLeft, effectiveStatus } = getDepartureMetrics(dep);
+                  const statusClass =
+                    effectiveStatus === "Open"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : effectiveStatus === "Full"
+                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                        : "bg-slate-100 text-slate-700 border-slate-200";
+
+                  return (
+                    <button
+                      key={dep.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDepartureId(dep.id);
+                        setPopupDeparture(dep);
+                      }}
+                      className={`rounded-2xl bg-[#E5F76D]/25 border p-2.5 text-center transition-all hover:shadow-md hover:border-[#005445] cursor-pointer ${
+                        selectedDepartureId === dep.id || popupDeparture?.id === dep.id
+                          ? "border-[#005445] ring-2 ring-[#005445]/20"
+                          : "border-[#E5F76D]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex flex-col items-center">
+                          <span className="text-[10px] font-bold text-[#005445]/80">{depDayName}</span>
+                          <div className="mt-0.5 w-12 h-12 rounded-xl bg-[#E5F76D] text-[#005445] flex flex-col items-center justify-center shadow-xs">
+                            <span className="text-lg font-black leading-none">{depDayNum}</span>
+                            <span className="text-[10px] font-bold leading-tight">{depMonth}</span>
+                          </div>
+                        </div>
+                        {isMultiDay && (
+                          <div className="flex flex-col items-center">
+                            <span className="text-[10px] font-bold text-[#005445]/80">{retDayName}</span>
+                            <div className="mt-0.5 w-12 h-12 rounded-xl bg-[#E5F76D] text-[#005445] flex flex-col items-center justify-center shadow-xs">
+                              <span className="text-lg font-black leading-none">{retDayNum}</span>
+                              <span className="text-[10px] font-bold leading-tight">{retMonth}</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <div className="mt-2 flex flex-col items-center gap-0.5">
+                        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${statusClass}`}>
+                          {effectiveStatus}
+                        </span>
+                        {effectiveStatus === "Open" && (
+                          <span className="text-[10px] font-semibold text-[#005445]">
+                            {seatsLeft} {seatsLeft === 1 ? "seat" : "seats"} left
+                          </span>
+                        )}
+                        {effectiveStatus === "Open" && daysToCutoff > 0 && (
+                          <span className="text-[10px] text-muted-foreground">
+                            closes in {daysToCutoff}d
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Departure Join Popup Modal */}
+              <Dialog open={!!popupDeparture} onOpenChange={(open) => !open && setPopupDeparture(null)}>
+                <DialogContent className="max-w-md">
+                  {popupDeparture && (() => {
+                    const dep = popupDeparture;
+                    const dt = new Date(`${dep.departure_date}T00:00:00`);
+                    const formattedDate = Number.isNaN(dt.getTime())
+                      ? dep.departure_date
+                      : dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+                    const isJoinedDep =
+                      joinedDepartureIds.includes(dep.id) ||
+                      (displayDepartures.length === 1 && Boolean(myMember));
+                    const {
+                      depRoster,
+                      maxCap,
+                      joinedCount,
+                      seatsLeft: availSeats,
+                      effectiveStatus,
+                    } = getDepartureMetrics(dep);
+                    const isUnavailable =
+                      effectiveStatus === "Full" ||
+                      effectiveStatus === "Cancelled" ||
+                      effectiveStatus === "Completed" ||
+                      availSeats <= 0;
+                    const visibleAvatars = Math.min(3, joinedCount);
+                    const extraCount = Math.max(0, joinedCount - 3);
+                    const statusClass =
+                      effectiveStatus === "Open"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : effectiveStatus === "Full"
+                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                          : "bg-slate-100 text-slate-700 border-slate-200";
+
+                    const depStartingShare =
+                      computeCurrentPerPersonShare(flock, maxCap, depMinMembers, maxCap) ||
+                      dep.pricing ||
+                      liveAmountDue;
+                    const depCurrentShare =
+                      computeCurrentPerPersonShare(
+                        flock,
+                        Math.max(depMinMembers, joinedCount),
+                        depMinMembers,
+                        maxCap
+                      ) || liveAmountDue;
+
+                    return (
+                      <>
+                        <DialogHeader>
+                          <div className="flex items-center justify-between gap-2 pr-6">
+                            <DialogTitle className="text-base font-bold text-[#005445]">
+                              {formattedDate}
+                            </DialogTitle>
+                            <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${statusClass}`}>
+                              {effectiveStatus}
+                            </span>
+                          </div>
+                          <DialogDescription className="text-xs">
+                            {flock.title} · {dep.vehicle_allocation}
+                          </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="space-y-4 pt-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-3">
+                            <div>
+                              <span className="font-bold text-sm text-foreground block">
+                                {joinedCount} Member{joinedCount === 1 ? "" : "s"} Joined
+                              </span>
+                              <span className="text-muted-foreground">
+                                Capacity: {maxCap} explorers
+                              </span>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                              {availSeats > 0 ? `${availSeats} seat${availSeats === 1 ? "" : "s"} left` : "Full"}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {joinedCount > 0 ? (
+                              <div className="flex items-center -space-x-2">
+                                {Array.from({ length: visibleAvatars }).map((_, idx) => {
+                                  const rosterMem = depRoster[idx];
+                                  return (
+                                    <Avatar key={idx} className="h-8 w-8 border-2 border-background">
+                                      {rosterMem?.profile_photo_url && (
+                                        <AvatarImage
+                                          src={rosterMem.profile_photo_url}
+                                          alt={rosterMem.first_name}
+                                          className="object-cover"
+                                        />
+                                      )}
+                                      <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-[10px] font-bold">
+                                        {((rosterMem?.first_name || "X").trim().charAt(0) || "X").toUpperCase()}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                  );
+                                })}
+                                {extraCount > 0 && (
+                                  <span className="h-8 px-2.5 rounded-full bg-muted border-2 border-background text-[11px] font-bold text-foreground inline-flex items-center justify-center">
+                                    +{extraCount}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">
+                                Be the first explorer to join this departure!
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="pt-3 border-t border-border flex items-center justify-between gap-3">
+                            <div>
+                              <span className="text-[11px] text-muted-foreground block">Starting from</span>
+                              <span className="text-xl font-extrabold text-[#005445]">
+                                {formatINR(depStartingShare)}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground block">
+                                Current share: {formatINR(depCurrentShare)}/person
+                              </span>
+                            </div>
+                            <Button
+                              type="button"
+                              disabled={submitting || (isUnavailable && !isJoinedDep)}
+                              className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-semibold"
+                              onClick={() => void handleJoinDepartureCard(dep)}
+                            >
+                              {!user
+                                ? "Sign In to Join"
+                                : isJoinedDep
+                                  ? "Joined"
+                                  : isUnavailable
+                                    ? effectiveStatus
+                                    : "Join"}
+                            </Button>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </DialogContent>
+              </Dialog>
+            </div>
+          );
+        })()}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Details, Pricing Tiers, Roster, Chat */}
           <div className="lg:col-span-7 space-y-6">
+            {isFlockOwner && isPrivateFlock && (
+              <Card className="border-amber-300/60 bg-amber-50/40 dark:bg-amber-950/20">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-[#005445] dark:text-[#E5F76D]">
+                    <Lock className="h-4 w-4" />
+                    Private Trip — Invite Members
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    This trip is hidden from public listings and search. Share your private invite link or invite explorers by email. You can change visibility anytime via Edit Flock.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 pt-1">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="border-[#005445]/30 text-[#005445] text-xs"
+                      onClick={() => {
+                        const url = `${window.location.origin}/flocks/${flock.id}${flock.invite_code ? `?invite=${encodeURIComponent(flock.invite_code)}` : ""}`;
+                        void navigator.clipboard?.writeText(url);
+                        toast.success("Private invite link copied!");
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5 mr-1.5" />
+                      Copy Private Invite Link
+                    </Button>
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      value={inviteEmailInput}
+                      onChange={(e) => setInviteEmailInput(e.target.value)}
+                      placeholder="Invite member by email..."
+                      className="h-9 text-xs bg-background"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={invitingEmail || !inviteEmailInput.trim()}
+                      className="h-9 bg-[#005445] text-[#E5F76D] text-xs shrink-0"
+                      onClick={async () => {
+                        const email = inviteEmailInput.trim().toLowerCase();
+                        if (!email.includes("@")) {
+                          toast.error("Please enter a valid email address.");
+                          return;
+                        }
+                        setInvitingEmail(true);
+                        try {
+                          const { error } = await flockDb.from("flock_invites").insert({
+                            flock_id: flock.id,
+                            invited_email: email,
+                            invited_by: user?.id ?? null,
+                          });
+                          if (error) throw new Error(error.message || "Could not send invite");
+                          setInviteEmailInput("");
+                          toast.success(`Invited ${email} to this private trip.`);
+                          await loadData();
+                        } catch (err: unknown) {
+                          toast.error(err instanceof Error ? err.message : "Invite failed");
+                        } finally {
+                          setInvitingEmail(false);
+                        }
+                      }}
+                    >
+                      <UserPlus className="h-3.5 w-3.5 mr-1" />
+                      {invitingEmail ? "Inviting..." : "Invite"}
+                    </Button>
+                  </div>
+                  {invitedList.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {invitedList.map((inv) => (
+                        <Badge key={inv.id} variant="outline" className="text-[11px]">
+                          {inv.invited_email}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
             {/* Supply & Overview */}
             <Card>
               <CardHeader>
@@ -407,7 +1793,7 @@ export default function FlockDetail() {
                       <Car className="h-4 w-4 text-[#005445] shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold">Vehicle</p>
-                        <p className="text-muted-foreground">{flock.vehicle_type}</p>
+                        <p className="text-muted-foreground">{dynamicVehicleLabel}</p>
                       </div>
                     </div>
                   )}
@@ -451,19 +1837,120 @@ export default function FlockDetail() {
                   </div>
                 </div>
 
-                {(flock.itinerary ?? []).length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-border">
-                    <p className="text-xs font-semibold">Itinerary Outline</p>
-                    <div className="space-y-2">
-                      {flock.itinerary.map((d) => (
-                        <div key={d.day} className="p-2.5 rounded-lg bg-muted/30 text-xs">
-                          <span className="font-bold text-[#005445]">Day {d.day}: {d.title}</span>
-                          <p className="text-muted-foreground mt-0.5">{d.details}</p>
+                {(flock.itinerary ?? []).length > 0 && (() => {
+                  const daysList = flock.itinerary;
+                  const allExpanded = daysList.every((d) => !collapsedItineraryDays[d.day]);
+                  return (
+                    <div className="space-y-3 pt-3 border-t border-border">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-[#005445]">Itinerary</p>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 rounded-full text-xs"
+                            onClick={() => {
+                              const next: Record<number, boolean> = {};
+                              daysList.forEach((d) => {
+                                next[d.day] = allExpanded;
+                              });
+                              setCollapsedItineraryDays(next);
+                            }}
+                          >
+                            {allExpanded ? "Collapse all" : "Expand all"}
+                          </Button>
+                          <div className="inline-flex rounded-full border p-0.5 bg-muted/40">
+                            <button
+                              type="button"
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                                itineraryOutlineMode === "detailed"
+                                  ? "bg-[#005445] text-[#E5F76D]"
+                                  : "text-muted-foreground"
+                              }`}
+                              onClick={() => setItineraryOutlineMode("detailed")}
+                            >
+                              Detailed
+                            </button>
+                            <button
+                              type="button"
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                                itineraryOutlineMode === "summary"
+                                  ? "bg-[#005445] text-[#E5F76D]"
+                                  : "text-muted-foreground"
+                              }`}
+                              onClick={() => setItineraryOutlineMode("summary")}
+                            >
+                              Summary
+                            </button>
+                          </div>
                         </div>
-                      ))}
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {daysList.map((d) => {
+                          const isOpen = !collapsedItineraryDays[d.day];
+                          const lines = (d.details || "")
+                            .split("\n")
+                            .map((l) => l.trim())
+                            .filter(Boolean);
+                          const steps = lines.map((l) => {
+                            const sepIdx = l.indexOf(" | ");
+                            if (sepIdx !== -1) {
+                              return {
+                                time: l.slice(0, sepIdx).trim(),
+                                activity: l.slice(sepIdx + 3).trim(),
+                              };
+                            }
+                            return { time: "", activity: l };
+                          });
+
+                          return (
+                            <div key={d.day} className="rounded-xl border border-border bg-background overflow-hidden">
+                              <button
+                                type="button"
+                                className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-muted/30 transition-colors"
+                                onClick={() =>
+                                  setCollapsedItineraryDays((prev) => ({
+                                    ...prev,
+                                    [d.day]: !prev[d.day],
+                                  }))
+                                }
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="px-2 py-0.5 rounded-full bg-[#005445] text-[#E5F76D] text-[10px] font-bold shrink-0">
+                                    DAY {d.day}
+                                  </span>
+                                  <span className="font-semibold text-xs sm:text-sm text-[#005445] truncate">
+                                    {d.title}
+                                  </span>
+                                </div>
+                                <span className="text-muted-foreground text-xs shrink-0 ml-2">
+                                  {isOpen ? "▲" : "▼"}
+                                </span>
+                              </button>
+
+                              {isOpen && itineraryOutlineMode === "detailed" && steps.length > 0 && (
+                                <div className="px-4 pb-4 pt-3 border-t border-border/60">
+                                  <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-px before:bg-emerald-200">
+                                    {steps.map((step, sIdx) => (
+                                      <div key={sIdx} className="relative flex flex-wrap items-start gap-2.5">
+                                        <span className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-full border-2 border-[#005445] bg-[#E5F76D]" />
+                                        <span className="pt-0.5 text-xs text-foreground leading-snug">
+                                          {step.activity}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </CardContent>
             </Card>
 
@@ -472,11 +1959,18 @@ export default function FlockDetail() {
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Transparent Equal-Split Pricing</CardTitle>
                 <CardDescription className="text-xs">
-                  Total pool ({formatINR(flock.total_pool_cost)} ={" "}
-                  {flock.vehicle_included !== false ? `Vehicle ${formatINR(flock.vehicle_cost)} + ` : ""}
-                  {flock.stay_included !== false ? `Stay ${formatINR(flock.stay_cost)} + ` : ""}
-                  Fee {formatINR(flock.platform_fee)}
-                  {flock.flock_type === "led" ? ` + Organizer ${formatINR(flock.organizer_cost)}` : ""}) split equally. The price shown at join is the most you will pay.
+                  {(() => {
+                    const miscPart = extractIncludedMiscCost(flock.inclusions);
+                    const parts = [
+                      flock.vehicle_included !== false ? `Vehicle ${formatINR(activeVehicleCost)}` : null,
+                      flock.stay_included !== false ? `Stay ${formatINR(flock.stay_cost)}` : null,
+                      miscPart > 0 ? `Tickets/Activities ${formatINR(miscPart)}` : null,
+                      flock.flock_type === "led" && Number(flock.organizer_cost) > 0
+                        ? `Organizer ${formatINR(flock.organizer_cost)}`
+                        : null,
+                    ].filter(Boolean);
+                    return `Total pool (${formatINR(effectivePoolCost)}${parts.length > 0 ? ` = ${parts.join(" + ")}` : ""}) split equally. The price shown at join is the most you will pay.`;
+                  })()}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -504,84 +1998,203 @@ export default function FlockDetail() {
             {/* Privacy-safe Explorer Roster (Part A6) */}
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Users className="h-4 w-4 text-[#005445]" />
-                  Flock Explorers ({activeMembers.length} / {flock.max_members})
-                </CardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Users className="h-4 w-4 text-[#005445]" />
+                    Flock Explorers ({activeMembers.length} / {depMaxMembers})
+                  </CardTitle>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                      {paidMembers.length} Confirmed
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                      {Math.max(0, activeMembers.length - paidMembers.length)} Queued/Reserved
+                    </span>
+                  </div>
+                </div>
                 <CardDescription className="text-xs">
                   Privacy-protected roster: members only see first name, age band, photo, and short bio.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {roster.length === 0 ? (
+                {scopedRoster.length === 0 ? (
                   <p className="text-xs text-muted-foreground py-4 text-center">
-                    Be the first verified explorer to join this Flock!
+                    Be the first verified explorer to join this departure!
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {roster.map((m) => (
-                      <div
-                        key={m.member_id}
-                        className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-muted/20"
-                      >
-                        <Avatar className="h-9 w-9 shrink-0">
-                          <AvatarImage src={m.profile_photo_url ?? undefined} />
-                          <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-xs">
-                            {m.first_name.slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold truncate">{m.first_name}</span>
-                            <span className="text-[10px] text-muted-foreground">({m.age_band})</span>
-                            <Badge variant="outline" className="text-[9px] ml-auto capitalize">
-                              {m.status.replace("_", " ")}
-                            </Badge>
+                    {scopedRoster.map((m) => {
+                      const badgeLabel =
+                        m.status === "paid"
+                          ? "Confirmed"
+                          : m.status === "awaiting_payment"
+                            ? "Reserved (48h)"
+                            : m.status === "queued"
+                              ? "Queued"
+                              : "Waitlisted";
+                      const badgeClass =
+                        m.status === "paid"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : m.status === "awaiting_payment"
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : m.status === "queued"
+                              ? "bg-sky-50 text-sky-700 border-sky-200"
+                              : "bg-slate-100 text-slate-700 border-slate-200";
+                      return (
+                        <div
+                          key={m.member_id}
+                          className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-muted/20"
+                        >
+                          <Avatar className="h-9 w-9 shrink-0">
+                            <AvatarImage src={m.profile_photo_url ?? undefined} />
+                            <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-xs">
+                              {m.first_name.slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold truncate">{m.first_name}</span>
+                              <span className="text-[10px] text-muted-foreground">({m.age_band})</span>
+                              <Badge variant="outline" className={`text-[9px] ml-auto ${badgeClass}`}>
+                                {badgeLabel}
+                              </Badge>
+                            </div>
+                            {m.short_bio && (
+                              <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
+                                {m.short_bio}
+                              </p>
+                            )}
                           </div>
-                          {m.short_bio && (
-                            <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
-                              {m.short_bio}
-                            </p>
-                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>
             </Card>
 
-            {/* Moderated Group Chat */}
-            <FlockChatPanel
-              flockId={flock.id}
-              flockStatus={flock.status}
-              currentUserId={user?.id ?? null}
-              canParticipate={Boolean(isParticipant)}
-              senderRole={flock.organizer_id === user?.id ? "organizer" : "explorer"}
-              roster={roster}
-            />
           </div>
 
           {/* Right: Join / Checkout / Cancellation Card */}
           <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
             <Card className="border-2 border-[#005445]/20">
-              <CardHeader className="pb-3">
-                <div className="flex items-baseline justify-between">
+              <CardHeader className="pb-3 space-y-2.5">
+                {(() => {
+                  const activeDep = departures.find((d) => d.id === selectedDepartureId);
+                  const depDateStr = activeDep?.departure_date || flock.departure_date;
+                  const retDateStr = activeDep?.return_date || flock.return_date;
+                  const depDt = new Date(`${depDateStr}T00:00:00`);
+                  const retDt = retDateStr ? new Date(`${retDateStr}T00:00:00`) : depDt;
+                  const formattedDep = !Number.isNaN(depDt.getTime())
+                    ? depDt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+                    : depDateStr;
+                  const formattedRet =
+                    !Number.isNaN(retDt.getTime()) && retDateStr && retDateStr !== depDateStr
+                      ? retDt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+                      : null;
+                  return (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#005445]/5 border border-[#005445]/15 px-3 py-2 text-xs">
+                      <span className="text-muted-foreground font-medium flex items-center gap-1.5">
+                        <Calendar className="h-3.5 w-3.5 text-[#005445]" />
+                        Selected Departure
+                      </span>
+                      <span className="font-bold text-[#005445]">
+                        {formattedDep}{formattedRet ? ` → ${formattedRet}` : ""}
+                      </span>
+                    </div>
+                  );
+                })()}
+                <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs text-muted-foreground">Current Max Share</p>
-                    <p className="text-3xl font-black text-[#005445]">{formatINR(currentMaxShare)}</p>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {lockedShare != null
+                        ? "Locked Confirmed Price"
+                        : allMembersJoined
+                          ? "Your Equal-Split Share"
+                          : "Current Estimated Share"}
+                    </p>
+                    <div className="flex items-baseline gap-1.5">
+                      <p className="text-3xl font-black text-[#005445]">
+                        {formatINR(lockedShare ?? currentMaxShare)}
+                      </p>
+                      <span className="text-xs text-muted-foreground font-medium">/ person</span>
+                    </div>
+                    {lockedShare == null && fullCapacityShare < currentMaxShare && (
+                      <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                        Full-capacity share: {formatINR(fullCapacityShare)}/pax ({depMaxMembers} explorers)
+                      </p>
+                    )}
                   </div>
-                  <Badge variant="outline" className="text-xs">
-                    {paidMembers.length} paid · {activeMembers.length}/{flock.max_members} spots
-                  </Badge>
+                  <div className="text-right space-y-1">
+                    <Badge variant="outline" className="text-xs bg-muted/40">
+                      {Math.min(activeMembers.length, depMaxMembers)}/{depMaxMembers} joined
+                    </Badge>
+                    <p className="text-[10.5px] font-semibold text-amber-700">
+                      {Math.max(0, depMaxMembers - activeMembers.length)} seat
+                      {Math.max(0, depMaxMembers - activeMembers.length) === 1 ? "" : "s"} left
+                    </p>
+                  </div>
                 </div>
-                <Progress
-                  value={Math.min(100, Math.round((activeMembers.length / Math.max(flock.max_members, 1)) * 100))}
-                  className="h-2 mt-2"
-                />
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Minimum required: {flock.min_members} · Payment window: {settings.payment_window_hours}h
-                </p>
+                <div className="space-y-1.5">
+                  {activeMembers.length > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center -space-x-1.5">
+                        {activeMembers.slice(0, 5).map((mem, idx) => (
+                          <Avatar
+                            key={mem.member_id || mem.user_id || idx}
+                            className="h-6 w-6 border-2 border-background"
+                            title={mem.first_name || "Explorer"}
+                          >
+                            {mem.profile_photo_url && (
+                              <AvatarImage
+                                src={mem.profile_photo_url}
+                                alt={mem.first_name || "Explorer"}
+                                className="object-cover"
+                              />
+                            )}
+                            <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-[10px] font-bold">
+                              {((mem.first_name || "X").trim().charAt(0) || "X").toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                        ))}
+                        {activeMembers.length > 5 && (
+                          <span className="h-6 px-1.5 rounded-full bg-muted border-2 border-background text-[10px] font-bold text-foreground inline-flex items-center justify-center">
+                            +{activeMembers.length - 5}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10.5px] font-semibold text-[#005445]">
+                        {Math.min(100, Math.round((activeMembers.length / Math.max(depMaxMembers, 1)) * 100))}% filled
+                      </span>
+                    </div>
+                  )}
+                  <Progress
+                    value={Math.min(100, Math.round((activeMembers.length / Math.max(depMaxMembers, 1)) * 100))}
+                    className="h-2"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-[10.5px] pt-0.5">
+                  <div className="rounded-lg bg-muted/40 px-2 py-1.5 text-center">
+                    <span className="text-muted-foreground block">Total Pool</span>
+                    <span className="font-bold text-foreground">{formatINR(effectivePoolCost)}</span>
+                  </div>
+                  <div className="rounded-lg bg-muted/40 px-2 py-1.5 text-center">
+                    <span className="text-muted-foreground block">Split By</span>
+                    <span className="font-bold text-foreground">{splitHeadcount} pax</span>
+                  </div>
+                  <div className="rounded-lg bg-muted/40 px-2 py-1.5 text-center">
+                    <span className="text-muted-foreground block">Pay Window</span>
+                    <span className="font-bold text-foreground">
+                      {activeDep?.payment_window_hours ?? settings.payment_window_hours}h
+                    </span>
+                  </div>
+                </div>
+                {myMember?.booking_reference && (
+                  <div className="flex items-center justify-between text-[11px] rounded-lg bg-muted/30 border border-border px-2.5 py-1.5">
+                    <span className="text-muted-foreground">Booking Reference</span>
+                    <span className="font-mono font-bold text-[#005445]">{myMember.booking_reference}</span>
+                  </div>
+                )}
               </CardHeader>
 
               <CardContent className="space-y-4">
@@ -644,31 +2257,58 @@ export default function FlockDetail() {
                   </div>
                 ) : myMember && myMember.status === "awaiting_payment" ? (
                   <div className="space-y-3">
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs space-y-1">
-                      <p className="font-bold">Payment Window Open</p>
-                      <p>Amount due: {formatINR(myMember.amount_due)}</p>
-                      {myMember.discount_applied > 0 && (
-                        <p className="text-emerald-700 font-semibold">
-                          Creator seat discount applied: -{formatINR(myMember.discount_applied)}
-                        </p>
-                      )}
-                      {myMember.payment_due_at && (
-                        <p>Pay before: {new Date(myMember.payment_due_at).toLocaleString()}</p>
-                      )}
+                    <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 text-amber-700" />
+                          Payment Window Open
+                        </span>
+                        {myMember.payment_due_at && (() => {
+                          const msLeft = new Date(myMember.payment_due_at).getTime() - nowTick;
+                          const hrsLeft = Math.max(0, Math.floor(msLeft / 3_600_000));
+                          const minsLeft = Math.max(0, Math.floor((msLeft % 3_600_000) / 60_000));
+                          return (
+                            <span className="text-[10.5px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                              {msLeft > 0 ? `${hrsLeft}h ${minsLeft}m left` : "Expired"}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                      <div className="border-t border-amber-200/80 pt-2 space-y-1 text-[11px]">
+                        <div className="flex justify-between">
+                          <span className="text-amber-900/80">Total Trip Cost</span>
+                          <span className="font-semibold">{formatINR(effectivePoolCost)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-amber-900/80">Equal Split ({splitHeadcount} explorers)</span>
+                          <span className="font-semibold">÷ {splitHeadcount}</span>
+                        </div>
+                        {myMember.discount_applied > 0 && (
+                          <div className="flex justify-between text-emerald-700 font-semibold">
+                            <span>Creator Seat Discount</span>
+                            <span>-{formatINR(myMember.discount_applied)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between border-t border-amber-200/80 pt-1 text-xs font-extrabold text-[#005445]">
+                          <span>Your Payable Amount</span>
+                          <span>{formatINR(liveAmountDue)}</span>
+                        </div>
+                      </div>
+                      <p className="text-[10.5px] text-amber-900/80 leading-snug">
+                        Equal-split guarantee: your cab &amp; trip booking confirms as soon as members complete payment.
+                      </p>
                     </div>
 
                     <Button
                       type="button"
-                      disabled={paying}
-                      onClick={handlePayNow}
-                      className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
+                      disabled={!allMembersJoined}
+                      onClick={() => goToCabBookingCheckout(departures.find((d) => d.id === selectedDepartureId))}
+                      className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 disabled:opacity-50"
                     >
-                      {paying ? (
-                        <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                      ) : (
-                        <CreditCard className="h-4 w-4 mr-1.5" />
-                      )}
-                      Pay {formatINR(myMember.amount_due)} to Lock Seat
+                      <CreditCard className="h-4 w-4 mr-1.5" />
+                      {allMembersJoined
+                        ? `Proceed to Payment (${formatINR(liveAmountDue)})`
+                        : `Payment Locked (${activeMembers.length}/${flock.max_members} joined)`}
                     </Button>
 
                     <Button
@@ -682,27 +2322,44 @@ export default function FlockDetail() {
                       Release Spot Free
                     </Button>
                   </div>
-                ) : myMember && (myMember.status === "queued" || myMember.status === "waitlisted") ? (
+                ) : (myMember && (myMember.status === "queued" || myMember.status === "waitlisted")) || isFlockOwner ? (
                   <div className="space-y-3">
                     <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-950 text-xs space-y-1">
                       <p className="font-bold capitalize">
-                        Status: {myMember.status} (Position #{myMember.queue_position})
+                        {isFlockOwner
+                          ? "Flock Creator · Joined (Host)"
+                          : `Status: ${myMember?.status} (Position #${myMember?.queue_position})`}
                       </p>
                       <p>
-                        {myMember.status === "waitlisted"
+                        {isFlockOwner
+                          ? `You created this Flock and are already joined. Payment unlocks once ${flock.max_members} explorers join or when you click Finalize Flock (min ${flock.min_members}).`
+                          : myMember?.status === "waitlisted"
                           ? "You will automatically enter the payment queue if an earlier spot opens."
                           : `You won't be charged until ${flock.min_members} explorers join.`}
                       </p>
                     </div>
                     <Button
                       type="button"
-                      variant="outline"
-                      disabled={submitting}
-                      onClick={handleLeaveOrCancel}
-                      className="w-full"
+                      disabled={!allMembersJoined}
+                      onClick={() => goToCabBookingCheckout(departures.find((d) => d.id === selectedDepartureId))}
+                      className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 disabled:opacity-50"
                     >
-                      Leave {myMember.status === "waitlisted" ? "Waitlist" : "Queue"} (Free)
+                      <CreditCard className="h-4 w-4 mr-1.5" />
+                      {allMembersJoined
+                        ? `Proceed to Payment (${formatINR(currentMaxShare)})`
+                        : `Payment Locked (${activeMembers.length}/${depMaxMembers} joined)`}
                     </Button>
+                    {!isFlockOwner && myMember && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={submitting}
+                        onClick={handleLeaveOrCancel}
+                        className="w-full"
+                      >
+                        Leave {myMember.status === "waitlisted" ? "Waitlist" : "Queue"} (Free)
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -741,7 +2398,7 @@ export default function FlockDetail() {
                       className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
                     >
                       {submitting && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
-                      {activeMembers.length >= flock.max_members
+                      {activeMembers.length >= depMaxMembers
                         ? "Join Waitlist (Free)"
                         : flock.status === "confirming" || flock.status === "confirmed"
                           ? "Join & Proceed to Payment"
@@ -751,17 +2408,624 @@ export default function FlockDetail() {
                 )}
 
                 {/* Cancellation policy summary */}
-                <div className="pt-3 border-t border-border text-[11px] text-muted-foreground space-y-1">
-                  <p className="font-semibold text-foreground">Cancellation &amp; Refund Policy</p>
-                  <p>• Before payment: Free to leave anytime</p>
-                  <p>• 15+ days before departure: {settings.refund_15_plus_days_pct}% refund</p>
-                  <p>• 7–14 days before departure: {settings.refund_7_to_14_days_pct}% refund</p>
-                  <p>• &lt; 7 days / no-show: {settings.refund_under_7_days_pct}% (100% less gateway fee if waitlisted seat fills)</p>
-                </div>
+                {(() => {
+                  const targetDepDate = activeDep?.departure_date || flock.departure_date;
+                  const daysUntilDep = Math.ceil(
+                    (new Date(`${targetDepDate}T00:00:00`).getTime() - nowTick) / 86_400_000
+                  );
+                  const eligiblePct =
+                    daysUntilDep >= 15
+                      ? settings.refund_15_plus_days_pct
+                      : daysUntilDep >= 7
+                        ? settings.refund_7_to_14_days_pct
+                        : settings.refund_under_7_days_pct;
+                  return (
+                    <div className="pt-3 border-t border-border text-[11px] text-muted-foreground space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-foreground">Cancellation &amp; Refund Policy</p>
+                        {!Number.isNaN(daysUntilDep) && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Current slab: {eligiblePct}% refund
+                          </span>
+                        )}
+                      </div>
+                      <p>• Before payment: Free to leave anytime</p>
+                      <p>• 15+ days before departure: {settings.refund_15_plus_days_pct}% refund</p>
+                      <p>• 7–14 days before departure: {settings.refund_7_to_14_days_pct}% refund</p>
+                      <p>• &lt; 7 days / no-show: {settings.refund_under_7_days_pct}% (100% less gateway fee if waitlisted seat fills)</p>
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
           </div>
         </div>
+          </>
+        )}
+
+        {/* ── MEMBERS-ONLY GATE FOR NON-MEMBERS (FEED / MEMBERS) ── */}
+        {(activeTab === "feed" || activeTab === "members") && !hasJoinedFlock && (
+          <Card className="border-[#005445]/25 bg-[#005445]/[0.03]">
+            <CardContent className="py-12 px-6 text-center max-w-lg mx-auto space-y-4">
+              <div className="h-12 w-12 rounded-2xl bg-[#005445]/10 text-[#005445] flex items-center justify-center mx-auto">
+                <Lock className="h-6 w-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base sm:text-lg font-extrabold text-[#005445]">
+                  Join this Flock to Access{" "}
+                  {activeTab === "feed" ? "Community Feed" : "Members"}
+                </h3>
+                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                  Community Feed and Members roster are exclusively available to explorers who have joined this Flock. Join the Flock to view member details and connect with fellow travelers.
+                </p>
+              </div>
+              {!user ? (
+                <Button asChild className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90">
+                  <Link to="/auth">Sign In to Join Flock</Link>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={() => setActiveTab("overview")}
+                  className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
+                >
+                  Join Flock to Unlock
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── COMMUNITY FEED TAB ── */}
+        {activeTab === "feed" && hasJoinedFlock && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8 space-y-4">
+              {/* Composer */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <MessageSquareText className="h-4 w-4 text-[#005445]" />
+                    Share with the Flock Community
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Post trip updates, packing questions, sightseeing tips, or meetup notes.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["Update", "Question", "Tip", "Spot"] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setNewPostCategory(cat)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                          newPostCategory === cat
+                            ? "bg-[#005445] text-[#E5F76D] border-[#005445]"
+                            : "bg-muted/40 text-muted-foreground border-border hover:bg-muted"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                  <Textarea
+                    rows={3}
+                    value={newPostText}
+                    onChange={(e) => setNewPostText(e.target.value)}
+                    placeholder={
+                      newPostCategory === "Spot"
+                        ? `Suggest a sightseeing spot or stop for ${flock.title}...`
+                        : `Write a ${newPostCategory.toLowerCase()} for ${flock.title}...`
+                    }
+                  />
+                  {newPostCategory === "Spot" && (
+                    <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          id="spot-poll-toggle"
+                          checked={includeSpotPoll}
+                          onCheckedChange={(v) => setIncludeSpotPoll(Boolean(v))}
+                        />
+                        <Label htmlFor="spot-poll-toggle" className="text-xs font-medium cursor-pointer">
+                          Add Poll (Yes / No) so members can vote on this spot
+                        </Label>
+                      </div>
+                      {includeSpotPoll && (
+                        <Input
+                          value={spotPollQuestion}
+                          onChange={(e) => setSpotPollQuestion(e.target.value)}
+                          placeholder="Poll question (e.g. Should we include this spot in our trip?)"
+                          className="h-8 text-xs bg-background"
+                        />
+                      )}
+                    </div>
+                  )}
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      disabled={!newPostText.trim()}
+                      onClick={handleAddFeedPost}
+                      className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
+                    >
+                      <Send className="h-3.5 w-3.5 mr-1.5" />
+                      Post to Feed
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Filter Bar */}
+              <div className="flex flex-wrap items-center gap-2">
+                {(["All", "Update", "Question", "Tip", "Spot"] as const).map((f) => (
+                  <Button
+                    key={f}
+                    type="button"
+                    size="sm"
+                    variant={feedFilter === f ? "default" : "outline"}
+                    className={feedFilter === f ? "bg-[#005445] text-[#E5F76D]" : ""}
+                    onClick={() => setFeedFilter(f)}
+                  >
+                    {f === "All" ? `All Posts (${feedPosts.length})` : f}
+                  </Button>
+                ))}
+              </div>
+
+              {/* Feed Posts */}
+              <div className="space-y-3">
+                {feedPosts
+                  .filter((p) => feedFilter === "All" || p.category === feedFilter)
+                  .map((post) => {
+                    const likedByMe = user ? post.likes.includes(user.id) : false;
+                    const commentsOpen = !!openCommentsFor[post.id];
+                    return (
+                      <Card key={post.id}>
+                        <CardContent className="p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <Avatar className="h-9 w-9">
+                                <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-xs font-bold">
+                                  {post.authorName.slice(0, 2).toUpperCase()}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-bold">{post.authorName}</span>
+                                  <Badge variant="outline" className="text-[10px]">
+                                    {post.authorRole}
+                                  </Badge>
+                                  <Badge className="bg-[#E5F76D]/40 text-[#005445] hover:bg-[#E5F76D]/40 text-[10px]">
+                                    {post.category}
+                                  </Badge>
+                                </div>
+                                <p className="text-[11px] text-muted-foreground">
+                                  {new Date(post.createdAt).toLocaleString()}
+                                </p>
+                              </div>
+                            </div>
+                            {user && post.authorId === user.id && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-destructive"
+                                onClick={() =>
+                                  persistFeed(feedPosts.filter((p) => p.id !== post.id))
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </div>
+
+                          <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                            {post.content}
+                          </p>
+
+                          {post.poll && (() => {
+                            const totalVotes = post.poll.yesVotes.length + post.poll.noVotes.length;
+                            const yesPct = totalVotes > 0 ? Math.round((post.poll.yesVotes.length / totalVotes) * 100) : 0;
+                            const noPct = totalVotes > 0 ? Math.round((post.poll.noVotes.length / totalVotes) * 100) : 0;
+                            const votedYes = user ? post.poll.yesVotes.includes(user.id) : false;
+                            const votedNo = user ? post.poll.noVotes.includes(user.id) : false;
+                            return (
+                              <div className="rounded-xl border border-[#005445]/20 bg-[#005445]/[0.03] p-3 space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-bold text-[#005445]">
+                                    Poll: {post.poll.question}
+                                  </p>
+                                  <span className="text-[11px] text-muted-foreground">
+                                    {totalVotes} vote{totalVotes === 1 ? "" : "s"}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleVoteSpotPoll(post.id, "yes")}
+                                    className={`relative overflow-hidden rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                                      votedYes
+                                        ? "border-[#005445] bg-[#005445] text-[#E5F76D]"
+                                        : "border-border bg-background hover:bg-muted/50 text-foreground"
+                                    }`}
+                                  >
+                                    <div className="relative z-10 flex items-center justify-between">
+                                      <span>Yes</span>
+                                      <span>{post.poll.yesVotes.length} ({yesPct}%)</span>
+                                    </div>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleVoteSpotPoll(post.id, "no")}
+                                    className={`relative overflow-hidden rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                                      votedNo
+                                        ? "border-destructive bg-destructive text-destructive-foreground"
+                                        : "border-border bg-background hover:bg-muted/50 text-foreground"
+                                    }`}
+                                  >
+                                    <div className="relative z-10 flex items-center justify-between">
+                                      <span>No</span>
+                                      <span>{post.poll.noVotes.length} ({noPct}%)</span>
+                                    </div>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          <div className="flex items-center gap-4 pt-1 border-t border-border/60 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleLike(post.id)}
+                              className={`inline-flex items-center gap-1.5 font-medium transition-colors ${
+                                likedByMe ? "text-rose-600" : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              <Heart className={`h-3.5 w-3.5 ${likedByMe ? "fill-current" : ""}`} />
+                              <span>{post.likes.length} Like{post.likes.length === 1 ? "" : "s"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenCommentsFor((prev) => ({
+                                  ...prev,
+                                  [post.id]: !prev[post.id],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              <span>
+                                {post.comments.length} Comment{post.comments.length === 1 ? "" : "s"}
+                              </span>
+                            </button>
+                          </div>
+
+                          {commentsOpen && (
+                            <div className="pt-2 space-y-2 border-t border-border/60">
+                              {post.comments.map((c) => (
+                                <div key={c.id} className="rounded-lg bg-muted/40 p-2.5 text-xs space-y-0.5">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-semibold text-[#005445]">{c.author}</span>
+                                    <span className="text-[10px] text-muted-foreground">
+                                      {new Date(c.createdAt).toLocaleTimeString([], {
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}
+                                    </span>
+                                  </div>
+                                  <p className="text-foreground">{c.text}</p>
+                                </div>
+                              ))}
+                              <div className="flex gap-2">
+                                <Input
+                                  value={commentDrafts[post.id] || ""}
+                                  onChange={(e) =>
+                                    setCommentDrafts((prev) => ({
+                                      ...prev,
+                                      [post.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Write a reply..."
+                                  className="h-8 text-xs"
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      handleAddComment(post.id);
+                                    }
+                                  }}
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-8 bg-[#005445] text-[#E5F76D]"
+                                  onClick={() => handleAddComment(post.id)}
+                                >
+                                  Reply
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className="lg:col-span-4 space-y-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">Flock Quick Info</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs text-muted-foreground">
+                  <p>
+                    <strong className="text-foreground">Route:</strong> {flock.origin_city} → {flock.destination}
+                  </p>
+                  <p>
+                    <strong className="text-foreground">Dates:</strong> {flock.departure_date} to {flock.return_date}
+                  </p>
+                  <p>
+                    <strong className="text-foreground">Spots:</strong> {activeMembers.length}/{flock.max_members} explorers
+                  </p>
+                  <p>
+                    <strong className="text-foreground">Current Share:</strong>{" "}
+                    <span className="font-bold text-[#005445]">{formatINR(currentMaxShare)}</span>
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        )}
+
+        {/* ── MEMBERS TAB ── */}
+        {activeTab === "members" && hasJoinedFlock && (
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Users className="h-4 w-4 text-[#005445]" />
+                  Flock Explorers ({activeMembers.length} / {depMaxMembers})
+                </CardTitle>
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                    {paidMembers.length} Confirmed
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                    {Math.max(0, activeMembers.length - paidMembers.length)} Queued/Reserved
+                  </span>
+                </div>
+              </div>
+              <CardDescription className="text-xs">
+                Privacy-protected roster: members only see first name, age band, photo, and short bio.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {scopedRoster.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-6 text-center">
+                  Be the first verified explorer to join this departure!
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {scopedRoster.map((m) => {
+                    const badgeLabel =
+                      m.status === "paid"
+                        ? "Confirmed"
+                        : m.status === "awaiting_payment"
+                          ? "Reserved (48h)"
+                          : m.status === "queued"
+                            ? "Queued"
+                            : "Waitlisted";
+                    const badgeClass =
+                      m.status === "paid"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : m.status === "awaiting_payment"
+                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                          : m.status === "queued"
+                            ? "bg-sky-50 text-sky-700 border-sky-200"
+                            : "bg-slate-100 text-slate-700 border-slate-200";
+                    return (
+                      <div
+                        key={m.member_id}
+                        className="flex items-center gap-3 p-3 rounded-xl border border-border bg-muted/20"
+                      >
+                        <Avatar className="h-10 w-10 shrink-0">
+                          <AvatarImage src={m.profile_photo_url ?? undefined} />
+                          <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-xs">
+                            {m.first_name.slice(0, 2).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold truncate">{m.first_name}</span>
+                            <span className="text-[10px] text-muted-foreground">({m.age_band})</span>
+                            <Badge variant="outline" className={`text-[9px] ml-auto ${badgeClass}`}>
+                              {badgeLabel}
+                            </Badge>
+                          </div>
+                          {m.short_bio && (
+                            <p className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">
+                              {m.short_bio}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── BUDGET BREAKDOWN TAB ── */}
+        {activeTab === "budget" && (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Receipt className="h-4 w-4 text-[#005445]" />
+                      Budget Breakdown (Per-Person by Group Size)
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Scales as members join ({depMinMembers} to {depMaxMembers} pax)
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {(() => {
+                  const vehCost = activeVehicleCost;
+                  const minVehCost = resolveVehicleCostForHeadcount(flock, depMinMembers);
+                  const maxVehCost = resolveVehicleCostForHeadcount(flock, depMaxMembers);
+                  const stCost = flock.stay_included !== false ? Number(flock.stay_cost) || 0 : 0;
+                  const orgCost = flock.flock_type === "led" ? Number(flock.organizer_cost) || 0 : 0;
+                  const pool = effectivePoolCost;
+                  const parsedMiscBreakdown = parseIncludedMiscBreakdown(flock.inclusions);
+                  const parsedMiscTotal =
+                    parsedMiscBreakdown.entryTicketsTotal + parsedMiscBreakdown.activitiesTotal;
+                  const extraMisc =
+                    parsedMiscTotal > 0 ? 0 : Math.max(0, pool - (vehCost + stCost + orgCost));
+                  const totalMisc = parsedMiscTotal + extraMisc;
+                  const minPool = minVehCost + stCost + orgCost + totalMisc;
+                  const maxPool = maxVehCost + stCost + orgCost + totalMisc;
+                  const ticketNames = parsedMiscBreakdown.entryTickets.map((t) => t.name).join(", ");
+                  const activityNames = parsedMiscBreakdown.activities.map((a) => a.name).join(", ");
+                  return (
+                    <div className="rounded-xl border bg-background p-4 space-y-2.5">
+                      <div className="grid grid-cols-4 gap-2 text-[11px] font-semibold text-muted-foreground border-b pb-1.5">
+                        <span>Component</span>
+                        <span className="text-right">Total Cost</span>
+                        <span className="text-right">At {depMinMembers} Pax</span>
+                        <span className="text-right">At {depMaxMembers} Pax</span>
+                      </div>
+                      {flock.vehicle_included !== false && (
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <span className="font-medium">Cab / Vehicle</span>
+                          <span className="text-right font-semibold">{formatINR(vehCost)}</span>
+                          <span className="text-right">
+                            {formatINR(Math.round(minVehCost / Math.max(1, depMinMembers)))}/pax
+                          </span>
+                          <span className="text-right text-emerald-700 font-semibold">
+                            {formatINR(Math.round(maxVehCost / Math.max(1, depMaxMembers)))}/pax
+                          </span>
+                        </div>
+                      )}
+                      {flock.stay_included !== false && (
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <span className="font-medium">Stay</span>
+                          <span className="text-right font-semibold">{formatINR(stCost)}</span>
+                          <span className="text-right">
+                            {formatINR(Math.round(stCost / Math.max(1, depMinMembers)))}/pax
+                          </span>
+                          <span className="text-right text-emerald-700 font-semibold">
+                            {formatINR(Math.round(stCost / Math.max(1, depMaxMembers)))}/pax
+                          </span>
+                        </div>
+                      )}
+                      {orgCost > 0 && (
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <span className="font-medium">Organizer Cost</span>
+                          <span className="text-right font-semibold">{formatINR(orgCost)}</span>
+                          <span className="text-right">
+                            {formatINR(Math.round(orgCost / Math.max(1, depMinMembers)))}/pax
+                          </span>
+                          <span className="text-right text-emerald-700 font-semibold">
+                            {formatINR(Math.round(orgCost / Math.max(1, depMaxMembers)))}/pax
+                          </span>
+                        </div>
+                      )}
+                      {parsedMiscBreakdown.entryTickets.length > 0 && (
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <span className="font-medium truncate" title={ticketNames}>
+                            Entry Tickets{ticketNames ? ` (${ticketNames})` : ""}
+                          </span>
+                          <span className="text-right font-semibold">
+                            {formatINR(parsedMiscBreakdown.entryTicketsTotal)}
+                          </span>
+                          <span className="text-right">
+                            {formatINR(
+                              Math.round(
+                                parsedMiscBreakdown.entryTicketsTotal / Math.max(1, depMinMembers)
+                              )
+                            )}
+                            /pax
+                          </span>
+                          <span className="text-right text-emerald-700 font-semibold">
+                            {formatINR(
+                              Math.round(
+                                parsedMiscBreakdown.entryTicketsTotal / Math.max(1, depMaxMembers)
+                              )
+                            )}
+                            /pax
+                          </span>
+                        </div>
+                      )}
+                      {parsedMiscBreakdown.activities.length > 0 && (
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <span className="font-medium truncate" title={activityNames}>
+                            Activities{activityNames ? ` (${activityNames})` : ""}
+                          </span>
+                          <span className="text-right font-semibold">
+                            {formatINR(parsedMiscBreakdown.activitiesTotal)}
+                          </span>
+                          <span className="text-right">
+                            {formatINR(
+                              Math.round(
+                                parsedMiscBreakdown.activitiesTotal / Math.max(1, depMinMembers)
+                              )
+                            )}
+                            /pax
+                          </span>
+                          <span className="text-right text-emerald-700 font-semibold">
+                            {formatINR(
+                              Math.round(
+                                parsedMiscBreakdown.activitiesTotal / Math.max(1, depMaxMembers)
+                              )
+                            )}
+                            /pax
+                          </span>
+                        </div>
+                      )}
+                      {extraMisc > 0 && (
+                        <div className="grid grid-cols-4 gap-2 text-xs">
+                          <span className="font-medium">Included Tickets / Activities</span>
+                          <span className="text-right font-semibold">{formatINR(extraMisc)}</span>
+                          <span className="text-right">
+                            {formatINR(Math.round(extraMisc / Math.max(1, depMinMembers)))}/pax
+                          </span>
+                          <span className="text-right text-emerald-700 font-semibold">
+                            {formatINR(Math.round(extraMisc / Math.max(1, depMaxMembers)))}/pax
+                          </span>
+                        </div>
+                      )}
+                      <div className="grid grid-cols-4 gap-2 text-xs font-extrabold text-[#005445] border-t pt-2">
+                        <span>Total Pool</span>
+                        <span className="text-right">{formatINR(pool)}</span>
+                        <span className="text-right">
+                          {formatINR(Math.round(minPool / Math.max(1, depMinMembers)))}/pax
+                        </span>
+                        <span className="text-right">
+                          {formatINR(Math.round(maxPool / Math.max(1, depMaxMembers)))}/pax
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="rounded-xl border border-[#005445]/25 bg-[#005445]/5 p-3.5 flex items-start gap-2.5 text-xs">
+                  <ShieldCheck className="h-4 w-4 text-[#005445] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold text-[#005445]">Note: </span>
+                    <span className="text-muted-foreground">
+                      As the number of persons increases in this flock, the per-person price changes dynamically — more members joining lowers the cost per person.
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
       </main>
 
       <Footer />
@@ -774,6 +3038,11 @@ export default function FlockDetail() {
           existingPass={wingPass}
           defaultName={profile?.full_name || ""}
           defaultPhone={profile?.phone || ""}
+          defaultPhoto={
+            profile?.profile_image ||
+            (user.user_metadata?.avatar_url as string | undefined) ||
+            ""
+          }
           onSubmitted={(saved) => setWingPass(saved)}
         />
       )}

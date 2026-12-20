@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -37,6 +37,10 @@ export default function AdminLayout() {
   const { data: metrics } = useAdminMetrics();
   const { data: profile } = useProfile(user?.id);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeSearchIdx, setActiveSearchIdx] = useState(0);
+  const searchRef = useRef<HTMLDivElement>(null);
 
   const sections: NavSection[] = [
     {
@@ -87,7 +91,17 @@ export default function AdminLayout() {
         { label: 'Experience Coupons', to: '/admin/experiences/coupons', icon: Tag },
         { label: 'Experience Bookings', to: '/admin/package-bookings', icon: CalendarCheck },
         { label: 'Manual Experience Bookings', to: '/admin/experiences/manual-bookings', icon: CalendarCheck },
-        { label: 'Flocks & Group Trips', to: '/admin/flocks', icon: Users },
+      ],
+    },
+    {
+      title: 'Flocks',
+      items: [
+        { label: 'Create a Flock', to: '/admin/flocks?tab=flocks', icon: PlusCircle },
+        { label: 'Existing Flocks', to: '/admin/flocks?tab=existing-flocks', icon: Users },
+        { label: 'Proposals', to: '/admin/flocks?tab=proposals', icon: Compass },
+        { label: 'Wing Pass & Organizers', to: '/admin/flocks?tab=verification', icon: UserCheck },
+        { label: 'Refunds & Payouts', to: '/admin/flocks?tab=refunds', icon: Wallet },
+        { label: 'Flock Settings', to: '/admin/flocks?tab=settings', icon: Settings },
       ],
     },
     {
@@ -149,8 +163,56 @@ export default function AdminLayout() {
     navigate('/auth');
   };
 
+  const searchableItems = useMemo(
+    () =>
+      sections.flatMap((section) =>
+        section.items.map((item) => ({
+          ...item,
+          sectionTitle: section.title,
+        }))
+      ),
+    [sections]
+  );
+
+  const filteredSearchItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return searchableItems;
+    return searchableItems.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.sectionTitle.toLowerCase().includes(q) ||
+        item.to.toLowerCase().includes(q)
+    );
+  }, [searchableItems, searchQuery]);
+
+  useEffect(() => {
+    setActiveSearchIdx(0);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const openSearchItem = (to: string) => {
+    navigate(to);
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
+
   const isActivePath = (path: string) => {
     if (path === '/admin') return location.pathname === '/admin';
+    if (path.includes('?')) {
+      const [basePath, query] = path.split('?');
+      if (location.pathname !== basePath) return false;
+      if (!location.search) return query === 'tab=flocks';
+      return location.search === `?${query}`;
+    }
     if (location.pathname === path) return true;
     
     const allPaths = sections.flatMap(s => s.items.map(i => i.to));
@@ -295,12 +357,99 @@ export default function AdminLayout() {
       <main className="flex-1 min-h-screen pt-14 lg:pt-0 lg:ml-[240px]">
         {/* Desktop Top Bar */}
         <div className="hidden lg:flex items-center justify-between h-16 px-8 bg-card border-b border-border sticky top-0 z-30">
-          <div className="relative w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <div ref={searchRef} className="relative w-80">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <Input
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSearchOpen(true);
+                  setActiveSearchIdx((prev) =>
+                    filteredSearchItems.length > 0 ? (prev + 1) % filteredSearchItems.length : 0
+                  );
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSearchOpen(true);
+                  setActiveSearchIdx((prev) =>
+                    filteredSearchItems.length > 0
+                      ? (prev - 1 + filteredSearchItems.length) % filteredSearchItems.length
+                      : 0
+                  );
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const target = filteredSearchItems[activeSearchIdx] || filteredSearchItems[0];
+                  if (target) openSearchItem(target.to);
+                } else if (e.key === 'Escape') {
+                  setSearchOpen(false);
+                }
+              }}
               placeholder="Search…"
-              className="pl-10 h-10 bg-muted/40 border-border rounded-xl text-sm"
+              className="pl-10 pr-8 h-10 bg-muted/40 border-border rounded-xl text-sm"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchOpen(true);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {searchOpen && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-border bg-card shadow-xl z-50 overflow-hidden">
+                <div className="max-h-80 overflow-y-auto p-1.5 space-y-0.5">
+                  {filteredSearchItems.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+                      No matching admin sections found
+                    </div>
+                  ) : (
+                    filteredSearchItems.map((item, idx) => {
+                      const Icon = item.icon;
+                      const active = idx === activeSearchIdx;
+                      return (
+                        <button
+                          key={`${item.sectionTitle}-${item.to}`}
+                          type="button"
+                          onMouseEnter={() => setActiveSearchIdx(idx)}
+                          onClick={() => openSearchItem(item.to)}
+                          className={cn(
+                            'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors',
+                            active
+                              ? 'bg-[#005445] text-[#E5F76D]'
+                              : 'hover:bg-muted text-foreground'
+                          )}
+                        >
+                          <span className="flex items-center gap-2 min-w-0 font-medium">
+                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          <span
+                            className={cn(
+                              'text-[10px] px-1.5 py-0.5 rounded shrink-0',
+                              active
+                                ? 'bg-white/15 text-[#E5F76D]'
+                                : 'bg-muted text-muted-foreground'
+                            )}
+                          >
+                            {item.sectionTitle}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="icon" className="rounded-xl relative h-10 w-10">

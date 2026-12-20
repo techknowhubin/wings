@@ -82,7 +82,7 @@ export const DEFAULT_FLOCK_SETTINGS: FlockSettings = {
   organizer_settlement_days: 7,
   organizer_weekly_lock_limit: 5,
   small_flock_min: 3,
-  small_flock_max: 8,
+  small_flock_max: 7,
   led_flock_min: 15,
   led_flock_max: 25,
   refund_15_plus_days_pct: 90,
@@ -124,6 +124,31 @@ export interface FlockWingPass {
   rejection_reason?: string | null;
 }
 
+export type FlockVisibility = "public" | "private";
+
+export type FlockDepartureStatus = "Scheduled" | "Open" | "Filling" | "Full" | "Cancelled" | "Completed";
+export type FlockDepartureBookingStatus = "open" | "closing_soon" | "closed" | "paused";
+
+export interface FlockDeparture {
+  id: string;
+  flock_id: string;
+  itinerary_id: string | null;
+  departure_date: string;
+  return_date: string | null;
+  min_capacity?: number;
+  max_capacity: number;
+  joined_members: number;
+  available_capacity: number;
+  pricing: number;
+  other_expenses?: number;
+  cutoff_at?: string | null;
+  payment_window_hours?: number;
+  departure_status: FlockDepartureStatus;
+  vehicle_allocation: string;
+  booking_status: FlockDepartureBookingStatus;
+  created_at?: string;
+}
+
 export interface FlockRecord {
   id: string;
   slug: string;
@@ -132,6 +157,8 @@ export interface FlockRecord {
   origin_city: string;
   flock_type: FlockType;
   trip_scope: FlockTripScope;
+  visibility?: FlockVisibility;
+  invite_code?: string | null;
   status: FlockStatus;
   departure_date: string;
   departure_time: string;
@@ -145,6 +172,7 @@ export interface FlockRecord {
   max_members: number;
   age_band_restriction: string | null;
   women_only: boolean;
+  men_only?: boolean;
   vehicle_included: boolean;
   vehicle_source: FlockVehicleSource;
   vehicle_id: string | null;
@@ -177,15 +205,20 @@ export interface FlockRecord {
   organizer_id: string | null;
   organizer_lock_status: "unassigned" | "requested" | "locked";
   organizer_locked_at: string | null;
+  terms_version?: string | null;
   created_at: string;
 }
 
 export interface FlockMemberRecord {
   id: string;
   flock_id: string;
+  departure_id?: string | null;
   user_id: string;
   status: FlockMemberStatus;
   queue_position: number;
+  booking_reference?: string | null;
+  policy_version?: string | null;
+  locked_price?: number | null;
   private_room: boolean;
   private_room_amount: number;
   discount_applied: number;
@@ -208,6 +241,7 @@ export interface FlockMemberRecord {
 
 export interface FlockPublicRosterMember {
   member_id: string;
+  departure_id?: string | null;
   user_id: string;
   status: FlockMemberStatus;
   queue_position: number;
@@ -228,6 +262,7 @@ export interface FlockProposal {
   preferred_group_size: number;
   flock_type: FlockType;
   women_only: boolean;
+  visibility?: FlockVisibility;
   age_band_restriction: string | null;
   itinerary_idea: string;
   notes: string | null;
@@ -320,9 +355,12 @@ interface FilterQuery<T = Record<string, unknown>> extends PromiseLike<QueryResu
   limit: (n: number) => FilterQuery<T>;
   maybeSingle: <R = T>() => Promise<QueryResult<R>>;
   single: <R = T>() => Promise<QueryResult<R>>;
-  insert: (values: Record<string, unknown> | Array<Record<string, unknown>>) => FilterQuery<T>;
-  update: (values: Record<string, unknown>) => FilterQuery<T>;
-  upsert: (values: Record<string, unknown>) => FilterQuery<T>;
+  insert: (values: object | object[]) => FilterQuery<T>;
+  update: (values: object) => FilterQuery<T>;
+  upsert: (
+    values: object | object[],
+    options?: { onConflict?: string; ignoreDuplicates?: boolean }
+  ) => FilterQuery<T>;
   delete: () => FilterQuery<T>;
 }
 
@@ -433,14 +471,100 @@ export function formatINR(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
 }
 
-export function calculateAgeFromDob(dob: string): number {
-  const birth = new Date(dob);
-  if (Number.isNaN(birth.getTime())) return 0;
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
-    age--;
+export async function enrichRosterWithProfiles(
+  roster: FlockPublicRosterMember[],
+  currentUser?: { id: string; avatarUrl?: string | null; fullName?: string | null }
+): Promise<FlockPublicRosterMember[]> {
+  if (roster.length === 0) return roster;
+
+  const missingIds = Array.from(
+    new Set(
+      roster
+        .filter((m) => !m.profile_photo_url || !m.first_name || m.first_name === "Explorer")
+        .map((m) => m.user_id)
+        .filter(Boolean)
+    )
+  );
+
+  const profileMap = new Map<string, { full_name?: string | null; profile_image?: string | null }>();
+  if (missingIds.length > 0) {
+    try {
+      const { data, error } = await flockDb
+        .from<Array<{ id: string; full_name?: string | null; profile_image?: string | null }>>("profiles")
+        .select("id, full_name, profile_image")
+        .in("id", missingIds);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          profileMap.set(row.id, row);
+        }
+      }
+    } catch {
+      // Gracefully fall back to existing roster fields if profiles RLS restricts read
+    }
   }
-  return age;
+
+  return roster.map((m) => {
+    const prof = profileMap.get(m.user_id);
+    const isSelf = Boolean(currentUser?.id && m.user_id === currentUser.id);
+    const resolvedPhoto =
+      m.profile_photo_url ||
+      prof?.profile_image ||
+      (isSelf ? currentUser?.avatarUrl : null) ||
+      null;
+    const rawName =
+      m.first_name && m.first_name !== "Explorer"
+        ? m.first_name
+        : prof?.full_name?.trim().split(/\s+/)[0] ||
+          (isSelf ? currentUser?.fullName?.trim().split(/\s+/)[0] : "") ||
+          m.first_name ||
+          "Explorer";
+    return {
+      ...m,
+      first_name: rawName,
+      profile_photo_url: resolvedPhoto,
+    };
+  });
 }
+
+export {
+  applyGroupPreferenceToInclusions,
+  buildDepartureBookingReference,
+  buildDestinationOptions,
+  buildFlockTermsMetadata,
+  calculateAgeFromDob,
+  computeCurrentPerPersonShare,
+  computeEffectivePoolCost,
+  DEPARTURES_BACKUP_PREFIX,
+  extractDepartureDateFromReference,
+  extractIncludedMiscCost,
+  filterAndSortFlocks,
+  FLOCK_AGE_GROUP_OPTIONS,
+  FLOCK_DATE_RANGE_OPTIONS,
+  flockMatchesDateRange,
+  generateBulkDepartureBundles,
+  getDateRangeBounds,
+  isMenOnlyFlock,
+  isUserCreatedFlock,
+  MEN_ONLY_INCLUSION_TAG,
+  parseDeparturesBackup,
+  parseIncludedMiscBreakdown,
+  parseVehicleTiers,
+  resolveVehicleCostForHeadcount,
+  serializeDeparturesBackup,
+  summarizeFlockDepartures,
+  validateWingPassInput,
+  type BulkDepartureBundle,
+  type FilterableFlock,
+  type FlockAgeGroupFilter,
+  type FlockDateRangeFilter,
+  type FlockDepartureSummary,
+  type FlockDepartureSummaryItem,
+  type FlockFilterCategory,
+  type FlockFilterType,
+  type FlockGroupFilter,
+  type FlockSortOption,
+  type ParsedMiscBreakdown,
+  type SerializedFlockDeparture,
+  type VehicleTierCosts,
+  type WingPassValidationInput,
+} from "./flock-utils";

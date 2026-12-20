@@ -44,4 +44,30 @@ export interface BookingDetails {
     pickup_place_id?: string;
     drop_place_id?: string;
   };
+  flockDetails?: {
+    flockId: string;
+    originCity: string;
+    destination: string;
+    departureDate: string;
+    departureTime: string;
+    returnDate: string;
+    returnTime: string;
+    daysCount: number;
+    joinedCount: number;
+    maxMembers: number;
+    vehicleIncluded: boolean;
+    vehicleType: string;
+    vehicleTotalCost: number;
+    vehiclePerPerson: number;
+    stayIncluded: boolean;
+    stayType: string;
+    stayOccupancy: string;
+    stayTotalCost: number;
+    stayPerPerson: number;
+    platformFeeTotal: number;
+    platformFeePerPerson: number;
+    totalPoolCost: number;
+    perPersonShare: number;
+    itineraryPlaces: Array<{ day: number; title: string; details: string }>;
+  };
 }

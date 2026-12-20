@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ShieldCheck, Upload, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { uploadImage } from "@/lib/r2-upload";
-import { calculateAgeFromDob, flockDb, type FlockWingPass } from "@/lib/flock";
+import { flockDb, validateWingPassInput, type FlockWingPass } from "@/lib/flock";
 
 interface WingPassModalProps {
   open: boolean;
@@ -25,6 +25,7 @@ interface WingPassModalProps {
   existingPass: FlockWingPass | null;
   defaultPhone?: string;
   defaultName?: string;
+  defaultPhoto?: string;
   onSubmitted: (pass: FlockWingPass) => void;
 }
 
@@ -35,6 +36,7 @@ export function WingPassModal({
   existingPass,
   defaultPhone = "",
   defaultName = "",
+  defaultPhoto = "",
   onSubmitted,
 }: WingPassModalProps) {
   const [fullName, setFullName] = useState("");
@@ -72,7 +74,7 @@ export function WingPassModal({
       setGovtIdType(existingPass.govt_id_type);
       setGovtIdLast4(existingPass.govt_id_last4);
       setGovtIdDocUrl(existingPass.govt_id_doc_url ?? "");
-      setProfilePhotoUrl(existingPass.profile_photo_url ?? "");
+      setProfilePhotoUrl(existingPass.profile_photo_url || defaultPhoto);
       setShortBio(existingPass.short_bio ?? "");
       setEmergencyName(existingPass.emergency_contact_name);
       setEmergencyPhone(existingPass.emergency_contact_phone);
@@ -81,9 +83,21 @@ export function WingPassModal({
     } else {
       setFullName(defaultName);
       setFirstName(defaultName.split(" ")[0] || "");
+      setDob("");
+      setGender("prefer_not_to_say");
+      setAgeBand("25-34");
       setPhone(defaultPhone);
+      setGovtIdType("aadhaar");
+      setGovtIdLast4("");
+      setGovtIdDocUrl("");
+      setProfilePhotoUrl(defaultPhoto);
+      setShortBio("");
+      setEmergencyName("");
+      setEmergencyPhone("");
+      setEmergencyRelation("");
+      setHealthNotes("");
     }
-  }, [open, existingPass, defaultName, defaultPhone]);
+  }, [open, existingPass, defaultName, defaultPhone, defaultPhoto]);
 
   const handleUpload = async (
     file: File,
@@ -105,19 +119,27 @@ export function WingPassModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const age = calculateAgeFromDob(dob);
-    if (age < 18) {
-      toast.error("Explorers must be 18 or older to complete Wing Pass verification.");
+    const validationError = validateWingPassInput({
+      fullName,
+      dob,
+      phone,
+      govtIdLast4,
+      emergencyName,
+      emergencyPhone,
+    });
+    if (validationError) {
+      toast.error(validationError);
       return;
     }
-    if (!/^\d{4}$/.test(govtIdLast4.trim())) {
-      toast.error("Please enter the last 4 digits of your government ID.");
-      return;
-    }
-    if (!emergencyName.trim() || !emergencyPhone.trim()) {
-      toast.error("Emergency contact name and phone are required.");
-      return;
-    }
+
+    const normalizedDocUrl = govtIdDocUrl.trim() || null;
+    const identityChanged =
+      !existingPass ||
+      existingPass.full_name.trim() !== fullName.trim() ||
+      existingPass.date_of_birth !== dob ||
+      existingPass.govt_id_type !== govtIdType ||
+      existingPass.govt_id_last4.trim() !== govtIdLast4.trim() ||
+      (existingPass.govt_id_doc_url ?? null) !== normalizedDocUrl;
 
     setSaving(true);
     try {
@@ -132,7 +154,7 @@ export function WingPassModal({
         phone_verified: Boolean(phone.trim()),
         govt_id_type: govtIdType,
         govt_id_last4: govtIdLast4.trim(),
-        govt_id_doc_url: govtIdDocUrl.trim() || null,
+        govt_id_doc_url: normalizedDocUrl,
         profile_photo_url: profilePhotoUrl.trim() || null,
         short_bio: shortBio.trim() || null,
         emergency_contact_name: emergencyName.trim(),
@@ -140,7 +162,9 @@ export function WingPassModal({
         emergency_contact_relation: emergencyRelation.trim() || null,
         health_notes: healthNotes.trim() || null,
         verification_status:
-          existingPass?.verification_status === "verified" ? "verified" : "pending",
+          existingPass?.verification_status === "verified" && !identityChanged
+            ? "verified"
+            : "pending",
       };
 
       const { data, error } = await flockDb

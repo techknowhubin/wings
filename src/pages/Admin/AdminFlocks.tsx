@@ -5521,8 +5521,12 @@ export default function AdminFlocks() {
                   <Input type="number" value={settings.payment_window_hours} onChange={(e) => setSettings((s) => ({ ...s, payment_window_hours: Number(e.target.value) }))} />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px]">Cutoff (days before)</Label>
-                  <Input type="number" value={settings.cutoff_days_before_departure} onChange={(e) => setSettings((s) => ({ ...s, cutoff_days_before_departure: Number(e.target.value) }))} />
+                  <Label className="text-[11px]">Joining Cutoff (days before)</Label>
+                  <Input type="number" min={0} max={60} value={settings.cutoff_days_before_departure} onChange={(e) => setSettings((s) => ({ ...s, cutoff_days_before_departure: Number(e.target.value) }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Payment Cutoff (days before)</Label>
+                  <Input type="number" min={0} max={60} value={settings.payment_cutoff_days_before ?? 2} onChange={(e) => setSettings((s) => ({ ...s, payment_cutoff_days_before: Number(e.target.value) }))} />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-[11px]">15+ Days Refund (%)</Label>

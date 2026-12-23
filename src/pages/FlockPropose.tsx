@@ -127,6 +127,8 @@ export default function FlockPropose() {
   const [departureTime, setDepartureTime] = useState("06:00 AM");
   const [returnDate, setReturnDate] = useState("");
   const [returnTime, setReturnTime] = useState("09:00 PM");
+  const [joinCutoffDays, setJoinCutoffDays] = useState("3");
+  const [paymentCutoffDays, setPaymentCutoffDays] = useState("2");
   const [vehicleIncluded, setVehicleIncluded] = useState(true);
   const [vehicleType, setVehicleType] = useState("Xplorwing Outstation SUV (Innova Crysta)");
   const [vehicleCost, setVehicleCost] = useState<number>(0);
@@ -604,6 +606,8 @@ export default function FlockPropose() {
           departure_time: departureTime || "06:00 AM",
           return_date: returnDate,
           return_time: returnTime || "09:00 PM",
+          join_cutoff_days_before: Math.max(1, Number(joinCutoffDays) || 3),
+          payment_cutoff_days_before: Math.max(1, Number(paymentCutoffDays) || 2),
           min_members: Number(minMembers),
           max_members: Number(maxMembers),
           age_band_restriction: ageBand.trim() || null,
@@ -1193,6 +1197,33 @@ export default function FlockPropose() {
                           placeholder="Select time"
                           className="h-10 rounded-xl border-[#e2e8f0] dark:border-border bg-white dark:bg-card px-3.5 py-2 text-sm hover:border-[#005445]/50 focus-visible:ring-[#005445]/30"
                         />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Joining Cutoff (days before journey)</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={30}
+                          value={joinCutoffDays}
+                          onChange={(e) => setJoinCutoffDays(e.target.value)}
+                          placeholder="3"
+                        />
+                        <p className="text-[10.5px] text-muted-foreground">Default: 3 days before departure</p>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Payment Cutoff (days before journey)</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={30}
+                          value={paymentCutoffDays}
+                          onChange={(e) => setPaymentCutoffDays(e.target.value)}
+                          placeholder="2"
+                        />
+                        <p className="text-[10.5px] text-muted-foreground">Default: 2 days before departure</p>
                       </div>
                     </div>
 

@@ -41,6 +41,7 @@ export interface FlockSettings {
   id: string;
   payment_window_hours: number;
   cutoff_days_before_departure: number;
+  payment_cutoff_days_before?: number;
   max_active_flocks_per_explorer: number;
   proposal_review_sla_days: number;
   post_trip_report_hours: number;
@@ -74,7 +75,8 @@ export interface FlockSettings {
 export const DEFAULT_FLOCK_SETTINGS: FlockSettings = {
   id: "00000000-0000-0000-0000-000000000001",
   payment_window_hours: 48,
-  cutoff_days_before_departure: 7,
+  cutoff_days_before_departure: 3,
+  payment_cutoff_days_before: 2,
   max_active_flocks_per_explorer: 5,
   proposal_review_sla_days: 3,
   post_trip_report_hours: 48,
@@ -166,6 +168,8 @@ export interface FlockRecord {
   return_time: string;
   cutoff_at: string;
   cutoff_extended: boolean;
+  join_cutoff_days_before?: number | null;
+  payment_cutoff_days_before?: number | null;
   payment_window_opens_at: string | null;
   payment_window_closes_at: string | null;
   min_members: number;
@@ -543,6 +547,8 @@ export {
   flockMatchesDateRange,
   generateBulkDepartureBundles,
   getDateRangeBounds,
+  getFlockDateLockState,
+  getLocalTodayIso,
   isMenOnlyFlock,
   isUserCreatedFlock,
   MEN_ONLY_INCLUSION_TAG,
@@ -557,6 +563,7 @@ export {
   type FilterableFlock,
   type FlockAgeGroupFilter,
   type FlockDateRangeFilter,
+  type FlockDateLockState,
   type FlockDepartureSummary,
   type FlockDepartureSummaryItem,
   type FlockFilterCategory,

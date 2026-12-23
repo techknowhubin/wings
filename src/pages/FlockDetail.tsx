@@ -59,6 +59,8 @@ import {
   fetchFlockSettings,
   flockDb,
   formatINR,
+  getFlockDateLockState,
+  getLocalTodayIso,
   parseDeparturesBackup,
   parseIncludedMiscBreakdown,
   resolveVehicleCostForHeadcount,
@@ -966,6 +968,15 @@ export default function FlockDetail() {
   }
 
   const activeDep = departures.find((d) => d.id === selectedDepartureId) ?? null;
+  const activeDepDateStr = activeDep?.departure_date || flock.departure_date;
+  const joinCutoffDays = flock.join_cutoff_days_before ?? settings.cutoff_days_before_departure ?? 3;
+  const payCutoffDays = flock.payment_cutoff_days_before ?? settings.payment_cutoff_days_before ?? 2;
+  const depLockState = getFlockDateLockState(
+    activeDepDateStr,
+    getLocalTodayIso(),
+    joinCutoffDays,
+    payCutoffDays
+  );
   const baseScopedRoster = activeDepartureId
     ? roster.filter((m) =>
         m.departure_id != null
@@ -2198,10 +2209,32 @@ export default function FlockDetail() {
               </CardHeader>
 
               <CardContent className="space-y-4">
+                {depLockState.statusLabel && (
+                  <Alert className={depLockState.isPastDate ? "border-slate-300 bg-slate-50" : "border-amber-300 bg-amber-50/70"}>
+                    <Clock className="h-4 w-4" />
+                    <AlertTitle className="text-xs font-bold flex items-center gap-2">
+                      <span>{depLockState.statusLabel}</span>
+                    </AlertTitle>
+                    <AlertDescription className="text-[11px] text-muted-foreground">
+                      {depLockState.isPastDate
+                        ? "This departure date has already passed. Joining and payment are closed."
+                        : depLockState.isPaymentClosed
+                          ? `Joining closes ${joinCutoffDays}d before departure and payment closes ${payCutoffDays}d before departure.`
+                          : `New joins closed ${joinCutoffDays}d before departure. Existing members must complete payment at least ${payCutoffDays}d before departure.`}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 {!user ? (
-                  <Button asChild className="w-full bg-[#005445] text-[#E5F76D]">
-                    <Link to="/auth">Sign In to Join Flock</Link>
-                  </Button>
+                  depLockState.isJoiningClosed ? (
+                    <div className="rounded-xl border border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground font-medium">
+                      {depLockState.statusLabel} — Joining is no longer open for this date.
+                    </div>
+                  ) : (
+                    <Button asChild className="w-full bg-[#005445] text-[#E5F76D]">
+                      <Link to="/auth">Sign In to Join Flock</Link>
+                    </Button>
+                  )
                 ) : !wingPass || wingPass.verification_status !== "verified" ? (
                   <Alert>
                     <ShieldCheck className="h-4 w-4" />
@@ -2299,17 +2332,19 @@ export default function FlockDetail() {
                       </p>
                     </div>
 
-                    <Button
-                      type="button"
-                      disabled={!allMembersJoined}
-                      onClick={() => goToCabBookingCheckout(departures.find((d) => d.id === selectedDepartureId))}
-                      className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 disabled:opacity-50"
-                    >
-                      <CreditCard className="h-4 w-4 mr-1.5" />
-                      {allMembersJoined
-                        ? `Proceed to Payment (${formatINR(liveAmountDue)})`
-                        : `Payment Locked (${activeMembers.length}/${flock.max_members} joined)`}
-                    </Button>
+                    {!depLockState.isPaymentClosed && (
+                      <Button
+                        type="button"
+                        disabled={!allMembersJoined}
+                        onClick={() => goToCabBookingCheckout(departures.find((d) => d.id === selectedDepartureId))}
+                        className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 disabled:opacity-50"
+                      >
+                        <CreditCard className="h-4 w-4 mr-1.5" />
+                        {allMembersJoined
+                          ? `Proceed to Payment (${formatINR(liveAmountDue)})`
+                          : `Payment Locked (${activeMembers.length}/${flock.max_members} joined)`}
+                      </Button>
+                    )}
 
                     <Button
                       type="button"
@@ -2338,17 +2373,19 @@ export default function FlockDetail() {
                           : `You won't be charged until ${flock.min_members} explorers join.`}
                       </p>
                     </div>
-                    <Button
-                      type="button"
-                      disabled={!allMembersJoined}
-                      onClick={() => goToCabBookingCheckout(departures.find((d) => d.id === selectedDepartureId))}
-                      className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 disabled:opacity-50"
-                    >
-                      <CreditCard className="h-4 w-4 mr-1.5" />
-                      {allMembersJoined
-                        ? `Proceed to Payment (${formatINR(currentMaxShare)})`
-                        : `Payment Locked (${activeMembers.length}/${depMaxMembers} joined)`}
-                    </Button>
+                    {!depLockState.isPaymentClosed && (
+                      <Button
+                        type="button"
+                        disabled={!allMembersJoined}
+                        onClick={() => goToCabBookingCheckout(departures.find((d) => d.id === selectedDepartureId))}
+                        className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 disabled:opacity-50"
+                      >
+                        <CreditCard className="h-4 w-4 mr-1.5" />
+                        {allMembersJoined
+                          ? `Proceed to Payment (${formatINR(currentMaxShare)})`
+                          : `Payment Locked (${activeMembers.length}/${depMaxMembers} joined)`}
+                      </Button>
+                    )}
                     {!isFlockOwner && myMember && (
                       <Button
                         type="button"
@@ -2360,6 +2397,10 @@ export default function FlockDetail() {
                         Leave {myMember.status === "waitlisted" ? "Waitlist" : "Queue"} (Free)
                       </Button>
                     )}
+                  </div>
+                ) : depLockState.isJoiningClosed ? (
+                  <div className="rounded-xl border border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground font-medium">
+                    {depLockState.statusLabel} — Joining and payment are closed for this date.
                   </div>
                 ) : (
                   <div className="space-y-3">

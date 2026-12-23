@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { format } from "date-fns";
 import Header from "@/components/Header";
 import Marquee from "@/components/Marquee";
 import Footer from "@/components/Footer";
+import CabPackageSplitCover from "@/components/CabPackageSplitCover";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -32,6 +33,8 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SEED_DESTINATIONS } from "@/lib/cabPackageSeed";
+import { fetchCabPackageCatalog } from "@/lib/cabPackageStorage";
+import type { CabItineraryPackage } from "@/lib/cabPackageEstimator";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useListings";
 import { WingPassModal } from "@/components/flock/WingPassModal";
@@ -39,7 +42,9 @@ import {
   buildDestinationOptions,
   computeCurrentPerPersonShare,
   computeEffectivePoolCost,
+  DEFAULT_FLOCK_SETTINGS,
   enrichRosterWithProfiles,
+  fetchFlockSettings,
   filterAndSortFlocks,
   FLOCK_AGE_GROUP_OPTIONS,
   FLOCK_DATE_RANGE_OPTIONS,
@@ -47,6 +52,8 @@ import {
   flockMatchesDateRange,
   formatINR,
   getDateRangeBounds,
+  getFlockDateLockState,
+  getLocalTodayIso,
   isFlockSchemaMissing,
   isMenOnlyFlock,
   isUserCreatedFlock,
@@ -61,6 +68,7 @@ import {
   type FlockGroupFilter,
   type FlockPublicRosterMember,
   type FlockRecord,
+  type FlockSettings,
   type FlockSortOption,
   type FlockWingPass,
 } from "@/lib/flock";
@@ -68,6 +76,9 @@ import {
 interface FlockWithCount extends FlockRecord {
   active_member_count: number;
   active_members: FlockPublicRosterMember[];
+  all_active_members: FlockPublicRosterMember[];
+  combined_joined: number;
+  combined_capacity: number;
   departure_dates: string[];
   departure_summary: FlockDepartureSummary;
 }
@@ -95,6 +106,8 @@ export default function Flocks() {
   const [search, setSearch] = useState("");
   const [selectedDestinations, setSelectedDestinations] = useState<string[]>([]);
   const [dbDestinations, setDbDestinations] = useState<Array<{ city?: string | null; name?: string | null }>>([]);
+  const [cabPackages, setCabPackages] = useState<CabItineraryPackage[]>([]);
+  const [flockSettings, setFlockSettings] = useState<FlockSettings>(DEFAULT_FLOCK_SETTINGS);
   const [destDropdownOpen, setDestDropdownOpen] = useState(false);
   const destDropdownRef = useRef<HTMLDivElement | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<FlockFilterCategory>("all");
@@ -192,11 +205,29 @@ export default function Flocks() {
             activeMemberCount = departureSummary.displayDeparture.joined;
           }
 
-          allActiveMembers.push(...activeMembers);
+          const combinedCapacity =
+            departureSummary.totalCount > 0
+              ? departureSummary.items.reduce(
+                  (sum, d) => sum + Math.max(d.maxCapacity || f.max_members || 1, 1),
+                  0
+                )
+              : Math.max(f.max_members || 1, f.min_members || 1);
+          const combinedJoined =
+            departureSummary.totalCount > 0
+              ? Math.max(
+                  activeAll.length,
+                  departureSummary.items.reduce((sum, d) => sum + (d.joined || 0), 0)
+                )
+              : activeMemberCount;
+
+          allActiveMembers.push(...activeAll);
           return {
             ...f,
             active_member_count: activeMemberCount,
             active_members: activeMembers,
+            all_active_members: activeAll,
+            combined_joined: combinedJoined,
+            combined_capacity: combinedCapacity,
             departure_dates: Array.from(departureDatesSet),
             departure_summary: departureSummary,
           };
@@ -227,6 +258,9 @@ export default function Flocks() {
           active_members: f.active_members.map(
             (m) => rosterByKey.get(m.member_id || m.user_id) ?? m
           ),
+          all_active_members: f.all_active_members.map(
+            (m) => rosterByKey.get(m.member_id || m.user_id) ?? m
+          ),
         }))
       );
     } catch (err: unknown) {
@@ -243,7 +277,7 @@ export default function Flocks() {
     void loadFlocks();
   }, [loadFlocks]);
 
-  // Fetch destination names from database for the multi-select destination dropdown
+  // Fetch destination names and cab package catalog (for split cover images)
   useEffect(() => {
     let cancelled = false;
     supabase
@@ -259,6 +293,23 @@ export default function Flocks() {
           setDbDestinations(SEED_DESTINATIONS.filter((d) => d.is_active));
         }
       });
+
+    fetchCabPackageCatalog()
+      .then((catalog) => {
+        if (!cancelled && Array.isArray(catalog?.packages)) {
+          setCabPackages(catalog.packages);
+        }
+      })
+      .catch(() => {});
+
+    fetchFlockSettings()
+      .then(({ settings }) => {
+        if (!cancelled && settings) {
+          setFlockSettings(settings);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -916,234 +967,192 @@ export default function Flocks() {
                   const badge = STATUS_BADGE[flock.status] ?? STATUS_BADGE.forming;
                   const isUserCreated = isUserCreatedFlock(flock);
                   const depSummary = flock.departure_summary;
-                  const hasMultiDepartures = !isUserCreated && depSummary.totalCount > 1;
-                  const displayDep = hasMultiDepartures ? depSummary.displayDeparture : null;
+                  const todayIso = getLocalTodayIso();
+                  const joinCutoffDays = flock.join_cutoff_days_before ?? flockSettings.cutoff_days_before_departure ?? 3;
+                  const payCutoffDays = flock.payment_cutoff_days_before ?? flockSettings.payment_cutoff_days_before ?? 2;
+
+                  const openJoinableDep =
+                    depSummary.items.find(
+                      (d) =>
+                        !d.isFull &&
+                        !getFlockDateLockState(d.departure_date, todayIso, joinCutoffDays, payCutoffDays)
+                          .isJoiningClosed
+                    ) ?? null;
+                  const nextDep = openJoinableDep ?? depSummary.displayDeparture;
+                  const nextDateStr = nextDep?.departure_date || flock.departure_date;
+                  let nextDateLabel = nextDateStr;
+                  if (nextDateStr) {
+                    const parsed = new Date(`${nextDateStr.slice(0, 10)}T00:00:00`);
+                    if (!Number.isNaN(parsed.getTime())) {
+                      nextDateLabel = format(parsed, "dd MMM");
+                    }
+                  }
+
                   const safeMin = Math.max(flock.min_members || 1, 1);
-                  const safeMax = Math.max(
-                    safeMin,
-                    displayDep?.maxCapacity || flock.max_members || safeMin
-                  );
-                  const displayJoined = displayDep ? displayDep.joined : flock.active_member_count;
-                  const progressPct = Math.min(100, Math.round((displayJoined / safeMax) * 100));
+                  const safeMax = Math.max(safeMin, nextDep?.maxCapacity || flock.max_members || safeMin);
                   const effectivePoolMax = computeEffectivePoolCost(flock, safeMax);
-                  const currentShare = computeCurrentPerPersonShare(flock, displayJoined, safeMin, safeMax);
                   const lowestShare =
                     effectivePoolMax > 0
                       ? Math.round(effectivePoolMax / safeMax)
                       : Math.round(Number(flock.current_per_person_price || flock.per_person_max_price || 0));
-                  const seatsLeft = displayDep
-                    ? displayDep.seatsLeft
-                    : Math.max(0, safeMax - displayJoined);
-                  const primaryDateHref = displayDep
-                    ? `/flocks/${flock.id}?date=${encodeURIComponent(displayDep.departure_date)}`
-                    : `/flocks/${flock.id}`;
+
+                  const combinedJoined = flock.combined_joined;
+                  const combinedCapacity = flock.combined_capacity;
+                  const nextJoined = nextDep ? nextDep.joined : flock.active_member_count;
+                  const nextCapacity = safeMax;
+                  const rosterAvatars = flock.all_active_members;
+
+                  const lockState = getFlockDateLockState(nextDateStr, todayIso, joinCutoffDays, payCutoffDays);
+
+                  // Match linked Cab Package for split cover images
+                  const titleLower = (flock.title || "").toLowerCase();
+                  const slugLower = (flock.slug || "").toLowerCase();
+                  const destLower = (flock.destination || "").toLowerCase();
+                  const matchedPkg =
+                    cabPackages.find((p) => p.slug.toLowerCase() === slugLower || slugLower.includes(p.slug.toLowerCase())) ||
+                    cabPackages.find((p) => titleLower.includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(titleLower)) ||
+                    cabPackages.find((p) => destLower && p.stops.some((s) => (s.destination?.name || "").toLowerCase() === destLower));
+
+                  const coverPlaces = matchedPkg
+                    ? matchedPkg.stops.map((s) => ({
+                        id: s.id,
+                        name: s.destination?.name || matchedPkg.name,
+                        imageUrl: s.destination?.image_url,
+                        subtitle: s.destination?.city || null,
+                      }))
+                    : [];
+
+                  // Avoid repeating destination if already part of the title
+                  const showDestInRoute =
+                    !!flock.destination &&
+                    !titleLower.includes(flock.destination.toLowerCase().trim());
 
                   return (
-                    <Card key={flock.id} className="overflow-hidden flex flex-col hover:shadow-lg transition-shadow">
-                      <div className="relative h-44 bg-gradient-to-br from-[#005445] to-[#003128]">
-                        {flock.cover_image && (
-                          <img
-                            src={flock.cover_image}
-                            alt={flock.title}
-                            className="w-full h-full object-cover"
-                          />
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                          <Badge variant="outline" className={badge.className}>
-                            {badge.label}
-                          </Badge>
-                          <Badge className="bg-black/60 text-white border-0">
-                            {flock.flock_type === "led" ? "Led Flock" : "Small Flock"}
-                          </Badge>
-                          <Badge className={isUserCreated ? "bg-blue-600/90 text-white border-0" : "bg-[#E5F76D] text-[#005445] border-0"}>
-                            {isUserCreated ? "User-created · Public" : "In-house Trip"}
-                          </Badge>
-                          {flock.trip_scope && flock.trip_scope !== "outstation" && (
-                            <Badge className="bg-white/90 text-[#005445] border-0 capitalize">
-                              {flock.trip_scope === "day_trip" ? "Day Trip" : "Local"}
-                            </Badge>
-                          )}
-                          {flock.women_only && (
-                            <Badge className="bg-pink-600 text-white border-0">Women-Only</Badge>
-                          )}
-                          {isMenOnlyFlock(flock) && (
-                            <Badge className="bg-sky-600 text-white border-0">Men-Only</Badge>
-                          )}
-                        </div>
-                        <div className="absolute bottom-3 left-3 right-3 text-white">
-                          <h3 className="font-bold text-lg leading-tight line-clamp-1">{flock.title}</h3>
-                          <p className="text-xs text-white/85 flex items-center gap-1 mt-0.5">
-                            <MapPin className="h-3.5 w-3.5" />
-                            {flock.origin_city} → {flock.destination}
-                          </p>
-                        </div>
-                      </div>
+                    <Link key={flock.id} to={`/flocks/${flock.id}`} className="block">
+                      <div className="relative w-full h-[250px] sm:h-[260px] rounded-2xl overflow-hidden shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 dark:border dark:border-white/10 group bg-zinc-900">
+                        {/* Split Cab Package Collage (or fallback cover image) */}
+                        <CabPackageSplitCover
+                          places={coverPlaces}
+                          fallbackImage={flock.cover_image || matchedPkg?.image_url || "/cab-spots/fallback-bangalore.jpg"}
+                          packageName={flock.title}
+                          maxStrips={5}
+                          interactive={false}
+                        />
 
-                      <CardContent className="p-4 flex-1 flex flex-col justify-between space-y-4">
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                            <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                              <Calendar className="h-3.5 w-3.5 shrink-0" />
-                              {displayDep ? (
-                                <span className="truncate">
-                                  {depSummary.hasFullBeforeOpen ? "Next open: " : ""}
-                                  {displayDep.departure_date}
-                                  {flock.departure_time ? ` · ${flock.departure_time}` : ""}
-                                  {displayDep.return_date ? ` → ${displayDep.return_date}` : ""}
-                                </span>
-                              ) : (
-                                <span className="truncate">
-                                  {flock.departure_date} {flock.departure_time ? `· ${flock.departure_time}` : ""} → {flock.return_date}
-                                </span>
-                              )}
-                            </span>
-                            {flock.age_band_restriction && (
-                              <Badge variant="outline" className="text-[10px] shrink-0">
-                                Age {flock.age_band_restriction}
+                        {/* Dark Scrim for Text Contrast */}
+                        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/45 to-black/15" />
+
+                        {/* Top Badges: Left = Source/Status, Right = Next Upcoming Date Only */}
+                        <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2 z-20">
+                          <div className="flex flex-wrap items-center gap-1 max-w-[62%]">
+                            <Badge className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border-0 shadow-sm ${isUserCreated ? "bg-blue-600/95 text-white" : "bg-[#E5F76D] text-[#005445]"}`}>
+                              {isUserCreated ? "User-created" : "In-house Trip"}
+                            </Badge>
+                            {lockState.statusLabel ? (
+                              <Badge className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full ${lockState.badgeClassName}`}>
+                                {lockState.statusLabel}
                               </Badge>
+                            ) : flock.status !== "forming" && (
+                              <Badge variant="outline" className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full ${badge.className}`}>
+                                {badge.label}
+                              </Badge>
+                            )}
+                            {flock.women_only && (
+                              <Badge className="bg-pink-600 text-white border-0 text-[9.5px] px-2 py-0.5 rounded-full">Women-Only</Badge>
+                            )}
+                            {isMenOnlyFlock(flock) && (
+                              <Badge className="bg-sky-600 text-white border-0 text-[9.5px] px-2 py-0.5 rounded-full">Men-Only</Badge>
                             )}
                           </div>
 
-                          {hasMultiDepartures && (
-                            <div className="rounded-lg bg-muted/50 border border-border/80 px-2.5 py-2 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="font-semibold text-foreground">
-                                  {depSummary.totalCount} Upcoming Dates
-                                </span>
-                                {depSummary.allFull ? (
-                                  <span className="font-semibold text-amber-700">
-                                    All dates full
-                                  </span>
-                                ) : (
-                                  <span className="font-semibold text-[#005445]">
-                                    {depSummary.openCount} open
-                                    {depSummary.fullCount > 0 ? ` · ${depSummary.fullCount} full` : ""}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex flex-wrap gap-1">
-                                {depSummary.items.slice(0, 3).map((dep) => (
-                                  <Link
-                                    key={dep.id}
-                                    to={`/flocks/${flock.id}?date=${encodeURIComponent(dep.departure_date)}`}
-                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium border transition-colors ${
-                                      dep.isFull
-                                        ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
-                                        : "bg-[#E5F76D]/35 text-[#005445] border-[#005445]/20 hover:bg-[#E5F76D]/60"
-                                    }`}
-                                    title={
-                                      dep.isFull
-                                        ? `${dep.label} is full — click to view waitlist or other dates`
-                                        : `${dep.label} · ${dep.seatsLeft} seat(s) left`
-                                    }
-                                  >
-                                    <span>{dep.label}</span>
-                                    <span className="opacity-75">
-                                      {dep.isFull ? "Full" : `${dep.seatsLeft} left`}
-                                    </span>
-                                  </Link>
-                                ))}
-                                {depSummary.items.length > 3 && (
-                                  <Link
-                                    to={`/flocks/${flock.id}`}
-                                    className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-background text-[#005445] border border-border hover:border-[#005445]/40"
-                                  >
-                                    +{depSummary.items.length - 3} more
-                                  </Link>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <div className="flex items-center gap-2 min-w-0">
-                                {flock.active_members.length > 0 && (
-                                  <div className="flex items-center -space-x-1.5 shrink-0">
-                                    {flock.active_members.slice(0, 4).map((mem, idx) => (
-                                      <Avatar
-                                        key={mem.member_id || mem.user_id || idx}
-                                        className="h-6 w-6 border-2 border-background"
-                                        title={mem.first_name || "Explorer"}
-                                      >
-                                        {mem.profile_photo_url && (
-                                          <AvatarImage
-                                            src={mem.profile_photo_url}
-                                            alt={mem.first_name || "Explorer"}
-                                            className="object-cover"
-                                          />
-                                        )}
-                                        <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-[10px] font-bold">
-                                          {((mem.first_name || "X").trim().charAt(0) || "X").toUpperCase()}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                    ))}
-                                    {flock.active_members.length > 4 && (
-                                      <span className="h-6 px-1.5 rounded-full bg-muted border-2 border-background text-[10px] font-bold text-foreground inline-flex items-center justify-center">
-                                        +{flock.active_members.length - 4}
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                                <span className="font-medium truncate">
-                                  {displayJoined} / {safeMax} joined
-                                </span>
-                              </div>
-                              <span className="text-muted-foreground shrink-0">
-                                {seatsLeft > 0
-                                  ? `${seatsLeft} seats left`
-                                  : hasMultiDepartures && depSummary.openCount > 0
-                                    ? `${depSummary.openCount} other dates open`
-                                    : "Full"} · Min {flock.min_members}
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            {nextDateLabel && (
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium inline-flex items-center gap-1 backdrop-blur-xs ${lockState.isPastDate ? "bg-slate-800/85 text-slate-200" : "bg-black/60 text-white"}`}>
+                                <Calendar className="h-2.5 w-2.5 text-[#E5F76D] shrink-0" />
+                                {lockState.isPastDate ? `Past: ${nextDateLabel}` : `Next: ${nextDateLabel}`}
                               </span>
-                            </div>
-                            <Progress value={progressPct} className="h-2" />
-                          </div>
-
-                          <div className="rounded-xl bg-[#005445]/[0.04] border border-[#005445]/10 p-3 text-xs space-y-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <span className="text-[10.5px] uppercase tracking-wide font-semibold text-muted-foreground block">
-                                  Starting from
-                                </span>
-                                <div className="flex items-baseline gap-1 mt-0.5">
-                                  <span className="text-lg font-extrabold text-[#005445] leading-none">
-                                    {formatINR(lowestShare)}
-                                  </span>
-                                  <span className="text-[11px] text-muted-foreground font-medium">
-                                    / person
-                                  </span>
-                                </div>
-                              </div>
-                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-[#005445]/10 text-[#005445] font-semibold shrink-0">
-                                at {safeMax} pax
-                              </span>
-                            </div>
-                            <div className="border-t border-[#005445]/10 pt-2 flex items-center justify-between gap-2 text-[11px]">
-                              <span className="text-muted-foreground">
-                                {displayJoined >= safeMin
-                                  ? `Current price (${displayJoined} joined)`
-                                  : displayJoined > 0
-                                    ? `Current price (${displayJoined} joined · min ${safeMin})`
-                                    : `Current price (at min ${safeMin} pax)`}
-                              </span>
-                              <span className="font-bold text-foreground shrink-0">
-                                {formatINR(currentShare)}/person
-                              </span>
-                            </div>
+                            )}
+                            <span className="px-2 py-0.5 rounded-full bg-black/60 text-[#E5F76D] text-[10px] sm:text-[11px] font-medium inline-flex items-center gap-1 backdrop-blur-xs">
+                              <Users className="h-2.5 w-2.5 shrink-0" />
+                              {nextJoined}/{nextCapacity} seats
+                            </span>
                           </div>
                         </div>
 
-                        <Button asChild className="w-full bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90">
-                          <Link to={primaryDateHref}>
-                            {hasMultiDepartures && depSummary.openCount > 0
-                              ? "Choose Date & Join"
-                              : "View Trip & Join"}
-                          </Link>
-                        </Button>
-                      </CardContent>
-                    </Card>
+                        {/* Bottom Overlay: Title, Origin, Combined Joined Icons, Starting Price + Frosted CTA */}
+                        <div className="absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-2.5 z-20">
+                          <div className="text-white leading-tight min-w-0">
+                            <h3 className="font-bold text-sm sm:text-base text-white line-clamp-1 drop-shadow-sm">
+                              {flock.title}
+                            </h3>
+                            <p className="text-[11px] text-white/85 flex items-center gap-1 mt-0.5 truncate">
+                              <MapPin className="h-3 w-3 shrink-0 text-[#E5F76D]" />
+                              <span className="truncate">
+                                {showDestInRoute
+                                  ? `${flock.origin_city} → ${flock.destination}`
+                                  : `From ${flock.origin_city}`}
+                              </span>
+                            </p>
+
+                            {/* Combined Joined Avatar Stack Across All Scheduled Dates */}
+                            <div className="flex items-center gap-1.5 mt-1.5">
+                              {rosterAvatars.length > 0 ? (
+                                <div className="flex items-center -space-x-1.5 shrink-0">
+                                  {rosterAvatars.slice(0, 4).map((mem, idx) => (
+                                    <Avatar
+                                      key={mem.member_id || mem.user_id || idx}
+                                      className="h-5 w-5 border border-black/60"
+                                      title={mem.first_name || "Explorer"}
+                                    >
+                                      {mem.profile_photo_url && (
+                                        <AvatarImage
+                                          src={mem.profile_photo_url}
+                                          alt={mem.first_name || "Explorer"}
+                                          className="object-cover"
+                                        />
+                                      )}
+                                      <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-[9px] font-bold">
+                                        {((mem.first_name || "X").trim().charAt(0) || "X").toUpperCase()}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                  ))}
+                                </div>
+                              ) : (
+                                <Users className="h-3.5 w-3.5 text-[#E5F76D] shrink-0" />
+                              )}
+                              <span className="text-[11px] font-semibold text-white/95 truncate">
+                                {combinedJoined} / {combinedCapacity} joined
+                                {depSummary.totalCount > 0 && (
+                                  <span className="text-white/75 font-medium">
+                                    {" "}· {depSummary.totalCount} flock {depSummary.totalCount === 1 ? "trip" : "trips"} scheduled
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+
+                            {/* Starting From Per-Person Price */}
+                            <div className="mt-2 flex items-end gap-1">
+                              <span className="text-[7.5px] sm:text-[8.5px] font-medium leading-[1.05] text-white/90 drop-shadow-sm shrink-0 pb-[2px]">
+                                Starting
+                                <br />
+                                from
+                              </span>
+                              <span className="text-[20px] sm:text-[23px] font-black leading-none tracking-tight text-[#E5F76D] drop-shadow-sm">
+                                {formatINR(lowestShare)}
+                              </span>
+                              <span className="text-[9px] sm:text-[10px] font-semibold text-white/85 pb-[1px] shrink-0">
+                                /person
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="inline-flex items-center justify-center gap-1 bg-white/25 rounded-lg px-3 py-1.5 text-white text-[11px] sm:text-xs font-medium group-hover:bg-white/35 transition-colors shrink-0">
+                            <span>{lockState.isJoiningClosed ? "View Details" : "View Flock"}</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </div>
+                        </div>
+                      </div>
+                    </Link>
                   );
                 })}
               </div>

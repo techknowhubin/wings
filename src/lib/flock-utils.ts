@@ -576,6 +576,83 @@ export function summarizeFlockDepartures(
   };
 }
 
+export interface FlockDateLockState {
+  isPastDate: boolean;
+  isJoiningClosed: boolean;
+  isPaymentClosed: boolean;
+  daysUntilDeparture: number;
+  joinCutoffDays: number;
+  paymentCutoffDays: number;
+  statusLabel: string | null;
+  badgeClassName: string;
+}
+
+export function getLocalTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Evaluates joining (default 3d before journey) and payment (default 2d before journey)
+ * lock states for a Flock departure date.
+ */
+export function getFlockDateLockState(
+  departureDateIso: string | null | undefined,
+  todayIso: string = getLocalTodayIso(),
+  joinCutoffDays = 3,
+  paymentCutoffDays = 2
+): FlockDateLockState {
+  const safeJoinDays = Math.max(0, Number(joinCutoffDays) || 0);
+  const safePayDays = Math.max(0, Number(paymentCutoffDays) || 0);
+  const cleanDep = (departureDateIso || "").slice(0, 10);
+
+  if (!cleanDep) {
+    return {
+      isPastDate: false,
+      isJoiningClosed: false,
+      isPaymentClosed: false,
+      daysUntilDeparture: 999,
+      joinCutoffDays: safeJoinDays,
+      paymentCutoffDays: safePayDays,
+      statusLabel: null,
+      badgeClassName: "",
+    };
+  }
+
+  const depMs = new Date(`${cleanDep}T00:00:00`).getTime();
+  const todayMs = new Date(`${todayIso.slice(0, 10)}T00:00:00`).getTime();
+  const daysUntilDeparture = Math.round((depMs - todayMs) / (24 * 60 * 60 * 1000));
+
+  const isPastDate = daysUntilDeparture < 0;
+  const isPaymentClosed = isPastDate || daysUntilDeparture < safePayDays;
+  const isJoiningClosed = isPastDate || daysUntilDeparture < safeJoinDays;
+
+  let statusLabel: string | null = null;
+  let badgeClassName = "";
+
+  if (isPastDate) {
+    statusLabel = "Past Date";
+    badgeClassName = "bg-slate-800/90 text-slate-200 border-0";
+  } else if (isPaymentClosed) {
+    statusLabel = "Joining & Payment Closed";
+    badgeClassName = "bg-red-600/90 text-white border-0";
+  } else if (isJoiningClosed) {
+    statusLabel = "Joining Closed";
+    badgeClassName = "bg-amber-500/95 text-zinc-950 border-0";
+  }
+
+  return {
+    isPastDate,
+    isJoiningClosed,
+    isPaymentClosed,
+    daysUntilDeparture,
+    joinCutoffDays: safeJoinDays,
+    paymentCutoffDays: safePayDays,
+    statusLabel,
+    badgeClassName,
+  };
+}
+
 export interface BulkDepartureBundle {
   departureDate: string;
   returnDate: string;

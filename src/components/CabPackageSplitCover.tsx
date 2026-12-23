@@ -182,13 +182,6 @@ export default function CabPackageSplitCover({
             );
           })}
         </div>
-
-        {/* +N more badge if card preview is capped */}
-        {extraCount > 0 && (
-          <span className="pointer-events-none absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded-full bg-black/70 text-[#E5F76D] text-[9px] font-bold backdrop-blur-xs">
-            +{extraCount} more
-          </span>
-        )}
       </div>
 
       {/* Full-image Lightbox (Detail page only) */}

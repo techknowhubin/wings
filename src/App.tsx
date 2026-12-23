@@ -256,6 +256,7 @@ const App = () =>
           <SEOSchema />
           <Routes>
             <Route path="/" element={<RoleGuard><Index /></RoleGuard>} />
+            <Route path="/homepage" element={<Navigate to="/" replace />} />
             <Route path="/homepage-2" element={<RoleGuard><Homepage2 /></RoleGuard>} />
             <Route path="/feed" element={<XplorwingFeed />} />
             <Route path="/landing-page" element={<LandingPage />} />

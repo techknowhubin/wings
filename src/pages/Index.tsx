@@ -340,15 +340,15 @@ const OutstationCabs = () => {
       {/* Mobile-Only Exclusive Instagram-Style Carousel */}
       <MobileExclusiveCarousel />
 
-      {/* Hero Section: Same 2:1 Homepage Slider on Left + Premium Cab Booking Card on Right */}
+      {/* Hero Section: Full-Width 2:1 Homepage Slider + Floating Premium Cab Booking Card */}
       <PremiumCabsSplitShowcase
-        cardOnRight={true}
+        layoutVariant="floating"
         stickyLeftCard={false}
         showRightFeaturesAndRules={false}
         hideSlideCopy={true}
         containerClassName="w-[96%] max-w-[1620px] mx-auto px-2 sm:px-4"
         customHeroSlider={
-          <div className="hidden md:block relative w-full aspect-[2/1] rounded-2xl overflow-hidden shadow-medium">
+          <div className="hidden md:block relative w-full max-w-[min(1620px,calc((100dvh-116px)*2))] mx-auto aspect-[2/1] rounded-3xl overflow-hidden shadow-medium">
             {/* Slides — stacked absolutely inside exact 2:1 frame */}
             {heroSlides.map((slide, i) => (
               <motion.div
@@ -364,7 +364,7 @@ const OutstationCabs = () => {
                   loading="eager"
                   decoding="async"
                   fetchPriority={i === 0 ? "high" : "auto"}
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover"
                 />
               </motion.div>
             ))}
@@ -386,7 +386,7 @@ const OutstationCabs = () => {
             </button>
 
             {/* Slide indicators */}
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex gap-2">
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 flex gap-2">
               {heroImages.map((_, i) => (
                 <button
                   key={i}

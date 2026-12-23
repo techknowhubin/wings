@@ -156,6 +156,7 @@ interface PremiumCabsSplitShowcaseProps {
   initialTab?: ServiceTab;
   initialLocalPkg?: Exclude<LocalPackageKey, "point_to_point">;
   onCloseModal?: () => void;
+  layoutVariant?: "split" | "floating";
 }
 
 function TransparentCarImg({
@@ -205,6 +206,7 @@ export default function PremiumCabsSplitShowcase({
   initialTab,
   initialLocalPkg,
   onCloseModal,
+  layoutVariant = "split",
 }: PremiumCabsSplitShowcaseProps = {}) {
   const navigate = useNavigate();
   const tabLayoutId = useId();
@@ -1159,7 +1161,7 @@ export default function PremiumCabsSplitShowcase({
 
   const bookingCardNode = (
     <div
-      className={`w-full ${modalOnly ? "" : "max-w-md mx-auto lg:max-w-none"} rounded-[22px] bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] p-2 shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)] ${
+      className={`w-full ${modalOnly ? "" : "max-w-md mx-auto lg:max-w-none"} ${layoutVariant === "floating" ? "rounded-[20px] p-1.5" : "rounded-[22px] p-2"} bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)] ${
         !modalOnly && cardOnRight ? "order-2 lg:order-2" : ""
       } ${
         !modalOnly && stickyLeftCard
@@ -1168,10 +1170,10 @@ export default function PremiumCabsSplitShowcase({
       }`}
     >
             {/* Header + Segmented Pill Switcher */}
-            <div className="px-1 pt-0.5 pb-1.5 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] text-[15px] sm:text-base font-extrabold tracking-tight text-white">
-                  {cabFleetConfig.bookingCard.cardTitle || "Reserve Your Cab"}
+            <div className={`px-1 pt-0.5 pb-1.5 ${layoutVariant === "floating" ? "space-y-1.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-3" : "space-y-1.5"}`}>
+              <div className={`flex items-center justify-between gap-2 ${layoutVariant === "floating" ? "md:order-2" : ""}`}>
+                <h2 className={`font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] ${layoutVariant === "floating" ? "text-[13px] sm:text-sm" : "text-[15px] sm:text-base"} font-extrabold tracking-tight text-white`}>
+                  {layoutVariant === "floating" ? "Book Your Premium Cab" : (cabFleetConfig.bookingCard.cardTitle || "Reserve Your Cab")}
                 </h2>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Badge
@@ -1194,7 +1196,7 @@ export default function PremiumCabsSplitShowcase({
               </div>
 
               {/* Clean Segmented Pill Service Selector Tabs with Buttery Spring Indicator */}
-              <div className="flex items-center gap-1 p-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/15">
+              <div className={`flex items-center gap-1 p-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/15 ${layoutVariant === "floating" ? "md:order-1 md:min-w-[350px]" : ""}`}>
                 {visibleServiceTabs.map((tab) => {
                   const active = activeTab === tab.id;
                   const Icon = tab.icon;
@@ -1223,7 +1225,8 @@ export default function PremiumCabsSplitShowcase({
             </div>
 
             {/* Inner Rounded Card Search Surface */}
-            <div className="rounded-[16px] bg-card text-foreground p-2.5 sm:p-3 shadow-xl space-y-2">
+            <div className={`rounded-[15px] bg-card text-foreground shadow-xl ${layoutVariant === "floating" ? "p-2 sm:p-2.5 space-y-1.5 md:space-y-0 md:grid md:grid-cols-[1.02fr_1fr] md:gap-3 md:items-center [&_.h-\\[52px\\]]:md:h-[44px]" : "p-2.5 sm:p-3 space-y-2"}`}>
+              <div className={`${layoutVariant === "floating" ? "space-y-1.5" : "space-y-2"} min-w-0`}>
               {/* Persistent Full-Width Capsule Track with Seamless Horizontal Pill & Crossfade */}
               <div className="p-0.5 rounded-full bg-muted/70 border border-border/60 overflow-hidden">
                 <AnimatePresence mode="popLayout" initial={false}>
@@ -1703,6 +1706,9 @@ export default function PremiumCabsSplitShowcase({
                   </div>
                 )}
               </div>
+              </div>
+
+              <div className={`${layoutVariant === "floating" ? "space-y-1.5" : "space-y-2"} min-w-0`}>
 
               {/* Visual Vehicle Tier Selector — Single-Row (3 visible; horizontal scroll with arrows if >3) */}
               {(() => {
@@ -2014,12 +2020,36 @@ export default function PremiumCabsSplitShowcase({
                   Checkout
                 </Button>
               </div>
+              </div>
             </div>
           </div>
   );
 
   if (modalOnly) {
     return bookingCardNode;
+  }
+
+  if (layoutVariant === "floating") {
+    return (
+      <section className="w-full pt-3 pb-6 md:pt-4 md:pb-8">
+        <div
+          className={
+            containerClassName
+              ? containerClassName
+              : "w-[96%] max-w-[1620px] mx-auto px-2 sm:px-4"
+          }
+        >
+          {customHeroSlider && (
+            <div className="hidden md:block">
+              {customHeroSlider}
+            </div>
+          )}
+          <div className="max-w-[940px] mx-auto md:-mt-16 relative z-20 px-0 md:px-4">
+            {bookingCardNode}
+          </div>
+        </div>
+      </section>
+    );
   }
 
   return (

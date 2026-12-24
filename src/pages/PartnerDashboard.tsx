@@ -259,17 +259,10 @@ export default function PartnerDashboard() {
   const paidAmount     = isDemoHub && demoOverview ? demoOverview.paidCommission : txPaid;
   const totalBookings  = isDemoHub && demoOverview ? demoOverview.bookings : validTx.length;
 
-  const txBaseRevenue     = validTx.reduce((s, t) => s + Math.max(0, Number(t.bookings?.total_price ?? t.booking_amount) - Number(t.bookings?.gst_amount ?? 0)), 0);
-  const txGstCollected    = validTx.reduce((s, t) => s + Number(t.bookings?.gst_amount ?? 0), 0);
-  const totalRevenueShown = isDemoHub && demoOverview ? demoOverview.revenue : (txBaseRevenue + txGstCollected);
-  const totalBaseRevenue  = isDemoHub && demoOverview ? Math.round(demoOverview.revenue / 1.05) : txBaseRevenue;
-
   const stats = [
-    { label: 'QR Scans',        value: (partner.qr_scans ?? 0).toLocaleString('en-IN'), icon: QrCode,        color: 'text-indigo-600 bg-indigo-50', suffix: '' },
-    { label: 'Total Bookings',  value: totalBookings.toLocaleString('en-IN'), icon: Users,       color: 'text-blue-600 bg-blue-50',   suffix: '' },
-    { label: 'Net Paid (Excl. GST)', value: Math.round(totalBaseRevenue).toLocaleString('en-IN'), icon: BarChart3, color: 'text-purple-600 bg-purple-50', prefix: '₹' },
-    { label: 'Total Paid',      value: Math.round(totalRevenueShown).toLocaleString('en-IN'), icon: BarChart3, color: 'text-slate-700 bg-slate-100', prefix: '₹' },
-    { label: 'Commission Earned', value: totalEarned.toLocaleString('en-IN', { maximumFractionDigits: 2 }), icon: IndianRupee, color: 'text-emerald-700 bg-emerald-50', prefix: '₹' },
+    { label: 'QR Scans',          value: (partner.qr_scans ?? 0).toLocaleString('en-IN'), icon: QrCode,      color: 'text-indigo-600 bg-indigo-50',   prefix: '',  suffix: '' },
+    { label: 'Total Bookings',    value: totalBookings.toLocaleString('en-IN'),           icon: Users,       color: 'text-blue-600 bg-blue-50',       prefix: '',  suffix: '' },
+    { label: 'Commission Earned', value: totalEarned.toLocaleString('en-IN', { maximumFractionDigits: 2 }), icon: IndianRupee, color: 'text-emerald-700 bg-emerald-50', prefix: '₹', suffix: '' },
   ];
 
   return (
@@ -332,7 +325,7 @@ export default function PartnerDashboard() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {stats.map(s => (
             <div key={s.label} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex items-center gap-4">
               <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${s.color}`}>
@@ -414,7 +407,7 @@ export default function PartnerDashboard() {
             <div className="p-4 bg-[#005445]/5 rounded-xl border border-[#005445]/10">
               <p className="text-xs text-[#005445] font-semibold mb-1">How it works</p>
               <p className="text-xs text-gray-600 leading-relaxed">
-                When a customer scans your QR code and completes a booking on Xplorwing, you earn <strong>{partner.commission_rate}%</strong> commission strictly on the <strong>net amount actually paid</strong> by the customer (after subtracting GST, promo discounts, and Wing Credits). Commissions are reviewed and paid out periodically by the Xplorwing team.
+                When a customer scans your QR code and completes a booking on Xplorwing, you earn <strong>{partner.commission_rate}%</strong> commission on eligible completed bookings. Commissions are reviewed and paid out periodically by the Xplorwing team.
               </p>
             </div>
           </div>
@@ -439,10 +432,6 @@ export default function PartnerDashboard() {
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/70 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                     <th className="px-6 py-3">Booking / Service</th>
-                    <th className="px-4 py-3 text-right">Fare Value</th>
-                    <th className="px-4 py-3 text-right">Credits / Disc.</th>
-                    <th className="px-4 py-3 text-right">Customer Paid</th>
-                    <th className="px-4 py-3 text-right">Net (After GST &amp; Discounts)</th>
                     <th className="px-4 py-3 text-right">Commission Earned</th>
                     <th className="px-6 py-3 text-right">Status</th>
                   </tr>
@@ -451,19 +440,6 @@ export default function PartnerDashboard() {
                   {transactions.map(tx => {
                     const st = APPROVAL_STYLE[tx.approval_status || (tx.payment_status === 'refunded' ? 'reversed' : 'pending')] ?? APPROVAL_STYLE['pending'];
                     const Icon = st.icon;
-                    const grossPaid = Number(tx.bookings?.total_price ?? tx.booking_amount);
-                    const fareVal = Number(
-                      tx.bookings?.fare_value ??
-                      ((tx.bookings?.base_amount || tx.bookings?.gst_amount)
-                        ? Number(tx.bookings?.base_amount ?? 0) + Number(tx.bookings?.gst_amount ?? 0)
-                        : grossPaid)
-                    );
-                    const creditsUsed = Number(
-                      tx.bookings?.wing_credits_used ??
-                      ((Number(tx.bookings?.used_wing_credits ?? 0) + Number(tx.bookings?.discount_amount ?? 0)) ||
-                        Math.max(0, fareVal - grossPaid))
-                    );
-                    const netPaid = Math.max(0, grossPaid - Number(tx.bookings?.gst_amount ?? 0));
                     return (
                       <tr key={tx.id} className="hover:bg-gray-50/80 transition">
                         <td className="px-6 py-4">
@@ -481,24 +457,9 @@ export default function PartnerDashboard() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-4 text-right text-sm text-gray-500">
-                          ₹{fareVal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                        </td>
-                        <td className="px-4 py-4 text-right text-sm text-amber-600 font-medium">
-                          {creditsUsed > 0 ? `-₹${creditsUsed.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}
-                        </td>
-                        <td className="px-4 py-4 text-right text-sm font-medium text-gray-700">
-                          ₹{grossPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                        </td>
-                        <td className="px-4 py-4 text-right text-sm font-semibold text-gray-900">
-                          ₹{netPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                        </td>
                         <td className="px-4 py-4 text-right">
                           <span className="text-sm font-bold text-emerald-700">
                             +₹{Number(tx.commission_amount).toFixed(2)}
-                          </span>
-                          <span className="block text-[10px] text-gray-400">
-                            {tx.commission_percentage}% on net
                           </span>
                         </td>
                         <td className="px-6 py-4 text-right">

@@ -17,6 +17,7 @@ export const PARTNER_TYPES: PartnerTypeConfig[] = [
   { type: 'food_court',      label: 'Food Court / Food Park',        channel: 'offline', prefix: 'FOOD', defaultRate: 2.5 },
   { type: 'restaurant',      label: 'Cafe / Restaurant / Chai Point',channel: 'offline', prefix: 'CAFE', defaultRate: 2.5 },
   { type: 'public_spot',     label: 'Public Spots',                  channel: 'offline', prefix: 'SPOT', defaultRate: 2.0 },
+  { type: 'cowork_space',    label: 'Co-Work Spaces',                channel: 'offline', prefix: 'COWK', defaultRate: 2.5 },
   { type: 'hub',             label: 'Hub Partner',                   channel: 'offline', prefix: 'HUB',  defaultRate: 2.5 },
   { type: 'franchise',       label: 'Franchise',                     channel: 'offline', prefix: 'FRAN', defaultRate: 3.0 },
   { type: 'content_creator', label: 'Content Creator / Influencer',  channel: 'online',  prefix: 'CRTR', defaultRate: 3.0 },
@@ -26,7 +27,7 @@ export const PARTNER_TYPE_MAP: Record<string, PartnerTypeConfig> = Object.fromEn
   PARTNER_TYPES.map((p) => [p.type, p])
 );
 
-const PARTNER_CODE_REGEX = /^(HUB|FOOD|CAFE|SPOT|CRTR|FRAN)-[A-Z0-9]{6,10}$/;
+const PARTNER_CODE_REGEX = /^(HUB|FOOD|CAFE|SPOT|COWK|CRTR|FRAN)-[A-Z0-9]{6,10}$/;
 
 export function isPartnerReferralCode(code: string): boolean {
   return PARTNER_CODE_REGEX.test(code.trim().toUpperCase());

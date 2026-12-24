@@ -58,6 +58,7 @@ import CookieSettings from "./pages/CookieSettings";
 import CabsBookingPage from "./pages/CabsBookingPage";
 import WhatsAppButton from "./components/WhatsAppButton";
 import PartnerDashboard from "./pages/PartnerDashboard";
+import CreatorDashboard from "./pages/CreatorDashboard";
 import Contact from "./pages/Contact";
 import KYCQRForm from "./pages/KYCQRForm";
 import BecomeHost from "./pages/BecomeHost";
@@ -347,6 +348,7 @@ const App = () =>
             <Route path="/cookie-settings" element={<CookieSettings />} />
             <Route path="/partner-dashboard/:referralId" element={<PartnerDashboard />} />
             <Route path="/partner/:partnerId" element={<PartnerDashboard />} />
+            <Route path="/creator/dashboard" element={<CreatorDashboard />} />
             
             {/* Dashboard Aliases */}
             <Route path="/host/dashboard" element={<Navigate to="/host" replace />} />

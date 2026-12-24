@@ -365,36 +365,25 @@ export function ReferralDemoTab() {
             <div className="rounded-xl border p-4 bg-muted/20">
               <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
                 <BarChart3 className="h-3.5 w-3.5 text-green-600" />
-                Bookings &amp; Revenue
+                Completed Bookings
               </div>
               {pitchMode ? (
                 <p className="text-2xl font-extrabold">
-                  ₹{state.revenue.toLocaleString("en-IN")}
+                  {state.bookings.toLocaleString("en-IN")}
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-1.5 mt-1">
-                  <Input
-                    type="number"
-                    className="h-8 text-xs font-bold"
-                    value={state.bookings}
-                    title="Completed Bookings"
-                    onChange={(e) =>
-                      updateField("bookings", Math.max(0, Number(e.target.value) || 0))
-                    }
-                  />
-                  <Input
-                    type="number"
-                    className="h-8 text-xs font-bold"
-                    value={state.revenue}
-                    title="Total Revenue (INR)"
-                    onChange={(e) =>
-                      updateField("revenue", Math.max(0, Number(e.target.value) || 0))
-                    }
-                  />
-                </div>
+                <Input
+                  type="number"
+                  className="h-8 text-sm font-bold mt-1"
+                  value={state.bookings}
+                  title="Completed Bookings"
+                  onChange={(e) =>
+                    updateField("bookings", Math.max(0, Number(e.target.value) || 0))
+                  }
+                />
               )}
               <p className="text-[11px] text-muted-foreground mt-1">
-                {state.bookings.toLocaleString("en-IN")} completed bookings
+                Attributed rides &amp; packages
               </p>
             </div>
 
@@ -507,10 +496,6 @@ export function ReferralDemoTab() {
                     <TableHead>Traveller</TableHead>
                     <TableHead>Service Category</TableHead>
                     <TableHead>Route / Package</TableHead>
-                    <TableHead className="text-right">Fare Value</TableHead>
-                    <TableHead className="text-right">Credits / Disc.</TableHead>
-                    <TableHead className="text-right">Customer Paid</TableHead>
-                    <TableHead className="text-right">Net (After GST)</TableHead>
                     <TableHead className="text-right">Commission Earned</TableHead>
                     <TableHead>Status</TableHead>
                     {!pitchMode && <TableHead className="w-10" />}
@@ -518,9 +503,6 @@ export function ReferralDemoTab() {
                 </TableHeader>
                 <TableBody>
                   {state.transactions.map((tx) => {
-                    const netExclGst = Math.round(tx.bookingAmount / 1.05);
-                    const fareVal = tx.fareValue ?? tx.bookingAmount;
-                    const creditsUsed = tx.wingCreditsUsed ?? Math.max(0, fareVal - tx.bookingAmount);
                     return (
                     <TableRow key={tx.id}>
                       <TableCell className="text-xs font-semibold">
@@ -535,18 +517,6 @@ export function ReferralDemoTab() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-xs">{tx.routeOrPackage}</TableCell>
-                      <TableCell className="text-xs text-right text-muted-foreground">
-                        ₹{fareVal.toLocaleString("en-IN")}
-                      </TableCell>
-                      <TableCell className="text-xs text-right text-amber-600 dark:text-amber-400">
-                        {creditsUsed > 0 ? `-₹${creditsUsed.toLocaleString("en-IN")}` : "—"}
-                      </TableCell>
-                      <TableCell className="text-xs text-right font-medium">
-                        ₹{tx.bookingAmount.toLocaleString("en-IN")}
-                      </TableCell>
-                      <TableCell className="text-xs text-right font-semibold">
-                        ₹{netExclGst.toLocaleString("en-IN")}
-                      </TableCell>
                       <TableCell className="text-xs text-right font-bold text-emerald-700 dark:text-emerald-400">
                         +₹{Number(tx.commissionEarned).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                       </TableCell>

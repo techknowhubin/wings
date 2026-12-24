@@ -48,6 +48,7 @@ const HUB_TYPE_COLORS: Record<string, string> = {
   food_court:      'bg-orange-100 text-orange-700 border-orange-200',
   restaurant:      'bg-amber-100 text-amber-700 border-amber-200',
   public_spot:     'bg-teal-100 text-teal-700 border-teal-200',
+  cowork_space:    'bg-cyan-100 text-cyan-700 border-cyan-200',
   content_creator: 'bg-pink-100 text-pink-700 border-pink-200',
   franchise:       'bg-purple-100 text-purple-700 border-purple-200',
   hub:             'bg-blue-100 text-blue-700 border-blue-200',
@@ -499,6 +500,11 @@ export default function AdminReferrals() {
         standee_count: f.channel === 'offline' ? (parseInt(f.standee_count || '1', 10) || 1) : null,
         creator_platform: f.channel === 'online' ? f.creator_platform : null,
         creator_handle: f.channel === 'online' ? f.creator_handle : null,
+        is_trip_organizer: f.channel === 'online' ? Boolean(f.is_trip_organizer) : false,
+        organizer_net_share_pct:
+          f.channel === 'online' ? (parseFloat(f.organizer_net_share_pct) || 40) : 40,
+        link_in_bio_slug:
+          f.channel === 'online' && f.link_in_bio_slug.trim() ? f.link_in_bio_slug.trim() : null,
         commission_rate: parseFloat(f.commission_rate) || 2.5,
         attribution_window_days_override: cookieOverride,
         upi_id: f.upi_id || null,
@@ -560,6 +566,11 @@ export default function AdminReferrals() {
         placement_type: f.channel === 'offline' ? f.placement_type : null,
         creator_platform: f.channel === 'online' ? f.creator_platform : null,
         creator_handle: f.channel === 'online' ? f.creator_handle : null,
+        is_trip_organizer: f.channel === 'online' ? Boolean(f.is_trip_organizer) : false,
+        organizer_net_share_pct:
+          f.channel === 'online' ? (parseFloat(f.organizer_net_share_pct) || 40) : 40,
+        link_in_bio_slug:
+          f.channel === 'online' && f.link_in_bio_slug.trim() ? f.link_in_bio_slug.trim() : null,
         commission_rate: parseFloat(f.commission_rate) || 2.5,
         attribution_window_days_override: cookieOverride,
         upi_id: f.upi_id || null,
@@ -803,6 +814,17 @@ export default function AdminReferrals() {
                               <Button size="icon" variant="ghost" className="h-7 w-7 text-blue-600" title="Partner Dashboard" onClick={() => navigate(`/partner/${h.id}`)}>
                                 <ExternalLink className="h-3.5 w-3.5" />
                               </Button>
+                              {(h.channel === 'online' || (h.partner_type ?? h.hub_type) === 'content_creator') && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-[10px] font-bold text-[#005445] hover:bg-[#E5F76D]/40"
+                                  title="Open Content Creator Dashboard (Link in Bio + Trip Organizer)"
+                                  onClick={() => navigate(`/creator/dashboard?partnerId=${h.id}`)}
+                                >
+                                  Studio
+                                </Button>
+                              )}
                               <Button
                                 size="icon" variant="ghost"
                                 className={`h-7 w-7 ${h.is_active ? 'text-red-500' : 'text-green-600'}`}

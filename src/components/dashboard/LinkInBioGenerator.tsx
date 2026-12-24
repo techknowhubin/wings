@@ -49,12 +49,18 @@ import { parseListingDiscountConfig } from '@/lib/discounts';
 import { toast } from 'sonner';
 import logo from '@/assets/logo.png';
 import logoLight from '@/assets/logo-light.png';
+import {
+  LINK_STYLE_OPTIONS,
+  LinkInBioCardItem,
+  type LinkInBioCardStyle,
+} from '@/components/LinkInBioCardItem';
 
 interface LinkInBioSettings {
   businessName: string;
   tagline: string;
   bio: string;
   theme: 'forest' | 'minimal' | 'luxury' | 'electric';
+  linkStyle?: LinkInBioCardStyle;
   showEmail: boolean;
   showPhone: boolean;
   showLocation: boolean;
@@ -127,6 +133,7 @@ export function LinkInBioGenerator() {
     tagline: 'Your trusted travel partner',
     bio: 'Book amazing stays, vehicles, and experiences directly with me. Special rates available!',
     theme: 'forest',
+    linkStyle: 'compact',
     showEmail: true,
     showPhone: true,
     showLocation: true,
@@ -192,7 +199,7 @@ export function LinkInBioGenerator() {
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 100);
     }, 'image/png');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [publishedSlug]);
 
   const handleCopyLink = () => {
@@ -378,7 +385,7 @@ export function LinkInBioGenerator() {
                       className="flex-1"
                       onClick={handleDownloadQr}
                     >
-                      <svg className="h-3.5 w-3.5 mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      <svg className="h-3.5 w-3.5 mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
                       Download
                     </Button>
                   </div>
@@ -523,11 +530,10 @@ export function LinkInBioGenerator() {
                       <button
                         key={key}
                         onClick={() => setSettings({ ...settings, theme: key })}
-                        className={`relative p-4 rounded-lg border-2 transition-all ${
-                          settings.theme === key
+                        className={`relative p-4 rounded-lg border-2 transition-all ${settings.theme === key
                             ? 'border-primary ring-2 ring-primary/20'
                             : 'border-border hover:border-primary/50'
-                        }`}
+                          }`}
                       >
                         <div className={`h-20 rounded-md ${theme.bg}`} />
                         <p className="text-sm font-medium mt-2">{theme.name}</p>
@@ -536,6 +542,32 @@ export function LinkInBioGenerator() {
                         )}
                       </button>
                     ))}
+                  </div>
+
+                  <div className="pt-6 mt-6 border-t border-border">
+                    <Label className="mb-3 block">Link Card Style</Label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {LINK_STYLE_OPTIONS.map((opt) => {
+                        const active = (settings.linkStyle ?? 'compact') === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setSettings({ ...settings, linkStyle: opt.value })}
+                            className={`relative p-3 rounded-xl border-2 text-left transition-all ${active
+                                ? 'border-primary ring-2 ring-primary/20 bg-primary/5'
+                                : 'border-border hover:border-primary/50'
+                              }`}
+                          >
+                            <p className="text-sm font-semibold flex items-center justify-between">
+                              {opt.label}
+                              {active && <Check className="h-4 w-4 text-primary-text" />}
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-0.5">{opt.description}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -709,7 +741,8 @@ export function LinkInBioGenerator() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="mx-auto w-full max-w-[375px] h-[667px] rounded-3xl border-8 border-gray-900 overflow-hidden shadow-2xl">                <div className={`w-full h-full flex flex-col ${selectedTheme.bg} ${selectedTheme.text}`}>
+              <div className="mx-auto w-full max-w-[375px] h-[667px] rounded-3xl border-8 border-gray-900 overflow-hidden shadow-2xl">
+                <div className={`w-full h-full flex flex-col ${selectedTheme.bg} ${selectedTheme.text}`}>
                   <div className="flex-1 overflow-y-auto">
                     <div className="px-3 py-5">
                       {/* Profile Section */}
@@ -724,7 +757,7 @@ export function LinkInBioGenerator() {
                         <h1 className="text-xl font-bold">{settings.businessName || 'Your Business'}</h1>
                         <p className="text-sm opacity-80 mt-1">{settings.tagline}</p>
                         <p className="text-sm opacity-70 mt-3 px-4">{settings.bio}</p>
-                        
+
                         <div className="flex items-center justify-center gap-1.5 mt-3">
                           <p className="text-[10px] flex items-center gap-1.5 opacity-60">
                             <Phone className="h-3 w-3" />
@@ -750,33 +783,19 @@ export function LinkInBioGenerator() {
                       </div>
 
                       {/* Listings */}
-                      <div className="space-y-2">
+                      <div className={settings.linkStyle === 'two_col_card' ? 'grid grid-cols-2 gap-2' : 'space-y-2.5'}>
                         {allListings.slice(0, 4).map((listing, i) => (
-                          <div key={i} className={`p-2 border rounded-2xl relative shadow-sm ${selectedTheme.card}`}>
-                             <span className="absolute top-2 right-2 inline-flex items-center justify-center rounded-full border-none p-1.5 shadow-sm bg-[#e5f76e] text-black">
-                               <ArrowUpRight className="h-3.5 w-3.5" />
-                             </span>
-                             <div className="flex gap-2 pr-8">
-                               <div className="h-16 w-16 rounded-xl overflow-hidden bg-white/10 shrink-0">
-                                 {listing.images?.[0] && <img src={listing.images[0]} alt="" className="h-full w-full object-cover" />}
-                               </div>
-                               <div className="flex-1 min-w-0 flex flex-col justify-center">
-                                 <p className="font-semibold text-sm leading-snug truncate">{listing.title}</p>
-                                 <p className="text-[10px] truncate opacity-60">{listing.location}</p>
-                                 <div className="mt-1 flex flex-col">
-                                   <div className="flex items-center gap-1.5">
-                                     <p className="text-sm font-bold">{formatPrice(listing.discountedPrice)}</p>
-                                     {listing.hostDiscountPercent > 0 && (
-                                       <p className={`text-[10px] font-bold ${selectedTheme.discount}`}>-{listing.hostDiscountPercent}%</p>
-                                     )}
-                                   </div>
-                                   {listing.hostDiscountPercent > 0 && (
-                                     <p className="text-[10px] opacity-60 line-through">{formatPrice(listing.price)}</p>
-                                   )}
-                                 </div>
-                               </div>
-                             </div>
-                          </div>
+                          <LinkInBioCardItem
+                            key={i}
+                            styleMode={settings.linkStyle ?? 'compact'}
+                            title={listing.title}
+                            subtitle={listing.location}
+                            image={listing.images?.[0]}
+                            priceText={`${formatPrice(listing.discountedPrice)}${listing.unit}`}
+                            discountText={listing.hostDiscountPercent > 0 ? `-${listing.hostDiscountPercent}%` : undefined}
+                            cardClass={selectedTheme.card}
+                            discountClass={selectedTheme.discount}
+                          />
                         ))}
                       </div>
                     </div>

@@ -31,10 +31,7 @@ function validatePhone(phone: string): boolean {
   return /^\+[0-9]{10,15}$/.test(phone);
 }
 
-function generateOtp(phone?: string): string {
-  if (phone && (phone.startsWith("+91000") || phone === "+919999999999")) {
-    return "123456";
-  }
+function generateOtp(): string {
   const arr = new Uint32Array(1);
   crypto.getRandomValues(arr);
   return String(arr[0] % 1_000_000).padStart(6, "0");
@@ -56,11 +53,6 @@ async function hashPhone(phone: string): Promise<string> {
 }
 
 async function sendWhatsAppOtp(phone: string, otp: string): Promise<void> {
-  if (phone.startsWith("+91000") || phone === "+919999999999") {
-    console.log(`[Sandbox] Mock phone ${phone} — OTP: ${otp}`);
-    return;
-  }
-
   const apiKey     = Deno.env.get("AUTHKEY_API_KEY");
   const templateId = Deno.env.get("AUTHKEY_TEMPLATE_ID");
 
@@ -179,7 +171,7 @@ Deno.serve(async (req) => {
         return json({ error: "Too many OTP requests from your network." }, 429);
       }
 
-      const generatedOtp = generateOtp(phone);
+      const generatedOtp = generateOtp();
       const otpHash      = await hashValue(generatedOtp);
 
       const { error: insertErr } = await admin

@@ -29,6 +29,7 @@ Deno.serve(async (req) => {
       currency = "INR",
       receipt,
       notes,
+      booking_id,
       // Optional server-side package validation fields
       packageId,
       departureId,
@@ -315,6 +316,11 @@ Deno.serve(async (req) => {
     const amountInPaise = Math.round(amount * 100);
     const credentials = btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`);
 
+    const orderNotes: Record<string, string> = {
+      ...(notes && typeof notes === "object" ? notes : {}),
+      ...(booking_id ? { booking_id: String(booking_id) } : {}),
+    };
+
     const response = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST",
       headers: {
@@ -325,7 +331,7 @@ Deno.serve(async (req) => {
         amount: amountInPaise,
         currency,
         receipt: receipt || `receipt_${Date.now()}`,
-        notes: notes || {},
+        notes: orderNotes,
       }),
     });
 

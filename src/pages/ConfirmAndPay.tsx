@@ -1293,6 +1293,7 @@ const ConfirmAndPay = () => {
       amount: totalPayable,
       title: booking.listingTitle,
       description: booking.description,
+      bookingId: pendingBookingId,
       prefill: { name, email, contact: phone },
       onSuccess: async (response) => {
         try {

@@ -10,6 +10,7 @@ interface RazorpayOptions {
   title: string;
   description?: string;
   receipt?: string;
+  bookingId?: string;
   onSuccess?: (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => void;
   onFailure?: (error: unknown) => void;
   prefill?: { name?: string; email?: string; contact?: string };
@@ -35,6 +36,7 @@ export async function initiateRazorpayPayment({
   title,
   description,
   receipt,
+  bookingId,
   onSuccess,
   onFailure,
   prefill,
@@ -51,7 +53,13 @@ export async function initiateRazorpayPayment({
     let error: any = null;
     try {
       const response = await supabase.functions.invoke("create-razorpay-order", {
-        body: { amount, currency, receipt },
+        body: {
+          amount,
+          currency,
+          receipt,
+          booking_id: bookingId,
+          notes: bookingId ? { booking_id: bookingId } : undefined,
+        },
       });
       data = response.data;
       error = response.error;

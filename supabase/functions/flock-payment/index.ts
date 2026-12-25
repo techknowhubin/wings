@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
 
     const RAZORPAY_KEY_ID = Deno.env.get("RAZORPAY_KEY_ID");
     const RAZORPAY_KEY_SECRET = Deno.env.get("RAZORPAY_KEY_SECRET");
-    const IS_PRODUCTION = Deno.env.get("ENVIRONMENT") === "production";
+    const ALLOW_MOCK_PAYMENTS = Deno.env.get("ALLOW_MOCK_PAYMENTS") === "true";
 
     if (action === "create-order") {
       const flockId = String(body?.flockId ?? "");
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
       );
 
       if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
-        if (IS_PRODUCTION) {
+        if (!ALLOW_MOCK_PAYMENTS) {
           return json({ error: "Razorpay keys not configured" }, 500);
         }
         const mockOrderId = `order_mock_${crypto.randomUUID().slice(0, 12)}`;
@@ -151,8 +151,8 @@ Deno.serve(async (req) => {
         razorpayPaymentId.startsWith("pay_mock_") ||
         razorpayOrderId.startsWith("order_mock_");
 
-      if (isMock && IS_PRODUCTION) {
-        return json({ error: "Mock payments are disabled in production" }, 400);
+      if (isMock && !ALLOW_MOCK_PAYMENTS) {
+        return json({ error: "Mock payments are disabled" }, 400);
       }
 
       if (!isMock) {

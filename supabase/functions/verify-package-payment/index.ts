@@ -68,15 +68,15 @@ Deno.serve(async (req) => {
       return json({ error: "Cannot process payment for a cancelled booking" }, 400);
     }
 
-    // Verify Razorpay HMAC signature
-    const IS_PRODUCTION = Deno.env.get("ENVIRONMENT") === "production";
+    // Verify Razorpay HMAC signature — mock payments ONLY when explicitly enabled
+    const ALLOW_MOCK_PAYMENTS = Deno.env.get("ALLOW_MOCK_PAYMENTS") === "true";
     const isMock =
       razorpay_payment_id.startsWith("pay_mock_") ||
       razorpay_signature.startsWith("sig_mock_") ||
       razorpay_order_id.startsWith("order_mock_");
 
-    if (isMock && IS_PRODUCTION) {
-      return json({ error: "Invalid payment" }, 400);
+    if (isMock && !ALLOW_MOCK_PAYMENTS) {
+      return json({ error: "Mock payments are disabled" }, 400);
     }
 
     if (!isMock) {

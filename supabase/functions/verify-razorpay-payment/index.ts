@@ -10,7 +10,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import { encodeHex } from "https://deno.land/std@0.208.0/encoding/hex.ts";
 
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "https://xplorwing.com";
-const IS_PRODUCTION  = Deno.env.get("ENVIRONMENT") === "production";
+const ALLOW_MOCK_PAYMENTS = Deno.env.get("ALLOW_MOCK_PAYMENTS") === "true";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin":  ALLOWED_ORIGIN,
@@ -81,7 +81,19 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // ── Fetch booking & verify it's in pending payment state ─
+    // ── Caller authentication ─────────────────────────────────
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const accessToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!accessToken) {
+      return json({ error: "Authentication required" }, 401);
+    }
+    const { data: userData, error: authErr } = await admin.auth.getUser(accessToken);
+    if (authErr || !userData?.user) {
+      return json({ error: "Invalid or expired session" }, 401);
+    }
+    const callerId = userData.user.id;
+
+    // ── Fetch booking & verify ownership + pending state ──────
     const { data: booking, error: fetchErr } = await admin
       .from("bookings")
       .select("id, user_id, host_id, total_price, payment_status, booking_status, listing_type")
@@ -92,6 +104,16 @@ Deno.serve(async (req) => {
       return json({ error: "Booking not found" }, 404);
     }
 
+    if (booking.user_id !== callerId) {
+      await admin.from("audit_logs").insert({
+        actor_id:   callerId,
+        action:     "payment_verify_forbidden",
+        ip_address: clientIp,
+        metadata:   { booking_id, booking_owner: booking.user_id },
+      }).then(() => {}).catch(() => {});
+      return json({ error: "You are not authorized to verify payment for this booking" }, 403);
+    }
+
     if (booking.payment_status === "completed") {
       return json({ error: "Payment already processed for this booking" }, 409);
     }
@@ -100,28 +122,82 @@ Deno.serve(async (req) => {
       return json({ error: "Cannot process payment for a cancelled booking" }, 400);
     }
 
-    // ── Mock payment guard ────────────────────────────────────
+    // ── Replay protection: reject reused payment IDs ──────────
+    const [{ data: existingBookingTx }, { data: existingAttempt }] = await Promise.all([
+      admin
+        .from("bookings")
+        .select("id")
+        .eq("transaction_id", razorpay_payment_id)
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("payment_attempts")
+        .select("id")
+        .eq("gateway_payment_id", razorpay_payment_id)
+        .eq("status", "success")
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (existingBookingTx?.id || existingAttempt?.id) {
+      await admin.from("audit_logs").insert({
+        actor_id:   callerId,
+        action:     "payment_replay_blocked",
+        ip_address: clientIp,
+        metadata:   { booking_id, razorpay_payment_id },
+      }).then(() => {}).catch(() => {});
+      return json({ error: "This payment ID has already been used" }, 409);
+    }
+
+    // ── Server-side Wing Credits validation ───────────────────
+    const requestedCredits = Math.max(0, Number(used_wing_credits ?? 0));
+    if (!Number.isFinite(requestedCredits)) {
+      return json({ error: "Invalid Wing Credits amount" }, 400);
+    }
+    let validatedCredits = 0;
+    if (requestedCredits > 0) {
+      const [{ data: walletSettings }, { data: walletRow }] = await Promise.all([
+        admin.from("wallet_settings").select("max_redemption_percentage").limit(1).maybeSingle(),
+        admin.from("wallets").select("balance").eq("user_id", booking.user_id).maybeSingle(),
+      ]);
+      const maxPct = Math.min(10, Math.max(0, Number(walletSettings?.max_redemption_percentage ?? 10)));
+      const maxAllowedCredits = Math.round(Number(booking.total_price) * (maxPct / 100) * 100) / 100;
+      const availableBalance = Math.max(0, Number(walletRow?.balance ?? 0));
+
+      if (requestedCredits > maxAllowedCredits + 0.01) {
+        return json({ error: `Wing Credits exceed the ${maxPct}% maximum cap` }, 400);
+      }
+      if (requestedCredits > availableBalance + 0.01) {
+        return json({ error: "Insufficient Wing Credits balance" }, 400);
+      }
+      validatedCredits = requestedCredits;
+    }
+
+    const expectedRupees = Math.max(0, Number(booking.total_price) - validatedCredits);
+    const expectedPaise = Math.round(expectedRupees * 100);
+
+    // ── Mock payment guard (explicit opt-in flag ONLY) ────────
     const isMockPayment =
       razorpay_payment_id.startsWith("pay_mock_") ||
       razorpay_signature.startsWith("sig_mock_") ||
       razorpay_order_id.startsWith("order_mock_");
 
-    if (isMockPayment && IS_PRODUCTION) {
-      console.error(`[Security] Mock payment attempt in production for booking ${booking_id} from ${clientIp}`);
+    if (isMockPayment && !ALLOW_MOCK_PAYMENTS) {
+      console.error(`[Security] Mock payment blocked (ALLOW_MOCK_PAYMENTS != true) for booking ${booking_id} from ${clientIp}`);
       await admin.from("audit_logs").insert({
-        actor_id:   booking.user_id,
+        actor_id:   callerId,
         action:     "payment_mock_blocked",
         ip_address: clientIp,
         metadata:   { booking_id, razorpay_order_id },
-      });
-      return json({ error: "Invalid payment" }, 400);
+      }).then(() => {}).catch(() => {});
+      return json({ error: "Mock payments are disabled" }, 400);
     }
 
-    // ── Signature verification ────────────────────────────────
+    // ── Signature + Razorpay server-side Order/Payment check ──
     if (!isMockPayment) {
+      const keyId = Deno.env.get("RAZORPAY_KEY_ID");
       const secret = Deno.env.get("RAZORPAY_KEY_SECRET");
-      if (!secret) {
-        throw new Error("RAZORPAY_KEY_SECRET not set");
+      if (!keyId || !secret) {
+        throw new Error("RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET not set");
       }
 
       const expected = await hmacSha256(secret, `${razorpay_order_id}|${razorpay_payment_id}`);
@@ -169,6 +245,45 @@ Deno.serve(async (req) => {
         });
 
         return json({ error: "Invalid payment signature" }, 400);
+      }
+
+      // Fetch order & payment directly from Razorpay API
+      const authBasic = btoa(`${keyId}:${secret}`);
+      const [orderRes, payRes] = await Promise.all([
+        fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpay_order_id)}`, {
+          headers: { Authorization: `Basic ${authBasic}` },
+        }),
+        fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}`, {
+          headers: { Authorization: `Basic ${authBasic}` },
+        }),
+      ]);
+
+      if (!orderRes.ok || !payRes.ok) {
+        return json({ error: "Unable to verify order/payment with Razorpay" }, 502);
+      }
+
+      const rzpOrder = await orderRes.json();
+      const rzpPayment = await payRes.json();
+
+      const orderBookingId = rzpOrder?.notes?.booking_id;
+      if (orderBookingId !== booking_id) {
+        return json({ error: "Payment order does not belong to this booking" }, 400);
+      }
+      if (rzpPayment?.order_id !== razorpay_order_id) {
+        return json({ error: "Payment does not match the provided order" }, 400);
+      }
+      if (rzpPayment?.status !== "captured" && rzpPayment?.status !== "authorized") {
+        return json({ error: `Payment has not succeeded (status: ${String(rzpPayment?.status ?? "unknown")})` }, 400);
+      }
+      const paidPaise = Number(rzpPayment?.amount ?? 0);
+      if (Math.abs(paidPaise - expectedPaise) > 100) {
+        await admin.from("audit_logs").insert({
+          actor_id:   callerId,
+          action:     "payment_amount_mismatch",
+          ip_address: clientIp,
+          metadata:   { booking_id, expected_paise: expectedPaise, paid_paise: paidPaise },
+        }).then(() => {}).catch(() => {});
+        return json({ error: "Payment amount does not match booking total" }, 400);
       }
     }
 
@@ -363,13 +478,13 @@ Deno.serve(async (req) => {
       }
     }
 
-    // ── Wing Credits Deduction (non-fatal) ────────────────────
-    if (used_wing_credits && used_wing_credits > 0 && updatedBooking) {
+    // ── Wing Credits Deduction (non-fatal, server-validated amount) ────────
+    if (validatedCredits > 0 && updatedBooking) {
       try {
         const { error: creditErr } = await admin.rpc("redeem_wing_credits_for_booking", {
           p_user_id: updatedBooking.user_id,
           p_booking_id: booking_id,
-          p_amount: Math.abs(used_wing_credits),
+          p_amount: Math.abs(validatedCredits),
         });
         if (creditErr) throw creditErr;
       } catch (err) {

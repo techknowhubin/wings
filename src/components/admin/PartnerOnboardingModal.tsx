@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Switch } from '@/components/ui/switch';
 import { MapPin, Building2, Wallet, Sparkles, ExternalLink } from 'lucide-react';
 import LocationAutocomplete from '@/components/LocationAutocomplete';
 import indiaLocationsData from '@/constants/indiaLocations.json';
@@ -57,6 +58,9 @@ export interface PartnerFormState {
   standee_count: string;
   creator_platform: string;
   creator_handle: string;
+  is_trip_organizer: boolean;
+  organizer_net_share_pct: string;
+  link_in_bio_slug: string;
   commission_rate: string;
   cookie_days_override: string;
   code_ttl_days: string;
@@ -94,6 +98,9 @@ const EMPTY_FORM: PartnerFormState = {
   standee_count: '2',
   creator_platform: 'instagram',
   creator_handle: '',
+  is_trip_organizer: false,
+  organizer_net_share_pct: '40',
+  link_in_bio_slug: '',
   commission_rate: '2.5',
   cookie_days_override: 'default',
   code_ttl_days: '30',
@@ -139,6 +146,9 @@ export function PartnerOnboardingModal({
         standee_count: String(initialPartner.standee_count ?? '2'),
         creator_platform: initialPartner.creator_platform ?? 'instagram',
         creator_handle: initialPartner.creator_handle ?? '',
+        is_trip_organizer: Boolean(initialPartner.is_trip_organizer),
+        organizer_net_share_pct: String(initialPartner.organizer_net_share_pct ?? '40'),
+        link_in_bio_slug: initialPartner.link_in_bio_slug ?? '',
         commission_rate: String(initialPartner.commission_rate ?? '2.5'),
         cookie_days_override: initialPartner.attribution_window_days_override
           ? String(initialPartner.attribution_window_days_override)
@@ -433,7 +443,7 @@ export function PartnerOnboardingModal({
           <TabsContent value="commercials" className="space-y-2.5 mt-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="space-y-1.5">
-                <Label>Commission Rate (%)</Label>
+                <Label>Affiliate Commission Rate (%)</Label>
                 <Input
                   type="number"
                   step="0.5"
@@ -456,6 +466,60 @@ export function PartnerOnboardingModal({
                 </Select>
               </div>
             </div>
+
+            {(form.channel === 'online' || form.hub_type === 'content_creator') && (
+              <div className="rounded-lg border border-[#005445]/25 p-3 space-y-3 bg-[#005445]/[0.03]">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <Label className="text-sm font-semibold">Trip Organizer Opt-In</Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Allow this creator to lead Experiences &amp; Flocks on-ground for a net margin share.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={form.is_trip_organizer}
+                    onCheckedChange={(checked) =>
+                      setForm((f) => ({ ...f, is_trip_organizer: checked }))
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Organizer Net Margin Share (%)</Label>
+                    <Input
+                      type="number"
+                      step="1"
+                      min="0"
+                      max="100"
+                      value={form.organizer_net_share_pct}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, organizer_net_share_pct: e.target.value }))
+                      }
+                      disabled={!form.is_trip_organizer}
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Calculated manually on Net Margin after all trip &amp; organizer expenses.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Link-in-Bio Slug (/p/...)</Label>
+                    <Input
+                      placeholder="e.g. rohan-travels"
+                      value={form.link_in_bio_slug}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          link_in_bio_slug: e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9-]/g, '-'),
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="rounded-lg border p-2.5 space-y-2 bg-muted/20">
               <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Partner Settlement / Payout Details</p>

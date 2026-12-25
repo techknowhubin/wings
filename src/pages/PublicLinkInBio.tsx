@@ -22,12 +22,26 @@ import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import Header from "@/components/Header";
 import Marquee from "@/components/Marquee";
+import { LinkInBioCardItem, type LinkInBioCardStyle, type PriorityLinkStyles, DEFAULT_PRIORITY_STYLES } from "@/components/LinkInBioCardItem";
+import { captureReferral } from "@/lib/referral";
+import airportCarImg from "@/assets/pill-car-motion.jpg";
+import outstationCarImg from "@/assets/car.jpeg";
+import resortStayImg from "@/assets/resort.jpg";
+
+const SERVICE_FALLBACK_IMAGES: Record<string, string> = {
+  "svc-airport-cabs": airportCarImg,
+  "svc-outstation-cabs": outstationCarImg,
+  "svc-cab-packages": "/cab-spots/coorg.jpg",
+  "svc-stays": resortStayImg,
+};
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface LinkInBioSettings {
   businessName: string; tagline: string; bio: string;
   theme: "forest" | "minimal" | "luxury" | "electric";
+  linkStyle?: LinkInBioCardStyle;
+  priorityStyles?: Partial<PriorityLinkStyles>;
   showEmail: boolean; showPhone: boolean; showLocation: boolean;
   instagram: string; facebook: string; twitter: string; website: string;
   youtube: string; email: string;
@@ -521,6 +535,26 @@ export default function PublicLinkInBio() {
 
   const featuredIds = settings?.featuredListings ?? [];
   const hostUserId = page?.user_id;
+  const creatorRefCode = (page as any)?.referral_code as string | undefined;
+  const creatorItems = useMemo(() => {
+    const raw = (page as any)?.featured_platform_items;
+    if (!raw || typeof raw !== "object") return null;
+    const ownTrips = Array.isArray(raw.ownTrips) ? raw.ownTrips : [];
+    const otherTrips = Array.isArray(raw.otherTrips) ? raw.otherTrips : [];
+    const services = Array.isArray(raw.services) ? raw.services : [];
+    if (ownTrips.length === 0 && otherTrips.length === 0 && services.length === 0) return null;
+    return { ownTrips, otherTrips, services };
+  }, [page]);
+
+  const withCreatorRef = (url: string) => {
+    let fixed = url || "/";
+    if (fixed.startsWith("/packages/")) fixed = fixed.replace("/packages/", "/experiences/");
+    if (fixed === "/airport-cabs") fixed = "/premium-cabs";
+    if (fixed === "/outstation-cabs") fixed = "/";
+    if (!creatorRefCode) return fixed;
+    const sep = fixed.includes("?") ? "&" : "?";
+    return `${fixed}${sep}ref=${encodeURIComponent(creatorRefCode)}`;
+  };
 
   const { data: listings = [] } = useQuery<Listing[]>({
     queryKey: ["link-in-bio-public-listings", featuredIds, hostUserId],
@@ -659,42 +693,86 @@ export default function PublicLinkInBio() {
                   </div>
                 </div>
 
+                {/* Creator Priority Showcase (Own Trips → Other Experiences/Flocks → Other Services) */}
+                {creatorItems && (
+                  <div className="space-y-4">
+                    {[
+                      {
+                        key: "ownTrips",
+                        label: "My Hosted Trips",
+                        items: creatorItems.ownTrips,
+                        style: settings.priorityStyles?.ownTrips ?? settings.linkStyle ?? DEFAULT_PRIORITY_STYLES.ownTrips,
+                        badge: "Hosted",
+                      },
+                      {
+                        key: "otherTrips",
+                        label: "Curated Experiences & Group Trips",
+                        items: creatorItems.otherTrips,
+                        style: settings.priorityStyles?.otherTrips ?? settings.linkStyle ?? DEFAULT_PRIORITY_STYLES.otherTrips,
+                        badge: undefined,
+                      },
+                      {
+                        key: "services",
+                        label: "Cabs, Stays & Travel Services",
+                        items: creatorItems.services,
+                        style: settings.priorityStyles?.services ?? settings.linkStyle ?? DEFAULT_PRIORITY_STYLES.services,
+                        badge: undefined,
+                      },
+                    ]
+                      .filter((g) => g.items.length > 0)
+                      .map((group) => (
+                        <div key={group.key} className="space-y-2">
+                          <p className={`text-[11px] font-bold uppercase tracking-wider px-1 ${T.muted}`}>
+                            {group.label}
+                          </p>
+                          <div className={group.style === "two_col_card" ? "grid grid-cols-2 gap-2.5" : "space-y-2.5"}>
+                            {group.items.map((item: any) => (
+                              <a
+                                key={`${group.key}-${item.id}`}
+                                href={withCreatorRef(item.url)}
+                                onClick={() => {
+                                  if (creatorRefCode) captureReferral(creatorRefCode);
+                                }}
+                                className="block w-full text-left"
+                              >
+                                <LinkInBioCardItem
+                                  styleMode={group.style}
+                                  title={item.title}
+                                  subtitle={item.subtitle}
+                                  image={item.image || SERVICE_FALLBACK_IMAGES[item.id]}
+                                  priceText={item.priceLabel}
+                                  cardClass={T.card}
+                                  mutedClass={T.muted}
+                                  discountClass={T.discount}
+                                  badgeText={group.badge}
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+
                 {/* Listings */}
-                <div className="space-y-2">
+                <div className={settings.linkStyle === "two_col_card" ? "grid grid-cols-2 gap-2.5" : "space-y-2.5"}>
                   {listings.map((listing) => (
                     <button
                       key={`${listing.type}-${listing.id}`}
                       onClick={() => setSelectedListing(listing)}
                       className="w-full text-left"
                     >
-                      <div className={`p-2 border rounded-2xl relative cursor-pointer transition-all active:scale-[0.98] hover:opacity-95 ${T.card}`}>
-                        <span
-                          className="absolute top-2 right-2 inline-flex items-center justify-center rounded-full border-none p-1.5 shadow-sm"
-                          style={{ backgroundColor: "#e5f76e", color: "#000" }}
-                        >
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </span>
-                        <div className="flex gap-2 pr-8">
-                          <div className="h-16 w-16 rounded-xl overflow-hidden bg-white/10 shrink-0">
-                            {listing.images?.[0] && <img src={listing.images[0]} alt={listing.title} className="h-full w-full object-cover" />}
-                          </div>
-                          <div className="flex-1 min-w-0 flex flex-col justify-center">
-                            <p className="font-semibold text-sm leading-snug truncate">{listing.title}</p>
-                            <p className={`text-[10px] truncate ${T.muted}`}>{listing.location}</p>
-                            <div className="mt-1 flex flex-col">
-                              <div className="flex items-center gap-1.5">
-                                <p className="text-sm font-bold">{formatPrice(listing.discountedPrice)}</p>
-                                {listing.hostDiscountPercent > 0 && (
-                                  <p className={`text-[10px] font-bold ${T.discount}`}>−{listing.hostDiscountPercent}%</p>
-                                )}
-                              </div>
-                              {listing.hostDiscountPercent > 0 && (
-                                <p className={`text-[10px] line-through ${T.muted}`}>{formatPrice(listing.price)}</p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                      <LinkInBioCardItem
+                        styleMode={settings.linkStyle ?? "compact"}
+                        title={listing.title}
+                        subtitle={listing.location}
+                        image={listing.images?.[0]}
+                        priceText={`${formatPrice(listing.discountedPrice)} ${listing.unit}`}
+                        discountText={listing.hostDiscountPercent > 0 ? `−${listing.hostDiscountPercent}%` : undefined}
+                        cardClass={T.card}
+                        mutedClass={T.muted}
+                        discountClass={T.discount}
+                      />
                     </button>
                   ))}
                 </div>

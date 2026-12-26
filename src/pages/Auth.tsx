@@ -176,7 +176,7 @@ type EmailPhase = 'enter' | 'checking' | 'login' | 'signup';
 
 const Auth = () => {
   const [loading, setLoading] = useState(false);
-  const { signUp, signIn, signOut, resendEmail, signInWithPopup, signInWithOtp, verifyOtp, user, getUserRole, checkEmailRegistered, checkPhoneRegistered } = useAuth();
+  const { signUp, signIn, signOut, resendEmail, signInWithProvider, signInWithOtp, verifyOtp, user, getUserRole, checkEmailRegistered, checkPhoneRegistered } = useAuth();
   const { toast } = useToast();
   const { checkLimit } = useRateLimit();
   const navigate = useNavigate();
@@ -329,28 +329,48 @@ const Auth = () => {
     // must run only in the main window, not the popup.
     if (typeof window !== 'undefined' && window.opener && window.opener !== window) return;
 
-    // 1. Check for confirmation link in URL (hash or query)
+    // 1. Check for OAuth error or email confirmation link in URL (hash or query)
     const hash = location.hash;
     const search = location.search;
-    
-    const hasConfirmParams = hash.includes("access_token") || 
-                             hash.includes("type=signup") || 
-                             hash.includes("type=recovery") ||
-                             hash.includes("type=invite") ||
-                             search.includes("type=signup") ||
-                             search.includes("type=recovery") ||
-                             search.includes("code="); // For PKCE flow if enabled
 
-    if (hasConfirmParams && !confirmationSuccess) {
-      console.log("[Auth] Confirmation detected in URL:", { hash: hash.substring(0, 20) + "...", search });
+    const searchParamsObj = new URLSearchParams(search);
+    const hashParamsObj = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+    const urlError = searchParamsObj.get('error_description') || hashParamsObj.get('error_description') || searchParamsObj.get('error') || hashParamsObj.get('error');
+    if (urlError) {
+      window.history.replaceState({}, document.title, location.pathname);
+      toast({
+        variant: "destructive",
+        title: "Authentication Failed",
+        description: decodeURIComponent(urlError.replace(/\+/g, ' ')),
+      });
+      setLoading(false);
+      return;
+    }
+
+    const hasEmailConfirmParams =
+      hash.includes("type=signup") ||
+      hash.includes("type=recovery") ||
+      hash.includes("type=invite") ||
+      search.includes("type=signup") ||
+      search.includes("type=recovery") ||
+      search.includes("type=invite");
+
+    if (hasEmailConfirmParams && !confirmationSuccess) {
+      console.log("[Auth] Email confirmation detected in URL:", { hash: hash.substring(0, 20) + "...", search });
+      window.history.replaceState({}, document.title, location.pathname);
       setConfirmationSuccess(true);
       setVerificationPending(false);
       setSuccessCountdown(5);
       return;
     }
 
-    // BLOCK standard routing if we are in the middle of a confirmation or recovery flow
-    if (confirmationSuccess || hasConfirmParams) return;
+    // BLOCK standard routing if we are in the middle of an email confirmation flow
+    if (confirmationSuccess || hasEmailConfirmParams) return;
+
+    // Clean up OAuth callback params (?code=... or #access_token=...) once session is established
+    if (user && (hash.includes("access_token") || search.includes("code="))) {
+      window.history.replaceState({}, document.title, location.pathname);
+    }
 
     // 2. Standard session handling
     if (!user) {
@@ -833,7 +853,7 @@ const Auth = () => {
     );
     setLoading(true);
     const roleToAssign = targetRole === 'host' ? 'host' : selectedRole;
-    const { error } = await signInWithPopup("google", roleToAssign);
+    const { error } = await signInWithProvider("google", roleToAssign);
     setLoading(false);
     if (error) {
       // If the email is already registered via email/password, guide user
@@ -892,42 +912,27 @@ const Auth = () => {
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErrors({});
-    if (targetRole) {
-      localStorage.setItem("pending_role", targetRole);
-    } else {
-      localStorage.setItem("pending_role", selectedRole);
-    }
-    localStorage.setItem("remember_me", rememberMe ? "true" : "false");
-    if (rememberMe && email.trim()) {
-      localStorage.setItem("remembered_email", email.trim());
-    } else {
-      localStorage.removeItem("remembered_email");
-    }
+    try {
+      if (targetRole) {
+        localStorage.setItem("pending_role", targetRole);
+      } else {
+        localStorage.setItem("pending_role", selectedRole);
+      }
+      localStorage.setItem("remember_me", rememberMe ? "true" : "false");
+      if (rememberMe && email.trim()) {
+        localStorage.setItem("remembered_email", email.trim());
+      } else {
+        localStorage.removeItem("remembered_email");
+      }
+    } catch { /* ignore storage quota errors for preference keys */ }
     setLoading(true);
 
     if (isLoginMode) {
       try {
-        loginSchema.parse({ email, password });
+        const cleanEmail = email.trim();
+        loginSchema.parse({ email: cleanEmail, password });
 
-        const emailCheck = await checkEmailRegistered(email.trim());
-        if (emailCheck.checked && !emailCheck.exists) {
-          setEmailVerifiedExists(false);
-          setFormErrors({ email: "No account found with this email address." });
-          toast({
-            variant: "destructive",
-            title: "No account found",
-            description: isHostSigninPath
-              ? "No Host account found with this email. Please sign up first."
-              : "No account found with this email — let's create one for you.",
-          });
-          if (!isHostSigninPath) {
-            setEmailPhase("signup");
-          }
-          setLoading(false);
-          return;
-        }
-        
-        const limitRes = await checkLimit('login', email);
+        const limitRes = await checkLimit('login', cleanEmail);
         if (!limitRes.allowed) {
           toast({
             variant: "destructive",
@@ -938,7 +943,7 @@ const Auth = () => {
           return;
         }
 
-        const { error } = await signIn(email, password);
+        const { error } = await signIn(cleanEmail, password);
         if (error) throw error;
         toast({ title: "Welcome back!", description: "Signed in successfully." });
       } catch (err: any) {
@@ -1620,11 +1625,25 @@ const Auth = () => {
                     aria-hidden="true"
                     className="sr-only"
                   />
-                  {/* Locked email with change link */}
-                  <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[9999px] border border-gray-200/60 bg-white/40 text-sm">
-                    <Mail className="h-[16px] w-[16px] text-green-700 shrink-0" />
-                    <span className="flex-1 text-gray-800 truncate">{email}</span>
-                    {!isHostSigninPath && (
+                  {/* Email field: editable on /host/signin or if empty, otherwise locked with Change */}
+                  {isHostSigninPath || !email.trim() ? (
+                    <div className="relative">
+                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
+                      <input
+                        type="email"
+                        name="email"
+                        autoComplete="username"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="auth-input"
+                        placeholder="Email address"
+                        required
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[9999px] border border-gray-200/60 bg-white/40 text-sm">
+                      <Mail className="h-[16px] w-[16px] text-green-700 shrink-0" />
+                      <span className="flex-1 text-gray-800 truncate">{email}</span>
                       <button
                         type="button"
                         onClick={() => { setEmailPhase('enter'); setPassword(''); setFormErrors({}); }}
@@ -1632,8 +1651,8 @@ const Auth = () => {
                       >
                         Change
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
                     <input

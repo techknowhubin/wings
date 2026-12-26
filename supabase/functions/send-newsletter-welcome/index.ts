@@ -1,8 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
-const ZEPTO_MAIL_API_KEY = Deno.env.get("ZEPTO_MAIL_API_KEY");
-const ZEPTO_MAIL_SENDER_EMAIL = "hello@xplorwing.com"; // Replace with your verified sender email
-const ZEPTO_MAIL_SENDER_NAME = "Xplorwing";
+const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+const RESEND_SENDER_FROM = "Xplorwing <hello@mail.xplorwing.com>";
+const RESEND_REPLY_TO = "hello@xplorwing.com";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -16,6 +16,10 @@ serve(async (req) => {
   }
 
   try {
+    if (!RESEND_API_KEY) {
+      throw new Error("Email service not configured — RESEND_API_KEY secret missing");
+    }
+
     const { email } = await req.json();
 
     if (!email) {
@@ -24,28 +28,19 @@ serve(async (req) => {
 
     console.log(`Sending newsletter welcome to ${email}`);
 
-    // Call Zepto Mail API
-    const response = await fetch("https://api.zeptomail.in/v1.1/email", {
+    // Call Resend API
+    const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        "accept": "application/json",
-        "content-type": "application/json",
-        "Authorization": `Zoho-enczpt ${ZEPTO_MAIL_API_KEY}`,
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: {
-          address: ZEPTO_MAIL_SENDER_EMAIL,
-          name: ZEPTO_MAIL_SENDER_NAME,
-        },
-        to: [
-          {
-            email_address: {
-              address: email,
-            },
-          },
-        ],
+        from: RESEND_SENDER_FROM,
+        to: [email],
+        reply_to: RESEND_REPLY_TO,
         subject: "Welcome to Xplorwing Newsletter! 🦅",
-        htmlbody: `
+        html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
             <h1 style="color: #064e3b;">Welcome to Xplorwing!</h1>
             <p>Hi there,</p>
@@ -68,11 +63,11 @@ serve(async (req) => {
       }),
     });
 
-    const result = await response.json();
-    console.log("Zepto Mail Result:", result);
+    const result = await response.json().catch(() => ({}));
+    console.log("Resend Result:", result);
 
     if (!response.ok) {
-      throw new Error(result.message || "Failed to send email");
+      throw new Error(result.message || `Resend error ${response.status}`);
     }
 
     return new Response(JSON.stringify({ success: true }), {

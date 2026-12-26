@@ -293,11 +293,11 @@ Deno.serve(async (req) => {
           if (upsertErr) console.error('[send_hub_credentials] hubs upsert error:', upsertErr.message);
         }
 
-        // Step 3: send email via ZeptoMail
-        const zeptoKey = Deno.env.get("ZEPTO_MAIL_API_KEY");
-        if (!zeptoKey) {
-          console.error('[send_hub_credentials] ZEPTO_MAIL_API_KEY not set');
-          return jsonResponse({ success: false, error: "Email service not configured — ZEPTO_MAIL_API_KEY secret missing" });
+        // Step 3: send email via Resend
+        const resendKey = Deno.env.get("RESEND_API_KEY");
+        if (!resendKey) {
+          console.error('[send_hub_credentials] RESEND_API_KEY not set');
+          return jsonResponse({ success: false, error: "Email service not configured — RESEND_API_KEY secret missing" });
         }
 
         const loginUrl = "https://xplorwing.com/auth";
@@ -337,31 +337,30 @@ Deno.serve(async (req) => {
         let mailOk = false;
         let mailErrMsg = '';
         try {
-          const mailRes = await fetch("https://api.zeptomail.in/v1.1/email", {
+          const mailRes = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: {
-              "accept": "application/json",
-              "content-type": "application/json",
-              "Authorization": `Zoho-enczpt ${zeptoKey}`,
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${resendKey}`,
             },
             body: JSON.stringify({
-              from: { address: "hello@xplorwing.com", name: "Xplorwing" },
-              to: [{ email_address: { address: partnerEmail, name: partnerName } }],
+              from: "Xplorwing <hello@mail.xplorwing.com>",
+              to: [partnerEmail],
+              reply_to: "hello@xplorwing.com",
               subject: "Your Hub Partner Login Credentials – Xplorwing",
-              htmlbody: emailHtml,
+              html: emailHtml,
             }),
           });
 
           const mailResult = await mailRes.json().catch(() => ({}));
-          console.log('[send_hub_credentials] ZeptoMail status:', mailRes.status, 'body:', JSON.stringify(mailResult));
+          console.log('[send_hub_credentials] Resend status:', mailRes.status, 'body:', JSON.stringify(mailResult));
 
           if (mailRes.ok) {
             mailOk = true;
           } else {
-            mailErrMsg = mailResult?.error?.message
-              || mailResult?.message
-              || mailResult?.data?.message
-              || `ZeptoMail error ${mailRes.status}`;
+            mailErrMsg = mailResult?.message
+              || mailResult?.error?.message
+              || `Resend error ${mailRes.status}`;
           }
         } catch (fetchErr: any) {
           mailErrMsg = `Network error: ${fetchErr.message}`;

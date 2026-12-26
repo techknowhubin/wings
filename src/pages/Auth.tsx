@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff, User, PhoneCall, Gift } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, User, PhoneCall, Gift, MessageSquare } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { z } from "zod";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { PasswordStrengthMeter } from "@/components/PasswordStrengthMeter";
 import { getUserReferralCode, clearUserReferral, getOrCreateVisitorToken } from "@/lib/referral";
+import { recordUserConsent } from "@/lib/dpdp";
 import { updateProfile } from "@/lib/supabase-helpers";
 
 /* ─── validation ─── */
@@ -71,24 +72,27 @@ const styles = `
     padding: 0 1rem 0 2.75rem;
     border-radius: 9999px;
     border: 1.5px solid rgba(0,0,0,0.08);
-    background: rgba(255,255,255,0.5);
-    color: #111;
+    background: rgba(255,255,255,0.72);
+    color: #064E3B;
+    font-weight: 600;
     font-size: 0.95rem;
     outline: none;
     transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
   }
-  .auth-input::placeholder { color: #9ca3af; }
+  .auth-input::placeholder {
+    color: rgba(6, 78, 59, 0.65);
+    font-weight: 500;
+  }
   .auth-input:focus {
     border-color: rgba(0,0,0,0.18);
     background: rgba(255,255,255,0.85);
     box-shadow: 0 0 0 3px rgba(0,0,0,0.04);
   }
   .auth-input.wa-input {
-    padding-left: 5.5rem;
-    font-size: 1.05rem;
+    padding-left: 5.75rem;
+    font-size: 0.95rem;
     font-weight: 600;
     color: #064E3B;
-    letter-spacing: 0.04em;
   }
   .auth-input.wa-input::placeholder {
     color: rgba(6, 78, 59, 0.65);
@@ -132,7 +136,8 @@ const styles = `
   .social-btn:active { transform: scale(0.96); }
   /* smooth cross-fade for view transitions */
   .auth-view {
-    transition: opacity 0.25s ease, transform 0.25s ease;
+    transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity, transform;
   }
   .auth-view-enter {
     opacity: 1; transform: translateY(0);
@@ -270,6 +275,38 @@ const Auth = () => {
   const [googlePostEmail, setGooglePostEmail] = useState("");
   const [googlePostLoading, setGooglePostLoading] = useState(false);
   const [googlePostErrors, setGooglePostErrors] = useState<{ name?: string; phone?: string }>({});
+
+  // DPDP Act 2023 explicit, unticked consent state
+  const [dpdpCoreConsent, setDpdpCoreConsent] = useState(false);
+  const [dpdpMarketingConsent, setDpdpMarketingConsent] = useState(false);
+  const [dpdpConsentError, setDpdpConsentError] = useState("");
+
+  // Smooth animated height for seamless WhatsApp <-> Email transitions
+  const twoFaViewRef = useRef<HTMLDivElement>(null);
+  const waViewRef = useRef<HTMLDivElement>(null);
+  const emailViewRef = useRef<HTMLDivElement>(null);
+  const [formContainerHeight, setFormContainerHeight] = useState<number | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const activeEl =
+      requires2FA && !twoFAVerified
+        ? twoFaViewRef.current
+        : authMethod === "whatsapp"
+          ? waViewRef.current
+          : emailViewRef.current;
+
+    if (!activeEl) return;
+    const updateHeight = () => {
+      const h = activeEl.scrollHeight;
+      if (h > 0) setFormContainerHeight(h + 6);
+    };
+    updateHeight();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(activeEl);
+    return () => observer.disconnect();
+  }, [authMethod, requires2FA, twoFAVerified, isOtpSent, emailPhase, verificationPending, confirmationSuccess, twoFARecoveryMode, dpdpConsentError, formErrors, referralError, waAccountExists]);
 
   // Referral popup
   const [showReferralPopup, setShowReferralPopup] = useState(false);
@@ -786,14 +823,114 @@ const Auth = () => {
     setApplyingRef(false);
   };
 
+  /* ─── compact rectangular role selector for Create Account ─── */
+  const renderRoleBoxes = (darkBg = false) => {
+    if (isHostSignupPath || isHostSigninPath) return null;
+    return (
+      <div className="space-y-1.5">
+        <p className={`text-[11px] font-bold uppercase tracking-wider ${darkBg ? 'text-white/90' : 'text-gray-600'}`}>
+          Select Account Type
+        </p>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSelectedRole('user')}
+            className={`rounded-xl border-2 px-3 py-2.5 text-left transition-all ${
+              selectedRole === 'user'
+                ? 'border-[#115f10] bg-[#e5f76e] text-[#064E3B] shadow-sm'
+                : darkBg
+                  ? 'border-white/30 bg-white/80 text-gray-800 hover:bg-white'
+                  : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300'
+            }`}
+          >
+            <p className="text-xs font-extrabold leading-tight">User / Traveller</p>
+            <p className="text-[10px] opacity-80 mt-0.5 leading-tight">Book cabs &amp; trips</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedRole('host')}
+            className={`rounded-xl border-2 px-3 py-2.5 text-left transition-all ${
+              selectedRole === 'host'
+                ? 'border-[#115f10] bg-[#e5f76e] text-[#064E3B] shadow-sm'
+                : darkBg
+                  ? 'border-white/30 bg-white/80 text-gray-800 hover:bg-white'
+                  : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300'
+            }`}
+          >
+            <p className="text-xs font-extrabold leading-tight">Host / Partner</p>
+            <p className="text-[10px] opacity-80 mt-0.5 leading-tight">List stays &amp; vehicles</p>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderDpdpConsentNotice = (darkBg = false) => (
+    <div className={`rounded-xl border p-3 space-y-2 text-[11px] leading-snug ${
+      darkBg
+        ? 'border-white/25 bg-black/20 text-white/95'
+        : 'border-gray-200 bg-gray-50 text-gray-700'
+    }`}>
+      <p className="font-bold text-[11px]">
+        DPDP Act Consent Notice
+      </p>
+      <p className="opacity-85 text-[10px]">
+        We collect your name, email &amp; phone solely for account setup, booking fulfillment, OTP security, and host communication. You can download your data, withdraw consent, or delete your account anytime.{" "}
+        <Link to="/privacy" className={`underline font-semibold ${darkBg ? 'text-[#e5f76e]' : 'text-[#064E3B]'}`}>
+          Privacy Policy
+        </Link>
+      </p>
+      <label className="flex items-start gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={dpdpCoreConsent}
+          onChange={(e) => { setDpdpCoreConsent(e.target.checked); if (e.target.checked) setDpdpConsentError(""); }}
+          className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 accent-[#115f10] shrink-0"
+        />
+        <span>
+          I consent to Xplorwing processing my personal data for account &amp; booking services. <span className="text-red-400">*</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 cursor-pointer opacity-90">
+        <input
+          type="checkbox"
+          checked={dpdpMarketingConsent}
+          onChange={(e) => setDpdpMarketingConsent(e.target.checked)}
+          className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 accent-[#115f10] shrink-0"
+        />
+        <span>
+          (Optional) Send me travel updates and offers.
+        </span>
+      </label>
+      {dpdpConsentError && (
+        <p className="text-[11px] font-semibold text-red-400">{dpdpConsentError}</p>
+      )}
+    </div>
+  );
+
   /* ─── WhatsApp post-OTP submit ─── */
   const handleWaPostOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: { name?: string; email?: string } = {};
     if (!waPostOtpName.trim() || waPostOtpName.trim().length < 2) errors.name = 'Full name is required (min 2 characters)';
     if (!waPostOtpEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(waPostOtpEmail.trim())) errors.email = 'Valid email address is required';
+    if (!dpdpCoreConsent) {
+      setDpdpConsentError('Please confirm your DPDP data consent to continue.');
+      return;
+    }
     if (Object.keys(errors).length) { setWaPostOtpErrors(errors); return; }
     setWaPostOtpLoading(true);
+
+    const emailCheck = await checkEmailRegistered(waPostOtpEmail.trim());
+    if (emailCheck.checked && emailCheck.exists) {
+      setWaPostOtpLoading(false);
+      setWaPostOtpErrors({ email: 'This email is already registered to another account. Please use a different email.' });
+      return;
+    }
+
+    const chosenRole = isHostSignupPath ? 'host' : (pendingNewUserRole === 'host' || selectedRole === 'host' ? 'host' : 'user');
+    localStorage.setItem('pending_role', chosenRole);
+
     const currentUser = user ?? (await supabase.auth.getUser()).data.user;
     if (currentUser) {
       try {
@@ -807,15 +944,34 @@ const Auth = () => {
         console.error('[WA post-OTP] email save failed:', err);
       }
       try {
+        await supabase.from('user_roles').upsert(
+          { user_id: currentUser.id, role: chosenRole },
+          { onConflict: 'user_id' }
+        );
+      } catch { /* best-effort role sync */ }
+      try {
         await supabase.auth.updateUser({
-          data: { full_name: waPostOtpName.trim(), email: waPostOtpEmail.trim() },
+          data: { full_name: waPostOtpName.trim(), email: waPostOtpEmail.trim(), role: chosenRole },
         });
       } catch { /* best-effort metadata update */ }
+      await recordUserConsent({
+        userId: currentUser.id,
+        purpose: "core_service",
+        granted: true,
+        source: "signup_whatsapp",
+      });
+      if (dpdpMarketingConsent) {
+        await recordUserConsent({
+          userId: currentUser.id,
+          purpose: "marketing_newsletter",
+          granted: true,
+          source: "signup_whatsapp",
+        });
+      }
     }
     setWaPostOtpLoading(false);
     setShowWaPostOtp(false);
-    const savedRole = pendingNewUserRole;
-    const navPath = savedRole === 'host' ? '/host/onboarding' : '/onboarding/user';
+    const navPath = chosenRole === 'host' ? '/host/onboarding' : '/onboarding/user';
     await openReferralPopupThenNavigate(navPath);
   };
 
@@ -827,21 +983,54 @@ const Auth = () => {
       errors.name = "Full name must be at least 2 characters";
     if (!/^[0-9]{10}$/.test(googlePostPhone.trim()))
       errors.phone = "Enter a valid 10-digit mobile number";
+    if (!dpdpCoreConsent) {
+      setDpdpConsentError("Please confirm your DPDP data consent to continue.");
+      return;
+    }
     if (Object.keys(errors).length) { setGooglePostErrors(errors); return; }
     setGooglePostErrors({});
     setGooglePostLoading(true);
+
+    const phoneCheck = await checkPhoneRegistered(`+91${googlePostPhone.trim()}`);
+    if (phoneCheck.checked && phoneCheck.exists) {
+      setGooglePostLoading(false);
+      setGooglePostErrors({ phone: "This mobile number is already registered to another account." });
+      return;
+    }
+
+    const chosenRole = isHostSignupPath ? 'host' : (pendingNewUserRole === 'host' || selectedRole === 'host' ? 'host' : 'user');
+    localStorage.setItem('pending_role', chosenRole);
+
     try {
       await updateProfile(user!.id, {
         full_name: googlePostName.trim(),
         phone: googlePostPhone.trim(),
       });
+      await supabase.from('user_roles').upsert(
+        { user_id: user!.id, role: chosenRole },
+        { onConflict: 'user_id' }
+      );
+      await supabase.auth.updateUser({ data: { role: chosenRole } }).catch(() => {});
+      await recordUserConsent({
+        userId: user!.id,
+        purpose: "core_service",
+        granted: true,
+        source: "signup_google",
+      });
+      if (dpdpMarketingConsent) {
+        await recordUserConsent({
+          userId: user!.id,
+          purpose: "marketing_newsletter",
+          granted: true,
+          source: "signup_google",
+        });
+      }
     } catch (err) {
       console.error('[Google post-signup] profile update failed:', err);
     }
     setGooglePostLoading(false);
     setShowGooglePostSignup(false);
-    const savedRole = pendingNewUserRole;
-    const navPath = savedRole === 'host' ? '/host/onboarding' : '/onboarding/user';
+    const navPath = chosenRole === 'host' ? '/host/onboarding' : '/onboarding/user';
     await openReferralPopupThenNavigate(navPath);
   };
 
@@ -1077,6 +1266,12 @@ const Auth = () => {
         return;
       }
 
+      if (!dpdpCoreConsent) {
+        setDpdpConsentError("Please confirm your DPDP data consent to create an account.");
+        setLoading(false);
+        return;
+      }
+
       const { data, error } = await signUp(parsed.email, parsed.password, parsed.fullName, parsed.mobileNumber, parsed.role);
       if (error) throw error;
 
@@ -1091,6 +1286,20 @@ const Auth = () => {
           p_user_id: data.user.id,
           p_is_new_signup: true,
         }).then(() => {}).catch(() => {});
+        recordUserConsent({
+          userId: data.user.id,
+          purpose: "core_service",
+          granted: true,
+          source: "signup_email",
+        });
+        if (dpdpMarketingConsent) {
+          recordUserConsent({
+            userId: data.user.id,
+            purpose: "marketing_newsletter",
+            granted: true,
+            source: "signup_email",
+          });
+        }
       }
 
       // Clear WING referral code now that it's been passed to signup metadata
@@ -1219,40 +1428,45 @@ const Auth = () => {
   const renderWhatsAppInput = (autoFocusInput = true) => (
     <>
       {!isOtpSent ? (
-        <form onSubmit={handleSendWaOtp} className="space-y-5">
-          <div className="relative flex items-center">
-            <div className="absolute left-3.5 flex items-center gap-1.5 pointer-events-none z-10">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 28 20"
-                className="w-[21px] h-[15px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.12)]"
-                aria-label="India"
-              >
-                <path
-                  d="M1 3.2 C6.5 1.2, 11.5 5.2, 17 3.2 C20.8 1.8, 24.2 2.2, 27 3.2 L27 7.9 C24.2 6.9, 20.8 6.5, 17 7.9 C11.5 9.9, 6.5 5.9, 1 7.9 Z"
-                  fill="#FF9933"
-                />
-                <path
-                  d="M1 7.9 C6.5 5.9, 11.5 9.9, 17 7.9 C20.8 6.5, 24.2 6.9, 27 7.9 L27 12.6 C24.2 11.6, 20.8 11.2, 17 12.6 C11.5 14.6, 6.5 10.6, 1 12.6 Z"
-                  fill="#FFFFFF"
-                />
-                <path
-                  d="M1 12.6 C6.5 10.6, 11.5 14.6, 17 12.6 C20.8 11.2, 24.2 11.6, 27 12.6 L27 17.3 C24.2 16.3, 20.8 15.9, 17 17.3 C11.5 19.3, 6.5 15.3, 1 17.3 Z"
-                  fill="#138808"
-                />
-                <circle cx="14" cy="10.25" r="2.05" fill="none" stroke="#000080" strokeWidth="0.5" />
-                <circle cx="14" cy="10.25" r="0.45" fill="#000080" />
-              </svg>
-              <span className="text-sm font-bold text-[#064E3B] pr-1.5 border-r border-[#064E3B]/25">+91</span>
+        <form onSubmit={handleSendWaOtp} className="space-y-4">
+          <div>
+            <label className="block text-[11px] font-bold tracking-wider uppercase text-[#115f10]/85 mb-1.5 pl-1">
+              Mobile Number
+            </label>
+            <div className="relative flex items-center">
+              <div className="absolute left-3.5 flex items-center gap-1.5 pointer-events-none z-10">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 28 20"
+                  className="w-[21px] h-[15px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.12)]"
+                  aria-label="India"
+                >
+                  <path
+                    d="M1 3.2 C6.5 1.2, 11.5 5.2, 17 3.2 C20.8 1.8, 24.2 2.2, 27 3.2 L27 7.9 C24.2 6.9, 20.8 6.5, 17 7.9 C11.5 9.9, 6.5 5.9, 1 7.9 Z"
+                    fill="#FF9933"
+                  />
+                  <path
+                    d="M1 7.9 C6.5 5.9, 11.5 9.9, 17 7.9 C20.8 6.5, 24.2 6.9, 27 7.9 L27 12.6 C24.2 11.6, 20.8 11.2, 17 12.6 C11.5 14.6, 6.5 10.6, 1 12.6 Z"
+                    fill="#FFFFFF"
+                  />
+                  <path
+                    d="M1 12.6 C6.5 10.6, 11.5 14.6, 17 12.6 C20.8 11.2, 24.2 11.6, 27 12.6 L27 17.3 C24.2 16.3, 20.8 15.9, 17 17.3 C11.5 19.3, 6.5 15.3, 1 17.3 Z"
+                    fill="#138808"
+                  />
+                  <circle cx="14" cy="10.25" r="2.05" fill="none" stroke="#000080" strokeWidth="0.5" />
+                  <circle cx="14" cy="10.25" r="0.45" fill="#000080" />
+                </svg>
+                <span className="text-[0.95rem] font-bold text-[#064E3B] pr-1.5 border-r border-[#064E3B]/25">+91</span>
+              </div>
+              <input
+                type="tel"
+                value={waNumber}
+                onChange={(e) => setWaNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                placeholder="10-digit WhatsApp number"
+                className="auth-input wa-input"
+                autoFocus={autoFocusInput && typeof window !== 'undefined' && window.innerWidth >= 640}
+              />
             </div>
-            <input
-              type="tel"
-              value={waNumber}
-              onChange={(e) => setWaNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
-              placeholder="WhatsApp Number"
-              className="auth-input wa-input"
-              autoFocus={autoFocusInput}
-            />
           </div>
           {waAccountExists === true && (
             <p className="text-[11px] text-[#064E3B] text-center bg-emerald-50 p-2 rounded-md font-medium">
@@ -1340,7 +1554,7 @@ const Auth = () => {
     <>
       <style>{styles}</style>
 
-      <div className="min-h-[100dvh] w-full relative flex items-center justify-center px-4 py-6 sm:p-6 overflow-y-auto overflow-x-hidden">
+      <div className="min-h-[100dvh] w-full relative flex items-start sm:items-center justify-center px-4 py-6 sm:p-6 overflow-y-auto overflow-x-hidden">
         {/* Background */}
         <div className="auth-bg" style={{ backgroundImage: `url(${heroXplorwing})` }}>
           <div className="absolute inset-0 bg-gradient-to-b from-black/5 via-transparent to-black/10" />
@@ -1357,13 +1571,7 @@ const Auth = () => {
 
           {/* Header */}
           <div className="text-center mb-5 sm:mb-6">
-            <h1
-              className={
-                authMethod === "email"
-                  ? "text-[1.5rem] font-extrabold text-[#064E3B] tracking-tight leading-tight"
-                  : "text-[1.5rem] font-extrabold text-[#115f10] tracking-tight leading-tight"
-              }
-            >
+            <h1 className="text-[1.3rem] sm:text-[1.5rem] font-extrabold text-[#115f10] tracking-tight leading-tight">
               {requires2FA && !twoFAVerified ? "Two-Factor Authentication"
                 : authMethod === "whatsapp"
                 ? (isOtpSent ? "Enter verification code" : "Sign in with WhatsApp")
@@ -1372,13 +1580,7 @@ const Auth = () => {
                 : "Create your account"
               }
             </h1>
-            <p
-              className={
-                authMethod === "email"
-                  ? "text-[#064E3B] mt-1.5 text-[13px] leading-relaxed max-w-[260px] mx-auto"
-                  : "text-[#115f10] mt-1.5 text-[13px] leading-relaxed max-w-[260px] mx-auto"
-              }
-            >
+            <p className="text-[#115f10] mt-1.5 text-[13px] leading-relaxed max-w-[260px] mx-auto min-h-[2.5rem]">
               {requires2FA && !twoFAVerified ? "Protecting your account with an extra layer of security"
                 : authMethod === "whatsapp"
                 ? (isOtpSent
@@ -1395,17 +1597,64 @@ const Auth = () => {
             </p>
           </div>
 
-          {/* Main form area — CSS transition instead of AnimatePresence */}
-          <div className="relative overflow-hidden min-h-[135px] sm:min-h-[190px]">
+          {/* Segmented Pill Switch: WhatsApp (Left, Default) ↔ Email (Right) */}
+          {(!requires2FA || twoFAVerified) && !verificationPending && !confirmationSuccess && (
+            <div className="relative grid grid-cols-2 rounded-full p-1 bg-white/45 border border-white/60 backdrop-blur-md mb-5">
+              <div
+                aria-hidden="true"
+                className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  transform: authMethod === "email" ? "translateX(100%)" : "translateX(0%)",
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMethod("whatsapp");
+                  setIsOtpSent(false);
+                  setOtpValue("");
+                  setWaAccountExists(null);
+                }}
+                className={`relative z-10 flex items-center justify-center gap-2 py-2.5 rounded-full text-sm transition-colors duration-200 ${
+                  authMethod === "whatsapp"
+                    ? "font-bold text-[#064E3B]"
+                    : "font-medium text-[#064E3B]/70 hover:text-[#064E3B]"
+                }`}
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMethod("email");
+                  setIsOtpSent(false);
+                }}
+                className={`relative z-10 flex items-center justify-center gap-2 py-2.5 rounded-full text-sm transition-colors duration-200 ${
+                  authMethod === "email"
+                    ? "font-bold text-[#064E3B]"
+                    : "font-medium text-[#064E3B]/70 hover:text-[#064E3B]"
+                }`}
+              >
+                <Mail className="h-4 w-4" />
+                <span>Email</span>
+              </button>
+            </div>
+          )}
+
+          {/* Main form area — measured height + permanent absolute views for silky-smooth transition */}
+          <div
+            className="relative overflow-hidden px-0.5 pt-0.5 transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ height: formContainerHeight !== undefined ? `${formContainerHeight}px` : undefined }}
+          >
             {/* 2FA view */}
             <div
-              className="auth-view"
+              ref={twoFaViewRef}
+              className="auth-view absolute top-0 left-0 right-0"
               style={{
                 opacity: requires2FA && !twoFAVerified ? 1 : 0,
-                transform: requires2FA && !twoFAVerified ? "translateY(0)" : "translateY(8px)",
+                transform: requires2FA && !twoFAVerified ? "scale(1)" : "scale(0.985)",
                 pointerEvents: requires2FA && !twoFAVerified ? "auto" : "none",
-                position: requires2FA && !twoFAVerified ? "relative" : "absolute",
-                inset: requires2FA && !twoFAVerified ? undefined : 0,
               }}
             >
               <div className="space-y-6">
@@ -1468,13 +1717,12 @@ const Auth = () => {
 
             {/* WhatsApp view */}
             <div
-              className="auth-view"
+              ref={waViewRef}
+              className="auth-view absolute top-0 left-0 right-0"
               style={{
                 opacity: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? 1 : 0,
-                transform: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? "translateY(0)" : "translateY(8px)",
+                transform: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? "scale(1)" : "scale(0.985)",
                 pointerEvents: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? "auto" : "none",
-                position: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? "relative" : "absolute",
-                inset: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? undefined : 0,
               }}
             >
               {renderWhatsAppInput()}
@@ -1482,13 +1730,12 @@ const Auth = () => {
 
             {/* Email view */}
             <div
-              className="auth-view"
+              ref={emailViewRef}
+              className="auth-view absolute top-0 left-0 right-0"
               style={{
                 opacity: authMethod === "email" && (!requires2FA || twoFAVerified) ? 1 : 0,
-                transform: authMethod === "email" && (!requires2FA || twoFAVerified) ? "translateY(0)" : "translateY(8px)",
+                transform: authMethod === "email" && (!requires2FA || twoFAVerified) ? "scale(1)" : "scale(0.985)",
                 pointerEvents: authMethod === "email" && (!requires2FA || twoFAVerified) ? "auto" : "none",
-                position: authMethod === "email" && (!requires2FA || twoFAVerified) ? "relative" : "absolute",
-                inset: authMethod === "email" && (!requires2FA || twoFAVerified) ? undefined : 0,
               }}
             >
               {confirmationSuccess ? (
@@ -1612,21 +1859,25 @@ const Auth = () => {
                 </div>
               ) : emailPhase === 'enter' || emailPhase === 'checking' ? (
                 /* ── PHASE 1: email entry ── */
-                <form onSubmit={handleEmailContinue} className="flex flex-col justify-center space-y-3 py-1 sm:py-3">
-                  <div className="relative">
-                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
-                    <input
-                      id="auth-email"
-                      name="email"
-                      type="email"
-                      autoComplete="username"
-                      value={email}
-                      onChange={(e) => { setEmail(e.target.value); setFormErrors({}); }}
-                      className="auth-input"
-                      placeholder="Your email address"
-                      autoFocus
-                      required
-                    />
+                <form onSubmit={handleEmailContinue} className="space-y-4">
+                  <div>
+                    <label htmlFor="auth-email" className="block text-[11px] font-bold tracking-wider uppercase text-[#115f10]/85 mb-1.5 pl-1">
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
+                      <input
+                        id="auth-email"
+                        name="email"
+                        type="email"
+                        autoComplete="username"
+                        value={email}
+                        onChange={(e) => { setEmail(e.target.value); setFormErrors({}); }}
+                        className="auth-input"
+                        placeholder="Your email address"
+                        required
+                      />
+                    </div>
                   </div>
                   {formErrors.email && <p className="text-[11px] text-red-500">{formErrors.email}</p>}
                   <button
@@ -1634,12 +1885,12 @@ const Auth = () => {
                     disabled={emailPhase === 'checking' || !email.trim()}
                     className="auth-btn auth-btn-primary"
                   >
-                    {emailPhase === 'checking' ? "Checking…" : "Continue"}
+                    {emailPhase === 'checking' ? "Checking…" : "Get Started"}
                   </button>
                 </form>
               ) : emailPhase === 'login' ? (
                 /* ── PHASE 2: login — account exists ── */
-                <form onSubmit={handleEmailAuth} className="flex flex-col justify-center space-y-3" style={{ minHeight: "250px" }}>
+                <form onSubmit={handleEmailAuth} className="flex flex-col space-y-3">
                   {/* Hidden username input so browsers/password managers associate & autofill the saved password */}
                   <input
                     type="email"
@@ -1654,7 +1905,7 @@ const Auth = () => {
                   {/* Email field: editable on /host/signin or if empty, otherwise locked with Change */}
                   {isHostSigninPath || !email.trim() ? (
                     <div className="relative">
-                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
+                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
                       <input
                         type="email"
                         name="email"
@@ -1722,7 +1973,8 @@ const Auth = () => {
                 </form>
               ) : (
                 /* ── PHASE 3: signup — no account found ── */
-                <form onSubmit={handleEmailAuth} className="flex flex-col justify-center space-y-3" style={{ minHeight: "250px" }}>
+                <form onSubmit={handleEmailAuth} className="flex flex-col space-y-3">
+                  {renderRoleBoxes(true)}
                   <div className="relative">
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
                     <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className="auth-input" placeholder="Full Name" required />
@@ -1788,6 +2040,7 @@ const Auth = () => {
                     <input type={showPassword ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input" style={{ paddingRight: "2.75rem" }} placeholder="Confirm Password" required />
                   </div>
                   {formErrors.confirmPassword && <p className="text-[11px] text-red-500">{formErrors.confirmPassword}</p>}
+                  {renderDpdpConsentNotice(true)}
                   <button type="submit" disabled={loading} className="auth-btn auth-btn-primary">
                     {loading ? "Creating account…" : "Create Account"}
                   </button>
@@ -1814,47 +2067,22 @@ const Auth = () => {
                 <div className="divider-line" />
               </div>
 
-              {/* Social row */}
-              <div className="grid grid-cols-3 gap-3">
-                {/* Email toggle */}
-                <button
-                  onClick={() => {
-                    setAuthMethod("email");
-                    setIsOtpSent(false);
-                  }}
-                  className="social-btn"
-                  title="Email"
-                >
-                  <Mail className="h-[18px] w-[18px]" />
-                </button>
-
-                {/* Google */}
-                <button onClick={handleGoogleSignIn} disabled={loading} className="social-btn" title="Google">
-                  <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24">
-                    <path fill="#EA4335" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                    <path fill="#4285F4" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-                  </svg>
-                </button>
-
-                {/* WhatsApp toggle */}
-                <button
-                  onClick={() => {
-                    setAuthMethod("whatsapp");
-                    setIsOtpSent(false);
-                    setOtpValue("");
-                    setWaNumber("");
-                    setWaAccountExists(null);
-                  }}
-                  className="social-btn"
-                  title="WhatsApp"
-                >
-                  <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="#25D366">
-                    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-                  </svg>
-                </button>
-              </div>
+              {/* Remaining options below */}
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={loading}
+                className="social-btn w-full gap-2.5 px-4 text-sm font-semibold text-gray-800"
+                title="Continue with Google"
+              >
+                <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24">
+                  <path fill="#EA4335" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                  <path fill="#4285F4" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                </svg>
+                <span>Continue with Google</span>
+              </button>
 
               {/* Traveller / Host switcher */}
               <div className="mt-5 text-center text-[11px] text-[#fafafa]/95 font-medium">
@@ -1927,6 +2155,7 @@ const Auth = () => {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleWaPostOtpSubmit} className="mt-5 space-y-4">
+            {renderRoleBoxes(false)}
             <div>
               <label className="text-xs font-semibold text-gray-600 block mb-1">Full Name <span className="text-red-500">*</span></label>
               <input
@@ -1950,6 +2179,7 @@ const Auth = () => {
               />
               {waPostOtpErrors.email && <p className="text-xs text-red-500 mt-1">{waPostOtpErrors.email}</p>}
             </div>
+            {renderDpdpConsentNotice(false)}
             <button type="submit" disabled={waPostOtpLoading} className="auth-btn auth-btn-primary mt-2">
               {waPostOtpLoading ? "Saving…" : "Continue"}
             </button>
@@ -1970,6 +2200,7 @@ const Auth = () => {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleGooglePostSignupSubmit} className="mt-5 space-y-4">
+            {renderRoleBoxes(false)}
             <div className="space-y-1">
               <div className="relative">
                 <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
@@ -2005,6 +2236,7 @@ const Auth = () => {
                 className="auth-input opacity-60 cursor-default"
               />
             </div>
+            {renderDpdpConsentNotice(false)}
             <button type="submit" disabled={googlePostLoading} className="auth-btn auth-btn-primary mt-2">
               {googlePostLoading ? "Saving…" : "Continue"}
             </button>

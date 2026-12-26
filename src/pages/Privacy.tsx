@@ -12,6 +12,11 @@ import { Separator } from "@/components/ui/separator";
 import Header from "@/components/Header";
 import Marquee from "@/components/Marquee";
 import Footer from "@/components/Footer";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
+import { submitPrivacyGrievance, type GrievanceCategory } from "@/lib/dpdp";
 
 const SECTIONS = [
   { id: "p1",  num: "01", label: "Overview",               icon: Shield },
@@ -32,6 +37,43 @@ const SECTIONS = [
 export default function Privacy() {
   const [activeSection, setActiveSection] = useState("p1");
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { toast } = useToast();
+
+  const [gName, setGName] = useState("");
+  const [gEmail, setGEmail] = useState(user?.email || "");
+  const [gCategory, setGCategory] = useState<GrievanceCategory>("access");
+  const [gDescription, setGDescription] = useState("");
+  const [gSubmitting, setGSubmitting] = useState(false);
+  const [gTicket, setGTicket] = useState<string | null>(null);
+
+  const handleGrievanceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gEmail.trim() || !gDescription.trim()) return;
+    setGSubmitting(true);
+    const res = await submitPrivacyGrievance({
+      email: gEmail,
+      fullName: gName,
+      category: gCategory,
+      description: gDescription,
+      userId: user?.id ?? null,
+    });
+    setGSubmitting(false);
+    if (res.ok && res.ticketNumber) {
+      setGTicket(res.ticketNumber);
+      setGDescription("");
+      toast({
+        title: "Grievance Submitted",
+        description: `Reference Ticket: ${res.ticketNumber}. Our Grievance Officer will respond within 30 days.`,
+      });
+    } else {
+      toast({
+        variant: "destructive",
+        title: "Submission Failed",
+        description: res.error || "Could not submit your request. Please email privacy@xplorwing.com.",
+      });
+    }
+  };
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -505,18 +547,78 @@ export default function Privacy() {
                 <div className="flex flex-col gap-6">
                   <div className="flex items-center gap-4">
                     <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary-text shrink-0 border border-primary/20 shadow-sm">13</span>
-                    <h2 className="text-2xl font-bold tracking-tight">Contact Us</h2>
+                    <h2 className="text-2xl font-bold tracking-tight">Grievance Redressal &amp; Contact Us</h2>
                   </div>
                   <div className="space-y-4 text-muted-foreground leading-relaxed text-sm">
-                    <p>For any questions, requests, or grievances related to this Privacy Policy, contact our Data Protection Officer:</p>
+                    <p>For any questions, DPDP Data Principal requests, or grievances related to this Privacy Policy, contact our designated <strong>Data Protection / Grievance Officer</strong>:</p>
                     <div className="p-6 rounded-2xl border border-border bg-muted/20 space-y-3">
-                      <p className="font-bold text-foreground">WINGSNNESTS ECO SOLUTIONS PVT LTD</p>
+                      <p className="font-bold text-foreground">Grievance Officer — WINGSNNESTS ECO SOLUTIONS PVT LTD</p>
                       <div className="space-y-2 text-sm">
                         <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary-text shrink-0" />#161, 1st Floor, 9th Cross, Somasandrapalya, Sector 2 HSR Layout, Bangalore – 560102, Karnataka, India</p>
                         <p className="flex items-center gap-2"><Mail className="h-4 w-4 text-primary-text shrink-0" /><a href="mailto:privacy@xplorwing.com" className="text-primary-text underline underline-offset-2 hover:opacity-80">privacy@xplorwing.com</a></p>
                       </div>
                     </div>
-                    <p className="text-xs text-muted-foreground">We aim to respond to all privacy-related queries within <strong>30 business days</strong>. If you are unsatisfied with our response, you may escalate to the Data Protection Board of India once it is constituted under the DPDP Act, 2023.</p>
+
+                    {/* In-app DPDP Grievance Form */}
+                    <div id="grievance" className="p-6 rounded-2xl border border-border bg-card space-y-4 scroll-mt-24">
+                      <div>
+                        <h3 className="text-base font-bold text-foreground">Submit a DPDP Privacy / Grievance Request</h3>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Exercise your rights under Sections 11–13 of the DPDP Act, 2023. You will receive a reference ticket number immediately.
+                        </p>
+                      </div>
+                      {gTicket ? (
+                        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-sm space-y-1">
+                          <p className="font-semibold text-foreground">Request Recorded — Ticket #{gTicket}</p>
+                          <p className="text-xs text-muted-foreground">Our Grievance Officer will review and respond within 30 days.</p>
+                          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setGTicket(null)}>
+                            Submit Another Request
+                          </Button>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleGrievanceSubmit} className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <Input
+                              type="text"
+                              placeholder="Your Full Name"
+                              value={gName}
+                              onChange={(e) => setGName(e.target.value)}
+                            />
+                            <Input
+                              type="email"
+                              placeholder="Registered Email Address *"
+                              value={gEmail}
+                              onChange={(e) => setGEmail(e.target.value)}
+                              required
+                            />
+                          </div>
+                          <select
+                            value={gCategory}
+                            onChange={(e) => setGCategory(e.target.value as GrievanceCategory)}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                          >
+                            <option value="access">Right to Access (Data Summary)</option>
+                            <option value="correction">Right to Correction / Update</option>
+                            <option value="erasure">Right to Erasure (Delete Data)</option>
+                            <option value="consent_withdrawal">Withdraw Consent</option>
+                            <option value="breach_concern">Security / Data Breach Concern</option>
+                            <option value="other">Other Privacy Grievance</option>
+                          </select>
+                          <Textarea
+                            placeholder="Describe your request or grievance *"
+                            value={gDescription}
+                            onChange={(e) => setGDescription(e.target.value)}
+                            rows={3}
+                            required
+                          />
+                          <Button type="submit" disabled={gSubmitting} size="sm">
+                            {gSubmitting ? "Submitting…" : "Submit Grievance Request"}
+                          </Button>
+                        </form>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-muted-foreground">We aim to respond to all privacy-related queries within <strong>30 days</strong>. If you are unsatisfied with our response, you may escalate to the Data Protection Board of India (DPBI) under the DPDP Act, 2023.</p>
                   </div>
                 </div>
               </section>

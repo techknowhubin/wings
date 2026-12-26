@@ -22,6 +22,7 @@ import { uploadImage } from '@/lib/r2-upload';
 import { calculateHostBookingAmounts, formatPrice } from '@/lib/supabase-helpers';
 import { safeDecrypt } from '@/lib/crypto';
 import { SecurityCard } from '@/components/SecurityCard';
+import { DpdpDataRightsCard } from '@/components/DpdpDataRightsCard';
 import { FeatureAccessSettings } from '@/components/dashboard/FeatureAccessSettings';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -836,6 +837,9 @@ export default function HostSettings() {
 
           {/* Two-Factor Authentication */}
           <SecurityCard userId={user!.id} />
+
+          {/* DPDP Act 2023 Data Principal Rights */}
+          <DpdpDataRightsCard />
         </TabsContent>
 
         {/* ── Billing Tab ── */}

@@ -313,9 +313,12 @@ function Footerdemo() {
           <p className="text-sm text-muted-foreground">
             © {new Date().getFullYear()} WINGSNNESTS ECO SOLUTIONS PVT LTD. All rights reserved.
           </p>
-          <nav className="flex gap-6 text-sm">
+          <nav className="flex flex-wrap justify-center gap-6 text-sm">
             <Link to="/privacy" className="text-muted-foreground transition-colors hover:text-primary-text">
               Privacy Policy
+            </Link>
+            <Link to="/privacy#grievance" className="text-muted-foreground transition-colors hover:text-primary-text">
+              DPDP Grievance
             </Link>
             <Link to="/terms" className="text-muted-foreground transition-colors hover:text-primary-text">
               Terms of Service

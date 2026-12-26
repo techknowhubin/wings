@@ -33,6 +33,7 @@ import { generateInvoicePDF, isBookingInvoiceEligible } from "@/lib/invoice";
 import { formatOrderNumber, getChannelBadgeLabel } from "@/lib/orderNumber";
 import { getCategoryModelMeta, type OutstationCabCategory } from "@/lib/cabFleetConfig";
 import { DynamicLogo } from "@/components/DynamicLogo";
+import { DpdpDataRightsCard } from "@/components/DpdpDataRightsCard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO, isValid } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -2165,6 +2166,9 @@ export default function UserProfile() {
                     </Button>
                   </CardContent>
                 </Card>
+
+                {/* DPDP Act 2023 Data Principal Rights */}
+                <DpdpDataRightsCard />
               </div>
             )}
 

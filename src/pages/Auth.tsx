@@ -86,7 +86,13 @@ const styles = `
   .auth-input.wa-input {
     padding-left: 5.5rem;
     font-size: 1.05rem;
+    font-weight: 600;
+    color: #064E3B;
     letter-spacing: 0.04em;
+  }
+  .auth-input.wa-input::placeholder {
+    color: rgba(6, 78, 59, 0.65);
+    font-weight: 500;
   }
   .auth-input.wa-input:focus {
     box-shadow: 0 0 0 3px rgba(37,211,102,0.12);
@@ -200,7 +206,7 @@ const Auth = () => {
   const isHostSigninPath = location.pathname === "/host/signin";
 
   // View state
-  const [authMethod, setAuthMethod] = useState<"whatsapp" | "email">("email");
+  const [authMethod, setAuthMethod] = useState<"whatsapp" | "email">("whatsapp");
 
   // WhatsApp state
   const [waNumber, setWaNumber] = useState("");
@@ -1215,9 +1221,29 @@ const Auth = () => {
       {!isOtpSent ? (
         <form onSubmit={handleSendWaOtp} className="space-y-5">
           <div className="relative flex items-center">
-            <div className="absolute left-3.5 flex items-center gap-1.5 pointer-events-none text-gray-400 z-10">
-              <span className="text-sm">🇮🇳</span>
-              <span className="text-sm font-semibold pr-1.5 border-r border-gray-200/80">+91</span>
+            <div className="absolute left-3.5 flex items-center gap-1.5 pointer-events-none z-10">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 28 20"
+                className="w-[21px] h-[15px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.12)]"
+                aria-label="India"
+              >
+                <path
+                  d="M1 3.2 C6.5 1.2, 11.5 5.2, 17 3.2 C20.8 1.8, 24.2 2.2, 27 3.2 L27 7.9 C24.2 6.9, 20.8 6.5, 17 7.9 C11.5 9.9, 6.5 5.9, 1 7.9 Z"
+                  fill="#FF9933"
+                />
+                <path
+                  d="M1 7.9 C6.5 5.9, 11.5 9.9, 17 7.9 C20.8 6.5, 24.2 6.9, 27 7.9 L27 12.6 C24.2 11.6, 20.8 11.2, 17 12.6 C11.5 14.6, 6.5 10.6, 1 12.6 Z"
+                  fill="#FFFFFF"
+                />
+                <path
+                  d="M1 12.6 C6.5 10.6, 11.5 14.6, 17 12.6 C20.8 11.2, 24.2 11.6, 27 12.6 L27 17.3 C24.2 16.3, 20.8 15.9, 17 17.3 C11.5 19.3, 6.5 15.3, 1 17.3 Z"
+                  fill="#138808"
+                />
+                <circle cx="14" cy="10.25" r="2.05" fill="none" stroke="#000080" strokeWidth="0.5" />
+                <circle cx="14" cy="10.25" r="0.45" fill="#000080" />
+              </svg>
+              <span className="text-sm font-bold text-[#064E3B] pr-1.5 border-r border-[#064E3B]/25">+91</span>
             </div>
             <input
               type="tel"

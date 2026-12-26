@@ -136,6 +136,8 @@ const WhatsAppButton = () => {
     "/onboarding",
     "/host/onboarding",
     "/reset-password",
+    "/p/",
+    "/link-in-bio",
   ];
   if (hiddenPrefixes.some((p) => location.pathname.startsWith(p))) {
     return null;

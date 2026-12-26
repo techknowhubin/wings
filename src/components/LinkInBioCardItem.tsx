@@ -38,7 +38,7 @@ export const LINK_STYLE_OPTIONS: {
   {
     value: "full_image_compact",
     label: "Full Image Button 2",
-    description: "Minimal-height compact pill button with full-bleed image",
+    description: "Minimal-height rectangular button with rounded corners & full-bleed image",
   },
   {
     value: "full_button",
@@ -180,11 +180,11 @@ export function LinkInBioCardItem({
     );
   }
 
-  // 2b. Full Image Button 2 (Compact, minimal-height pill-style image button)
+  // 2b. Full Image Button 2 (Compact, minimal-height rounded-rectangle image button)
   if (styleMode === "full_image_compact" && image) {
     return (
       <div
-        className={`relative w-full h-12 sm:h-14 rounded-full overflow-hidden border border-white/15 flex items-center justify-between px-4 gap-3 ${ELEVATED_SHADOW}`}
+        className={`relative w-full h-12 sm:h-14 rounded-xl overflow-hidden border border-white/15 flex items-center justify-between px-4 gap-3 ${ELEVATED_SHADOW}`}
       >
         <img
           src={image}

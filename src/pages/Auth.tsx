@@ -1,6 +1,6 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff, User, PhoneCall, Gift, MessageSquare } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, User, PhoneCall, Gift, MessageSquare, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { z } from "zod";
@@ -51,7 +51,7 @@ const styles = `
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
   }
   .auth-bg {
-    position: absolute; inset: 0;
+    position: fixed; inset: 0;
     background-size: cover; background-position: center;
     will-change: transform;
   }
@@ -67,15 +67,15 @@ const styles = `
       0 0 120px -40px rgba(0,0,0,0.08);
   }
   .auth-input {
-    height: 2.75rem;
+    height: 2.4rem;
     width: 100%;
-    padding: 0 1rem 0 2.75rem;
+    padding: 0 0.875rem 0 2.5rem;
     border-radius: 9999px;
     border: 1.5px solid rgba(0,0,0,0.08);
     background: rgba(255,255,255,0.72);
     color: #064E3B;
     font-weight: 600;
-    font-size: 0.95rem;
+    font-size: 0.875rem;
     outline: none;
     transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
   }
@@ -89,8 +89,8 @@ const styles = `
     box-shadow: 0 0 0 3px rgba(0,0,0,0.04);
   }
   .auth-input.wa-input {
-    padding-left: 5.75rem;
-    font-size: 0.95rem;
+    padding-left: 5.25rem;
+    font-size: 0.875rem;
     font-weight: 600;
     color: #064E3B;
   }
@@ -103,10 +103,10 @@ const styles = `
   }
   .auth-btn {
     width: 100%;
-    height: 3rem;
+    height: 2.55rem;
     border-radius: 9999px;
     font-weight: 700;
-    font-size: 0.95rem;
+    font-size: 0.875rem;
     border: none;
     cursor: pointer;
     transition: transform 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
@@ -124,7 +124,7 @@ const styles = `
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 2.75rem;
+    height: 2.4rem;
     border-radius: 9999px;
     border: 1.5px solid rgba(0,0,0,0.08);
     background: #ffffff;
@@ -134,17 +134,13 @@ const styles = `
   }
   .social-btn:hover { background: #f5f5f5; border-color: rgba(0,0,0,0.14); }
   .social-btn:active { transform: scale(0.96); }
-  /* smooth cross-fade for view transitions */
-  .auth-view {
-    transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: opacity, transform;
+  /* smooth fade-in for view transitions without overflow clipping */
+  @keyframes authViewFade {
+    from { opacity: 0; transform: translateY(4px) scale(0.99); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
   }
-  .auth-view-enter {
-    opacity: 1; transform: translateY(0);
-  }
-  .auth-view-exit {
-    opacity: 0; transform: translateY(8px);
-    position: absolute; inset: 0; pointer-events: none;
+  .auth-view-fade {
+    animation: authViewFade 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .divider-line {
     flex: 1;
@@ -280,33 +276,13 @@ const Auth = () => {
   const [dpdpCoreConsent, setDpdpCoreConsent] = useState(false);
   const [dpdpMarketingConsent, setDpdpMarketingConsent] = useState(false);
   const [dpdpConsentError, setDpdpConsentError] = useState("");
+  const [signupStep, setSignupStep] = useState<1 | 2>(1);
+  const [showReferralInput, setShowReferralInput] = useState(false);
 
-  // Smooth animated height for seamless WhatsApp <-> Email transitions
-  const twoFaViewRef = useRef<HTMLDivElement>(null);
-  const waViewRef = useRef<HTMLDivElement>(null);
-  const emailViewRef = useRef<HTMLDivElement>(null);
-  const [formContainerHeight, setFormContainerHeight] = useState<number | undefined>(undefined);
-
-  useLayoutEffect(() => {
-    const activeEl =
-      requires2FA && !twoFAVerified
-        ? twoFaViewRef.current
-        : authMethod === "whatsapp"
-          ? waViewRef.current
-          : emailViewRef.current;
-
-    if (!activeEl) return;
-    const updateHeight = () => {
-      const h = activeEl.scrollHeight;
-      if (h > 0) setFormContainerHeight(h + 6);
-    };
-    updateHeight();
-
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(activeEl);
-    return () => observer.disconnect();
-  }, [authMethod, requires2FA, twoFAVerified, isOtpSent, emailPhase, verificationPending, confirmationSuccess, twoFARecoveryMode, dpdpConsentError, formErrors, referralError, waAccountExists]);
+  // Email OTP / Magic Link state
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpValue, setEmailOtpValue] = useState("");
+  const [emailOtpCountdown, setEmailOtpCountdown] = useState(0);
 
   // Referral popup
   const [showReferralPopup, setShowReferralPopup] = useState(false);
@@ -342,13 +318,18 @@ const Auth = () => {
     }
   }, [isHostSigninPath, isHostSignupPath]);
 
-  // Reset role confirmation and email phase when path changes
+  // Reset role confirmation, signup step, and email phase when path changes
   useEffect(() => {
     setRoleConfirmed(false);
+    setSignupStep(1);
     if (!isHostSignupPath && !isHostSigninPath) {
       setEmailPhase('enter');
     }
   }, [location.pathname]);
+
+  useEffect(() => {
+    setSignupStep(1);
+  }, [emailPhase]);
 
   // Show account-deleted message if admin deleted this account
   useEffect(() => {
@@ -593,6 +574,12 @@ const Auth = () => {
     const id = setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => clearTimeout(id);
   }, [countdown, isOtpSent]);
+
+  useEffect(() => {
+    if (!emailOtpSent || emailOtpCountdown <= 0) return;
+    const id = setTimeout(() => setEmailOtpCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(id);
+  }, [emailOtpCountdown, emailOtpSent]);
 
   /* ─── WhatsApp handlers ─── */
   const handleSendWaOtp = async (e?: React.FormEvent) => {
@@ -1068,6 +1055,73 @@ const Auth = () => {
     }
   };
 
+  /* ─── Email OTP / Magic Link handlers ─── */
+  const handleSendEmailOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setFormErrors({});
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setFormErrors({ email: 'Please enter your email address.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setFormErrors({ email: 'Please enter a valid email address.' });
+      return;
+    }
+    if (targetRole) {
+      localStorage.setItem("pending_role", targetRole);
+    } else {
+      localStorage.setItem("pending_role", selectedRole);
+    }
+    setLoading(true);
+
+    if (isHostSigninPath) {
+      const { exists, checked } = await checkEmailRegistered(trimmed);
+      if (checked && !exists) {
+        setLoading(false);
+        toast({
+          variant: "destructive",
+          title: "No account found",
+          description: "No host account found with this email. Please sign up via Partner With Us first.",
+        });
+        return;
+      }
+    }
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email: trimmed,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth`,
+        shouldCreateUser: !isHostSigninPath,
+      },
+    });
+    setLoading(false);
+    if (error) {
+      toast({ variant: "destructive", title: "Failed to send OTP", description: error.message });
+    } else {
+      setEmailOtpSent(true);
+      setEmailOtpCountdown(30);
+      setEmailOtpValue("");
+      toast({ title: "OTP & Magic Link Sent", description: `Check ${trimmed} for your 6-digit code or sign-in link.` });
+    }
+  };
+
+  const handleVerifyEmailOtp = async (code: string) => {
+    if (code.length !== 6) return;
+    setLoading(true);
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: code,
+      type: "email",
+    });
+    setLoading(false);
+    if (error) {
+      toast({ variant: "destructive", title: "Verification Failed", description: error.message });
+    } else {
+      toast({ title: "Verified!", description: "Signed in successfully." });
+    }
+  };
+
   /* ─── Email check: enter phase ─── */
   const handleEmailContinue = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1424,13 +1478,67 @@ const Auth = () => {
   const countdownPercent = countdown / 60;
   const circumference = 2 * Math.PI * 18;
 
+  /* ─── shared fallback buttons when OTP is not received ─── */
+  const renderOtpFallbacks = (currentMode: 'whatsapp' | 'email') => (
+    <div className="pt-2 space-y-2.5">
+      <div className="flex items-center gap-3">
+        <div className="divider-line" />
+        <span className="text-[10px] uppercase tracking-[0.15em] font-bold text-[#fafafa]/90 whitespace-nowrap select-none">
+          Or sign in with
+        </span>
+        <div className="divider-line" />
+      </div>
+      {currentMode === 'whatsapp' ? (
+        <button
+          type="button"
+          onClick={() => {
+            setAuthMethod("email");
+            setIsOtpSent(false);
+            setOtpValue("");
+          }}
+          className="social-btn w-full gap-2.5 px-4 text-xs font-semibold text-gray-800"
+        >
+          <Mail className="h-4 w-4 text-[#064E3B] shrink-0" />
+          <span>Continue with Email</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setAuthMethod("whatsapp");
+            setEmailOtpSent(false);
+            setEmailOtpValue("");
+          }}
+          className="social-btn w-full gap-2.5 px-4 text-xs font-semibold text-gray-800"
+        >
+          <MessageSquare className="h-4 w-4 text-[#25D366] shrink-0" />
+          <span>Continue with WhatsApp</span>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={handleGoogleSignIn}
+        disabled={loading}
+        className="social-btn w-full gap-2.5 px-4 text-xs font-semibold text-gray-800"
+      >
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+          <path fill="#EA4335" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+          <path fill="#4285F4" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+    </div>
+  );
+
   /* ─── shared WhatsApp form (used in card + modal) ─── */
   const renderWhatsAppInput = (autoFocusInput = true) => (
     <>
       {!isOtpSent ? (
-        <form onSubmit={handleSendWaOtp} className="space-y-4">
+        <form onSubmit={handleSendWaOtp} className="space-y-3">
           <div>
-            <label className="block text-[11px] font-bold tracking-wider uppercase text-[#115f10]/85 mb-1.5 pl-1">
+            <label className="block text-[10px] font-bold tracking-wider uppercase text-[#115f10]/85 mb-1 pl-1">
               Mobile Number
             </label>
             <div className="relative flex items-center">
@@ -1438,7 +1546,7 @@ const Auth = () => {
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 28 20"
-                  className="w-[21px] h-[15px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.12)]"
+                  className="w-[18px] h-[13px] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.12)]"
                   aria-label="India"
                 >
                   <path
@@ -1456,7 +1564,7 @@ const Auth = () => {
                   <circle cx="14" cy="10.25" r="2.05" fill="none" stroke="#000080" strokeWidth="0.5" />
                   <circle cx="14" cy="10.25" r="0.45" fill="#000080" />
                 </svg>
-                <span className="text-[0.95rem] font-bold text-[#064E3B] pr-1.5 border-r border-[#064E3B]/25">+91</span>
+                <span className="text-[0.875rem] font-bold text-[#064E3B] pr-1.5 border-r border-[#064E3B]/25">+91</span>
               </div>
               <input
                 type="tel"
@@ -1481,49 +1589,67 @@ const Auth = () => {
           <button
             type="submit"
             disabled={loading || waNumber.length < 10}
-            className="auth-btn auth-btn-primary"
+            className="auth-btn auth-btn-primary flex items-center justify-center gap-2"
             onClick={() => setWaAccountExists(null)}
           >
-            {loading ? "Checking…" : "Get Started"}
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Sending OTP…</span>
+              </>
+            ) : (
+              "Get Started"
+            )}
           </button>
         </form>
       ) : (
-        <div className="space-y-5">
-          <p className="text-center text-xs text-gray-500 font-medium">
-            Enter the 6-digit code sent to <span className="text-gray-800 font-bold">+91 {waNumber}</span>
+        <div className="space-y-4">
+          <p className="text-center text-xs text-[#fafafa]/90 font-medium">
+            Enter the 6-digit code sent to <span className="text-[#e5f76e] font-bold">+91 {waNumber}</span>
           </p>
           <div className="flex justify-center">
             <InputOTP
               maxLength={6}
+              inputMode="numeric"
+              autoFocus
               value={otpValue}
               onChange={(val) => { setOtpValue(val); if (val.length === 6) handleVerifyWaOtp(val); }}
               disabled={loading}
             >
-              <InputOTPGroup className="gap-2">
+              <InputOTPGroup className="gap-1.5">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
                   <InputOTPSlot
                     key={i}
                     index={i}
-                    className="w-11 h-[3.25rem] text-lg rounded-xl border-[1.5px] border-gray-200/80 bg-white/50 focus-within:border-gray-400"
+                    className="w-9 h-10 sm:w-10 sm:h-11 text-base font-bold text-[#064E3B] rounded-xl border border-white/60 bg-white/85 focus-within:border-[#e5f76e] focus-within:ring-2 focus-within:ring-[#e5f76e]/50"
                   />
                 ))}
               </InputOTPGroup>
             </InputOTP>
           </div>
-          <div className="flex items-center justify-center gap-3 pt-1">
+          {loading && (
+            <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#e5f76e]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>Verifying OTP…</span>
+            </div>
+          )}
+          <div className="flex items-center justify-center gap-3 pt-0.5">
             {countdown > 0 ? (
-              <div className="flex items-center gap-2">
-                <svg className="countdown-ring" viewBox="0 0 44 44">
-                  <circle cx="22" cy="22" r="18" stroke="rgba(0,0,0,0.06)" />
+              <div className="flex items-center gap-1.5">
+                <svg className="w-7 h-7" viewBox="0 0 44 44">
+                  <circle cx="22" cy="22" r="18" fill="none" strokeWidth="3.5" stroke="rgba(255,255,255,0.25)" />
                   <circle
                     cx="22" cy="22" r="18"
-                    stroke="#111"
+                    fill="none"
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    stroke="#e5f76e"
                     strokeDasharray={circumference}
                     strokeDashoffset={circumference * (1 - countdown / 30)}
-                    style={{ transition: "stroke-dashoffset 1s linear" }}
+                    style={{ transition: "stroke-dashoffset 1s linear", transform: "rotate(-90deg)", transformOrigin: "center" }}
                   />
                 </svg>
-                <span className="text-xs text-gray-400 font-bold tabular-nums">{countdown}s</span>
+                <span className="text-xs text-[#e5f76e] font-bold tabular-nums">{countdown}s</span>
               </div>
             ) : (
               <button
@@ -1535,7 +1661,7 @@ const Auth = () => {
                 Resend OTP
               </button>
             )}
-            <span className="text-gray-400">|</span>
+            <span className="text-white/40">|</span>
             <button
               type="button"
               onClick={() => { setIsOtpSent(false); setOtpValue(""); }}
@@ -1544,6 +1670,7 @@ const Auth = () => {
               Change number
             </button>
           </div>
+          {renderOtpFallbacks('whatsapp')}
         </div>
       )}
     </>
@@ -1561,33 +1688,37 @@ const Auth = () => {
         </div>
 
         {/* Card */}
-        <div className="relative z-10 w-full max-w-[420px] auth-card auth-card-animate p-5 sm:p-8 my-auto">
+        <div className="relative z-10 w-full max-w-[390px] min-h-[580px] sm:min-h-[575px] flex flex-col justify-between auth-card auth-card-animate p-5 sm:p-6 my-auto">
+          <div>
           {/* Logo */}
-          <div className="flex justify-center mb-4 sm:mb-6">
+          <div className="flex justify-center mb-3 sm:mb-4">
             <Link to="/" className="transition-transform hover:scale-105 active:scale-95">
-              <DynamicLogo lightHeightClass="h-8 sm:h-9" />
+              <DynamicLogo lightHeightClass="h-7 sm:h-8" />
             </Link>
           </div>
 
           {/* Header */}
-          <div className="text-center mb-5 sm:mb-6">
-            <h1 className="text-[1.3rem] sm:text-[1.5rem] font-extrabold text-[#115f10] tracking-tight leading-tight">
+          <div key={requires2FA && !twoFAVerified ? '2fa-hdr' : `${authMethod}-${isOtpSent}-${emailOtpSent}-${emailPhase}`} className="text-center mb-3.5 sm:mb-4 auth-view-fade">
+            <h1 className="text-[1.2rem] sm:text-[1.35rem] font-extrabold text-[#115f10] tracking-tight leading-tight">
               {requires2FA && !twoFAVerified ? "Two-Factor Authentication"
                 : authMethod === "whatsapp"
                 ? (isOtpSent ? "Enter verification code" : "Sign in with WhatsApp")
-                : emailPhase === 'enter' || emailPhase === 'checking' ? "Sign in or create account"
+                : emailOtpSent ? "Enter email verification code"
+                : emailPhase === 'enter' || emailPhase === 'checking' ? "Sign in with Email"
                 : emailPhase === 'login' ? "Welcome back!"
                 : "Create your account"
               }
             </h1>
-            <p className="text-[#115f10] mt-1.5 text-[13px] leading-relaxed max-w-[260px] mx-auto min-h-[2.5rem]">
+            <p className="text-[#115f10] mt-1 text-[12px] leading-relaxed max-w-[260px] mx-auto min-h-[2rem]">
               {requires2FA && !twoFAVerified ? "Protecting your account with an extra layer of security"
                 : authMethod === "whatsapp"
                 ? (isOtpSent
                   ? "A 6-digit code was sent to your WhatsApp."
                   : "Enter your WhatsApp number to continue.")
+                : emailOtpSent
+                  ? "Enter the 6-digit code or click the link in your email."
                 : emailPhase === 'enter' || emailPhase === 'checking'
-                  ? "Enter your email address to get started."
+                  ? "Enter your email for a 6-digit OTP or magic link."
                   : emailPhase === 'login'
                     ? (emailVerifiedExists === true
                         ? "Your account was found. Please enter your password."
@@ -1598,11 +1729,11 @@ const Auth = () => {
           </div>
 
           {/* Segmented Pill Switch: WhatsApp (Left, Default) ↔ Email (Right) */}
-          {(!requires2FA || twoFAVerified) && !verificationPending && !confirmationSuccess && (
-            <div className="relative grid grid-cols-2 rounded-full p-1 bg-white/45 border border-white/60 backdrop-blur-md mb-5">
+          {(!requires2FA || twoFAVerified) && !verificationPending && !confirmationSuccess && !(authMethod === "email" && emailPhase === "signup") && !(authMethod === "whatsapp" && isOtpSent) && !(authMethod === "email" && emailOtpSent) && (
+            <div className="relative grid grid-cols-2 max-w-[250px] mx-auto rounded-full p-1 bg-white/45 border border-white/60 backdrop-blur-md mb-3.5">
               <div
                 aria-hidden="true"
-                className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#e5f76e] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 style={{
                   transform: authMethod === "email" ? "translateX(100%)" : "translateX(0%)",
                 }}
@@ -1615,13 +1746,13 @@ const Auth = () => {
                   setOtpValue("");
                   setWaAccountExists(null);
                 }}
-                className={`relative z-10 flex items-center justify-center gap-2 py-2.5 rounded-full text-sm transition-colors duration-200 ${
+                className={`relative z-10 flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs transition-colors duration-200 ${
                   authMethod === "whatsapp"
-                    ? "font-bold text-[#064E3B]"
-                    : "font-medium text-[#064E3B]/70 hover:text-[#064E3B]"
+                    ? "font-bold text-[#115f10]"
+                    : "font-medium text-[#064E3B]/75 hover:text-[#064E3B]"
                 }`}
               >
-                <MessageSquare className="h-4 w-4" />
+                <MessageSquare className="h-3.5 w-3.5" />
                 <span>WhatsApp</span>
               </button>
               <button
@@ -1630,33 +1761,22 @@ const Auth = () => {
                   setAuthMethod("email");
                   setIsOtpSent(false);
                 }}
-                className={`relative z-10 flex items-center justify-center gap-2 py-2.5 rounded-full text-sm transition-colors duration-200 ${
+                className={`relative z-10 flex items-center justify-center gap-1.5 py-1.5 rounded-full text-xs transition-colors duration-200 ${
                   authMethod === "email"
-                    ? "font-bold text-[#064E3B]"
-                    : "font-medium text-[#064E3B]/70 hover:text-[#064E3B]"
+                    ? "font-bold text-[#115f10]"
+                    : "font-medium text-[#064E3B]/75 hover:text-[#064E3B]"
                 }`}
               >
-                <Mail className="h-4 w-4" />
+                <Mail className="h-3.5 w-3.5" />
                 <span>Email</span>
               </button>
             </div>
           )}
 
-          {/* Main form area — measured height + permanent absolute views for silky-smooth transition */}
-          <div
-            className="relative overflow-hidden px-0.5 pt-0.5 transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            style={{ height: formContainerHeight !== undefined ? `${formContainerHeight}px` : undefined }}
-          >
-            {/* 2FA view */}
-            <div
-              ref={twoFaViewRef}
-              className="auth-view absolute top-0 left-0 right-0"
-              style={{
-                opacity: requires2FA && !twoFAVerified ? 1 : 0,
-                transform: requires2FA && !twoFAVerified ? "scale(1)" : "scale(0.985)",
-                pointerEvents: requires2FA && !twoFAVerified ? "auto" : "none",
-              }}
-            >
+          {/* Main form area — centered in card for balanced visual spacing */}
+          <div className="relative overflow-visible my-auto py-2">
+            {requires2FA && !twoFAVerified ? (
+            <div key="2fa" className="auth-view-fade">
               <div className="space-y-6">
                 <form onSubmit={submit2FA} className="space-y-4">
                   {twoFARecoveryMode ? (
@@ -1714,30 +1834,12 @@ const Auth = () => {
                 </div>
               </div>
             </div>
-
-            {/* WhatsApp view */}
-            <div
-              ref={waViewRef}
-              className="auth-view absolute top-0 left-0 right-0"
-              style={{
-                opacity: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? 1 : 0,
-                transform: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? "scale(1)" : "scale(0.985)",
-                pointerEvents: authMethod === "whatsapp" && (!requires2FA || twoFAVerified) ? "auto" : "none",
-              }}
-            >
+            ) : authMethod === "whatsapp" ? (
+            <div key="whatsapp" className="auth-view-fade">
               {renderWhatsAppInput()}
             </div>
-
-            {/* Email view */}
-            <div
-              ref={emailViewRef}
-              className="auth-view absolute top-0 left-0 right-0"
-              style={{
-                opacity: authMethod === "email" && (!requires2FA || twoFAVerified) ? 1 : 0,
-                transform: authMethod === "email" && (!requires2FA || twoFAVerified) ? "scale(1)" : "scale(0.985)",
-                pointerEvents: authMethod === "email" && (!requires2FA || twoFAVerified) ? "auto" : "none",
-              }}
-            >
+            ) : (
+            <div key="email" className="auth-view-fade">
               {confirmationSuccess ? (
                 <div className="flex flex-col items-center py-6 text-center space-y-5">
                   <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center animate-bounce">
@@ -1857,15 +1959,86 @@ const Auth = () => {
                     Continue to create account
                   </button>
                 </div>
+              ) : emailOtpSent ? (
+                /* ── EMAIL OTP / MAGIC LINK VERIFICATION ── */
+                <div className="space-y-4">
+                  <p className="text-center text-xs text-[#fafafa]/90 font-medium">
+                    Enter the 6-digit code sent to <span className="text-[#e5f76e] font-bold">{email}</span>
+                  </p>
+                  <div className="flex justify-center">
+                    <InputOTP
+                      maxLength={6}
+                      inputMode="numeric"
+                      autoFocus
+                      value={emailOtpValue}
+                      onChange={(val) => { setEmailOtpValue(val); if (val.length === 6) handleVerifyEmailOtp(val); }}
+                      disabled={loading}
+                    >
+                      <InputOTPGroup className="gap-1.5">
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                          <InputOTPSlot
+                            key={i}
+                            index={i}
+                            className="w-9 h-10 sm:w-10 sm:h-11 text-base font-bold text-[#064E3B] rounded-xl border border-white/60 bg-white/85 focus-within:border-[#e5f76e] focus-within:ring-2 focus-within:ring-[#e5f76e]/50"
+                          />
+                        ))}
+                      </InputOTPGroup>
+                    </InputOTP>
+                  </div>
+                  {loading && (
+                    <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#e5f76e]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Verifying OTP…</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-center gap-3 pt-0.5">
+                    {emailOtpCountdown > 0 ? (
+                      <div className="flex items-center gap-1.5">
+                        <svg className="w-7 h-7" viewBox="0 0 44 44">
+                          <circle cx="22" cy="22" r="18" fill="none" strokeWidth="3.5" stroke="rgba(255,255,255,0.25)" />
+                          <circle
+                            cx="22" cy="22" r="18"
+                            fill="none"
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            stroke="#e5f76e"
+                            strokeDasharray={circumference}
+                            strokeDashoffset={circumference * (1 - emailOtpCountdown / 30)}
+                            style={{ transition: "stroke-dashoffset 1s linear", transform: "rotate(-90deg)", transformOrigin: "center" }}
+                          />
+                        </svg>
+                        <span className="text-xs text-[#e5f76e] font-bold tabular-nums">{emailOtpCountdown}s</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSendEmailOtp()}
+                        disabled={loading}
+                        className="text-xs font-bold text-[#e5f76e] hover:underline underline-offset-4"
+                      >
+                        Resend OTP
+                      </button>
+                    )}
+                    <span className="text-white/40">|</span>
+                    <button
+                      type="button"
+                      onClick={() => { setEmailOtpSent(false); setEmailOtpValue(""); }}
+                      className="text-xs text-[#e5f76e] hover:opacity-80 font-medium transition-opacity"
+                    >
+                      Change email
+                    </button>
+                  </div>
+                  {renderOtpFallbacks('email')}
+                </div>
               ) : emailPhase === 'enter' || emailPhase === 'checking' ? (
-                /* ── PHASE 1: email entry ── */
-                <form onSubmit={handleEmailContinue} className="space-y-4">
+                /* ── PHASE 1: email entry (OTP / Magic Link primary) ── */
+                <form onSubmit={handleSendEmailOtp} className="space-y-3">
                   <div>
-                    <label htmlFor="auth-email" className="block text-[11px] font-bold tracking-wider uppercase text-[#115f10]/85 mb-1.5 pl-1">
+                    <label htmlFor="auth-email" className="block text-[10px] font-bold tracking-wider uppercase text-[#115f10]/85 mb-1 pl-1">
                       Email Address
                     </label>
                     <div className="relative">
-                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
+                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[16px] w-[16px] text-[#064E3B]/70" />
                       <input
                         id="auth-email"
                         name="email"
@@ -1882,11 +2055,30 @@ const Auth = () => {
                   {formErrors.email && <p className="text-[11px] text-red-500">{formErrors.email}</p>}
                   <button
                     type="submit"
-                    disabled={emailPhase === 'checking' || !email.trim()}
-                    className="auth-btn auth-btn-primary"
+                    disabled={loading || !email.trim()}
+                    className="auth-btn auth-btn-primary flex items-center justify-center gap-2"
                   >
-                    {emailPhase === 'checking' ? "Checking…" : "Get Started"}
+                    {loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Sending OTP…</span>
+                      </>
+                    ) : (
+                      "Get Started"
+                    )}
                   </button>
+                  <p className="text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
+                        handleEmailContinue(fakeEvent);
+                      }}
+                      className="text-[11px] font-semibold text-[#fafafa]/90 hover:text-[#e5f76e] underline underline-offset-2 transition-colors"
+                    >
+                      Prefer using a password?
+                    </button>
+                  </p>
                 </form>
               ) : emailPhase === 'login' ? (
                 /* ── PHASE 2: login — account exists ── */
@@ -1972,78 +2164,176 @@ const Auth = () => {
                   )}
                 </form>
               ) : (
-                /* ── PHASE 3: signup — no account found ── */
+                /* ── PHASE 3: signup — compact 2-step progressive flow ── */
                 <form onSubmit={handleEmailAuth} className="flex flex-col space-y-3">
-                  {renderRoleBoxes(true)}
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
-                    <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className="auth-input" placeholder="Full Name" required />
-                  </div>
-                  {formErrors.fullName && <p className="text-[11px] text-red-500">{formErrors.fullName}</p>}
-                  {/* Locked email with change link */}
-                  <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[9999px] border border-gray-200/60 bg-white/40 text-sm">
-                    <Mail className="h-[16px] w-[16px] text-green-700 shrink-0" />
-                    <span className="flex-1 text-gray-800 truncate">{email}</span>
-                    {!isHostSignupPath && (
-                      <button type="button" onClick={() => { setEmailPhase('enter'); setPassword(''); setFullName(''); setFormErrors({}); }} className="text-[10px] font-bold text-[#115f10] hover:opacity-70 shrink-0">Change</button>
-                    )}
-                  </div>
-                  {/* Referral code field — optional */}
-                  <div className="relative">
-                    <Gift className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
-                    <input
-                      type="text"
-                      value={referralCode}
-                      onChange={(e) => { setReferralCode(e.target.value.toUpperCase()); setReferralError(""); }}
-                      className="auth-input"
-                      style={{ paddingLeft: '3rem' }}
-                      placeholder="Referral Code (Optional)"
-                      maxLength={20}
-                      autoComplete="off"
-                    />
-                  </div>
-                  {referralError && <p className="text-[11px] text-red-500">{referralError}</p>}
-                  {referralCode && !referralError && /^WING[A-Z0-9]{6,}$/.test(referralCode) && (
-                    <p className="text-[11px] text-green-300">✓ Referral code applied</p>
-                  )}
-                  <div className="relative flex items-center">
-                    <div className="absolute left-3.5 flex items-center gap-1.5 pointer-events-none z-10">
-                      <PhoneCall className="h-[18px] w-[18px] text-gray-400" />
-                      <span className="text-xs font-semibold text-gray-500 pr-1.5 border-r border-gray-300/70">+91</span>
-                    </div>
-                    <input
-                      type="tel"
-                      value={mobileNumber}
-                      onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      className="auth-input"
-                      style={{ paddingLeft: '5.5rem' }}
-                      placeholder="98765 43210"
-                      maxLength={10}
-                      required
-                    />
-                  </div>
-                  {formErrors.mobileNumber && <p className="text-[11px] text-red-500">{formErrors.mobileNumber}</p>}
-                  {mobileNumber.length > 0 && mobileNumber.length < 10 && !formErrors.mobileNumber && (
-                    <p className="text-[10px] text-amber-600">{10 - mobileNumber.length} more digits needed</p>
-                  )}
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
-                    <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} className="auth-input" style={{ paddingRight: "2.75rem" }} placeholder="Password" required />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 transition-colors">
-                      {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-white/85 px-0.5">
+                    <span>{signupStep === 1 ? "Step 1 of 2 · Account Details" : "Step 2 of 2 · Security & Consent"}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (signupStep === 2) {
+                          setSignupStep(1);
+                          setFormErrors({});
+                          setDpdpConsentError("");
+                        } else if (isHostSignupPath) {
+                          setAuthMethod("whatsapp");
+                          setFormErrors({});
+                        } else {
+                          setEmailPhase("enter");
+                          setFormErrors({});
+                        }
+                      }}
+                      className="text-[#e5f76e] font-bold hover:underline"
+                    >
+                      ← Back
                     </button>
                   </div>
-                  {formErrors.password && <p className="text-[11px] text-red-500">{formErrors.password}</p>}
-                  <PasswordStrengthMeter password={password} confirmPassword={confirmPassword} onDark />
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-gray-400" />
-                    <input type={showPassword ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input" style={{ paddingRight: "2.75rem" }} placeholder="Confirm Password" required />
-                  </div>
-                  {formErrors.confirmPassword && <p className="text-[11px] text-red-500">{formErrors.confirmPassword}</p>}
-                  {renderDpdpConsentNotice(true)}
-                  <button type="submit" disabled={loading} className="auth-btn auth-btn-primary">
-                    {loading ? "Creating account…" : "Create Account"}
-                  </button>
+
+                  {signupStep === 1 ? (
+                    <div key="signup-step-1" className="auth-view-fade space-y-3">
+                      {renderRoleBoxes(true)}
+                      <div className="relative">
+                        <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
+                        <input type="text" value={fullName} onChange={(e) => { setFullName(e.target.value); setFormErrors((p) => ({ ...p, fullName: "" })); }} className="auth-input" placeholder="Full Name" required />
+                      </div>
+                      {formErrors.fullName && <p className="text-[11px] text-red-500">{formErrors.fullName}</p>}
+
+                      {/* Email: editable on /host/signup or if empty, otherwise locked with Change */}
+                      {isHostSignupPath || !email.trim() ? (
+                        <div className="relative">
+                          <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
+                          <input
+                            type="email"
+                            value={email}
+                            onChange={(e) => { setEmail(e.target.value); setFormErrors((p) => ({ ...p, email: "" })); }}
+                            className="auth-input"
+                            placeholder="Email address"
+                            required
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[9999px] border border-gray-200/60 bg-white/70 text-sm">
+                          <Mail className="h-[16px] w-[16px] text-[#064E3B] shrink-0" />
+                          <span className="flex-1 text-[#064E3B] font-semibold truncate">{email}</span>
+                          <button type="button" onClick={() => { setEmailPhase('enter'); setPassword(''); setFullName(''); setFormErrors({}); }} className="text-[10px] font-bold text-[#115f10] hover:opacity-70 shrink-0">Change</button>
+                        </div>
+                      )}
+                      {formErrors.email && <p className="text-[11px] text-red-500">{formErrors.email}</p>}
+
+                      <div className="relative flex items-center">
+                        <div className="absolute left-3.5 flex items-center gap-1.5 pointer-events-none z-10">
+                          <PhoneCall className="h-[18px] w-[18px] text-[#064E3B]/70" />
+                          <span className="text-xs font-bold text-[#064E3B] pr-1.5 border-r border-[#064E3B]/25">+91</span>
+                        </div>
+                        <input
+                          type="tel"
+                          value={mobileNumber}
+                          onChange={(e) => { setMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 10)); setFormErrors((p) => ({ ...p, mobileNumber: "" })); }}
+                          className="auth-input"
+                          style={{ paddingLeft: '5.75rem' }}
+                          placeholder="10-digit mobile number"
+                          maxLength={10}
+                          required
+                        />
+                      </div>
+                      {formErrors.mobileNumber && <p className="text-[11px] text-red-500">{formErrors.mobileNumber}</p>}
+                      {mobileNumber.length > 0 && mobileNumber.length < 10 && !formErrors.mobileNumber && (
+                        <p className="text-[10px] text-amber-200">{10 - mobileNumber.length} more digits needed</p>
+                      )}
+
+                      {showReferralInput || referralCode ? (
+                        <div className="space-y-1">
+                          <div className="relative">
+                            <Gift className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
+                            <input
+                              type="text"
+                              value={referralCode}
+                              onChange={(e) => { setReferralCode(e.target.value.toUpperCase()); setReferralError(""); }}
+                              className="auth-input"
+                              style={{ paddingLeft: '3rem' }}
+                              placeholder="Referral Code (Optional)"
+                              maxLength={20}
+                              autoComplete="off"
+                            />
+                          </div>
+                          {referralError && <p className="text-[11px] text-red-500">{referralError}</p>}
+                          {referralCode && !referralError && /^WING[A-Z0-9]{6,}$/.test(referralCode) && (
+                            <p className="text-[11px] text-green-300">✓ Referral code applied</p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => setShowReferralInput(true)}
+                            className="text-[11px] font-semibold text-[#e5f76e] hover:underline underline-offset-2"
+                          >
+                            + Have a referral code?
+                          </button>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={async () => {
+                          const errs: Record<string, string> = {};
+                          if (!fullName.trim() || fullName.trim().length < 2) errs.fullName = "Full name must be at least 2 characters";
+                          if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = "Invalid email address";
+                          if (!/^[0-9]{10}$/.test(mobileNumber.trim())) errs.mobileNumber = "Enter a valid 10-digit mobile number";
+                          if (Object.keys(errs).length) { setFormErrors(errs); return; }
+                          setFormErrors({});
+                          setLoading(true);
+                          const [emailCheck, phoneCheck] = await Promise.all([
+                            checkEmailRegistered(email.trim()),
+                            checkPhoneRegistered(mobileNumber.trim()),
+                          ]);
+                          setLoading(false);
+                          if (emailCheck.checked && emailCheck.exists) {
+                            toast({
+                              variant: "destructive",
+                              title: "Account already exists",
+                              description: isHostSignupPath
+                                ? "This email is already registered on Xplorwing. Please sign in or use a different email."
+                                : "An account with this email already exists. Please sign in with your password.",
+                            });
+                            if (!isHostSignupPath) setIsLoginMode(true);
+                            return;
+                          }
+                          if (phoneCheck.checked && phoneCheck.exists) {
+                            setFormErrors({ mobileNumber: "This mobile number is already linked to an existing account." });
+                            return;
+                          }
+                          setSignupStep(2);
+                        }}
+                        className="auth-btn auth-btn-primary"
+                      >
+                        {loading ? "Checking…" : "Continue"}
+                      </button>
+                    </div>
+                  ) : (
+                    <div key="signup-step-2" className="auth-view-fade space-y-3">
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
+                        <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} className="auth-input" style={{ paddingRight: "2.75rem" }} placeholder="Password" required autoFocus />
+                        <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#064E3B]/70 hover:text-[#064E3B] transition-colors">
+                          {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                        </button>
+                      </div>
+                      {formErrors.password && <p className="text-[11px] text-red-500">{formErrors.password}</p>}
+                      <PasswordStrengthMeter password={password} confirmPassword={confirmPassword} onDark />
+                      <div className="relative">
+                        <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#064E3B]/70" />
+                        <input type={showPassword ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input" style={{ paddingRight: "2.75rem" }} placeholder="Confirm Password" required />
+                      </div>
+                      {formErrors.confirmPassword && <p className="text-[11px] text-red-500">{formErrors.confirmPassword}</p>}
+                      {renderDpdpConsentNotice(true)}
+                      <button type="submit" disabled={loading} className="auth-btn auth-btn-primary">
+                        {loading ? "Creating account…" : "Create Account"}
+                      </button>
+                    </div>
+                  )}
+
                   {!isHostSignupPath && (
                     <p className="text-center mt-auto pt-1">
                       <button type="button" onClick={() => { setEmailPhase('login'); setFullName(''); setPassword(''); setConfirmPassword(''); setRoleConfirmed(false); }} className="text-[11px] text-[#fafafa] font-semibold hover:opacity-80 transition-opacity">
@@ -2054,15 +2344,22 @@ const Auth = () => {
                 </form>
               )}
             </div>
+            )}
+          </div>
           </div>
 
-          {!showRoleSelection && !verificationPending && !confirmationSuccess && emailPhase !== 'checking' && (
+          <div className="pt-2">
+          {!showRoleSelection && !verificationPending && !confirmationSuccess && emailPhase !== 'checking' && !(authMethod === "email" && emailPhase === "signup") && !(authMethod === "whatsapp" && isOtpSent) && !(authMethod === "email" && emailOtpSent) && (
             <>
               {/* Divider */}
-              <div className="flex items-center gap-3 my-7">
+              <div className="flex items-center gap-3 mb-3.5 mt-1">
                 <div className="divider-line" />
                 <span className="text-[10px] uppercase tracking-[0.15em] font-bold text-[#fafafa] whitespace-nowrap select-none">
-                  Or {emailPhase === 'login' ? "sign in" : "sign up"} with
+                  {isHostSigninPath || emailPhase === 'login'
+                    ? "Or sign in with"
+                    : isHostSignupPath
+                      ? "Or sign up with"
+                      : "Or sign in / sign up with"}
                 </span>
                 <div className="divider-line" />
               </div>
@@ -2072,7 +2369,7 @@ const Auth = () => {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={loading}
-                className="social-btn w-full gap-2.5 px-4 text-sm font-semibold text-gray-800"
+                className="social-btn w-full gap-2 px-4 text-xs font-semibold text-gray-800"
                 title="Continue with Google"
               >
                 <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24">
@@ -2085,7 +2382,7 @@ const Auth = () => {
               </button>
 
               {/* Traveller / Host switcher */}
-              <div className="mt-5 text-center text-[11px] text-[#fafafa]/95 font-medium">
+              <div className="mt-3.5 text-center text-[11px] text-[#fafafa]/95 font-medium">
                 {isHostSignupPath || isHostSigninPath ? (
                   <>
                     Looking to book as a Traveller?{" "}
@@ -2123,6 +2420,7 @@ const Auth = () => {
               </button>
             </div>
           )}
+          </div>
         </div>
       </div>
 

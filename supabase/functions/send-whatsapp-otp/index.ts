@@ -11,6 +11,7 @@ const PRIMARY_ORIGIN = (Deno.env.get("ALLOWED_ORIGIN") ?? "https://xplorwing.com
 const ALLOWED_ORIGINS = new Set<string>([
   ...((Deno.env.get("ALLOWED_ORIGIN") ?? "https://xplorwing.com").split(",").map((s) => s.trim())),
   "http://localhost:8080",
+  "http://localhost:8083",
   "http://localhost:5173",
   "http://localhost:3000",
 ]);
@@ -53,58 +54,53 @@ async function hashPhone(phone: string): Promise<string> {
 }
 
 async function sendWhatsAppOtp(phone: string, otp: string): Promise<void> {
-  const apiKey     = Deno.env.get("AUTHKEY_API_KEY");
-  const templateId = Deno.env.get("AUTHKEY_TEMPLATE_ID");
+  const rawApiKey   = Deno.env.get("ZOHO_CPAAS_API_KEY")?.trim();
+  const fromNumber  = Deno.env.get("ZOHO_CPAAS_FROM_NUMBER")?.trim();
+  const templateKey = Deno.env.get("ZOHO_CPAAS_TEMPLATE_KEY")?.trim();
+  const apiUrl      = (Deno.env.get("ZOHO_CPAAS_API_URL") ?? "https://cpaas.zoho.in/v1.1/whatsapp").trim();
+  const otpVarName  = (Deno.env.get("ZOHO_CPAAS_OTP_VAR") ?? "code").trim();
 
-  if (!apiKey || !templateId) {
-    throw new Error("Authkey credentials not configured.");
+  if (!rawApiKey || !fromNumber || !templateKey) {
+    throw new Error("Zoho CPaaS credentials not configured (ZOHO_CPAAS_API_KEY, ZOHO_CPAAS_FROM_NUMBER, ZOHO_CPAAS_TEMPLATE_KEY).");
   }
 
-  // Authkey expects the 10-digit mobile number without country code
-  const mobile = phone.replace(/\D/g, "").slice(-10);
+  const authHeader = rawApiKey.startsWith("Zoho-enczapikey ")
+    ? rawApiKey
+    : `Zoho-enczapikey ${rawApiKey}`;
 
-  // Authentication / copy_code template: OTP goes in both bodyValues and buttonValues
   const payload = {
-    country_code: "91",
-    mobile,
-    wid: templateId,
-    type: "authentication",
-    bodyValues: { "1": otp },
-    buttonValues: { "0": otp },
+    from: fromNumber.startsWith("+") ? fromNumber : `+${fromNumber}`,
+    to: phone.startsWith("+") ? phone : `+${phone}`,
+    template_key: templateKey,
+    merge_info: {
+      [otpVarName]: otp,
+    },
   };
-  console.log(`[Authkey] Sending to mobile=${mobile}, wid=${templateId}`);
+  console.log(`[Zoho CPaaS] Sending WhatsApp OTP to ${payload.to}, template_key=${templateKey}`);
 
-  const res = await fetch("https://console.authkey.io/restapi/requestjson.php", {
+  const res = await fetch(apiUrl, {
     method: "POST",
     headers: {
-      "Authorization": `Basic ${apiKey}`,
+      "Authorization": authHeader,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
   });
 
   const rawText = await res.text();
-  console.log(`[Authkey] HTTP ${res.status} — raw response: ${rawText}`);
+  console.log(`[Zoho CPaaS] HTTP ${res.status} — raw response: ${rawText}`);
 
   let body: Record<string, unknown> = {};
   try { body = JSON.parse(rawText); } catch { /* non-JSON response */ }
 
   if (!res.ok) {
-    throw new Error(`Authkey [${res.status}]: ${rawText}`);
+    throw new Error(`Zoho CPaaS [${res.status}]: ${rawText}`);
   }
-  // Authkey can return HTTP 200 with an error payload (status:false/0, error, code!=200, etc.)
-  const statusVal = body?.status;
-  const isError =
-    statusVal === false ||
-    statusVal === 0 ||
-    statusVal === "false" ||
-    !!body?.error ||
-    (typeof body?.code === "number" && body.code !== 200);
-  if (isError) {
-    throw new Error(`Authkey rejected: ${rawText}`);
+  if (body?.error) {
+    throw new Error(`Zoho CPaaS rejected: ${rawText}`);
   }
 
-  console.log(`[Authkey] Message dispatched to ${mobile}`);
+  console.log(`[Zoho CPaaS] Message dispatched to ${payload.to}`);
 }
 
 function getClientIp(req: Request): string {

@@ -94,14 +94,14 @@ export default function AdminLayout() {
       ],
     },
     {
-      title: 'Flocks',
+      title: 'Wing Troops',
       items: [
-        { label: 'Create a Flock', to: '/admin/flocks?tab=flocks', icon: PlusCircle },
-        { label: 'Existing Flocks', to: '/admin/flocks?tab=existing-flocks', icon: Users },
-        { label: 'Proposals', to: '/admin/flocks?tab=proposals', icon: Compass },
-        { label: 'Wing Pass & Organizers', to: '/admin/flocks?tab=verification', icon: UserCheck },
-        { label: 'Refunds & Payouts', to: '/admin/flocks?tab=refunds', icon: Wallet },
-        { label: 'Flock Settings', to: '/admin/flocks?tab=settings', icon: Settings },
+        { label: 'Create a Troop', to: '/admin/troops?tab=flocks', icon: PlusCircle },
+        { label: 'Existing Troops', to: '/admin/troops?tab=existing-flocks', icon: Users },
+        { label: 'Proposals', to: '/admin/troops?tab=proposals', icon: Compass },
+        { label: 'Wing Pass & Organizers', to: '/admin/troops?tab=verification', icon: UserCheck },
+        { label: 'Refunds & Payouts', to: '/admin/troops?tab=refunds', icon: Wallet },
+        { label: 'Troop Settings', to: '/admin/troops?tab=settings', icon: Settings },
       ],
     },
     {

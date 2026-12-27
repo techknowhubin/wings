@@ -642,7 +642,7 @@ export default function AdminGSTSettings() {
                   ["cab_package", "Cab Packages"],
                   ["package", "Experiences"],
                   ["experience", "3P Tour Packages"],
-                  ["flock", "Flock Trips"],
+                  ["flock", "Wing Troops"],
                 ] as const
               ).map(([key, label]) => (
                 <div key={key} className="space-y-1">

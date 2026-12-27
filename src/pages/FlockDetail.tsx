@@ -47,9 +47,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useListings";
 import { WingPassModal } from "@/components/flock/WingPassModal";
 import { FlockChatPanel } from "@/components/flock/FlockChatPanel";
+import sedanImg from "@/assets/sedan.png";
+import muvImg from "@/assets/muv.png";
+import suvImg from "@/assets/suv.png";
 import {
   buildDepartureBookingReference,
   computeCurrentPerPersonShare,
+  computeDynamicPriceRange,
   computeEffectivePoolCost,
   computeFlockPriceTiers,
   DEFAULT_FLOCK_SETTINGS,
@@ -63,6 +67,8 @@ import {
   getLocalTodayIso,
   parseDeparturesBackup,
   parseIncludedMiscBreakdown,
+  parseVehicleTiers,
+  resolveDynamicVehicleTier,
   resolveVehicleCostForHeadcount,
   serializeDeparturesBackup,
   type FlockDeparture,
@@ -187,7 +193,7 @@ export default function FlockDetail() {
             authorRole: "Host",
             category: "Update",
             content:
-              "Welcome to the Flock Community Feed! Introduce yourself, ask questions about packing, pickup points, or sightseeing stops before departure.",
+              "Welcome to the Troop Community Feed! Introduce yourself, ask questions about packing, pickup points, or sightseeing stops before departure.",
             createdAt: new Date().toISOString(),
             likes: [],
             comments: [],
@@ -367,7 +373,7 @@ export default function FlockDetail() {
       setSettings(settingsRes.settings);
       setRoster(enrichedRoster);
 
-      // Load independent departures for this Flock (hiding past dates on public page)
+      // Load independent departures for this Troop (hiding past dates on public page)
       const nowDt = new Date();
       const todayIso = `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, "0")}-${String(nowDt.getDate()).padStart(2, "0")}`;
       const depRes = await flockDb
@@ -477,7 +483,7 @@ export default function FlockDetail() {
         ]);
 
         const existingRows = Array.isArray(memRows) ? memRows : [];
-        // Ensure Flock creator/owner is automatically joined in flock_members
+        // Ensure Troop creator/owner is automatically joined in flock_members
         if (existingRows.length === 0 && flockData?.creator_user_id === user.id) {
           const defaultDepId = isUuid(finalDeps[0]?.id) ? finalDeps[0].id : null;
           const { data: insertedOwner } = await flockDb
@@ -626,7 +632,7 @@ export default function FlockDetail() {
       res = await flockDb.rpc<{ status: string; booking_reference?: string }>("join_flock", baseParams);
     }
 
-    // Allow users to join multiple Flocks even when travel dates overlap,
+    // Allow users to join multiple Troops even when travel dates overlap,
     // or fall back to direct flock_members insert if RPC overloads collide or
     // recalculate_flock_state(uuid) is missing on the remote database
     if (
@@ -709,7 +715,7 @@ export default function FlockDetail() {
             .eq("user_id", user.id)
             .select("status, booking_reference");
         }
-        if (updateRes.error) throw new Error(updateRes.error.message || "Could not join Flock");
+        if (updateRes.error) throw new Error(updateRes.error.message || "Could not join Troop");
         return (
           (Array.isArray(updateRes.data) ? updateRes.data[0] : updateRes.data) ?? {
             status: initialStatus,
@@ -718,7 +724,7 @@ export default function FlockDetail() {
         );
       }
 
-      if (directRes.error) throw new Error(directRes.error.message || "Could not join Flock");
+      if (directRes.error) throw new Error(directRes.error.message || "Could not join Troop");
       return (
         (Array.isArray(directRes.data) ? directRes.data[0] : directRes.data) ?? {
           status: initialStatus,
@@ -727,7 +733,7 @@ export default function FlockDetail() {
       );
     }
 
-    if (res.error) throw new Error(res.error.message || "Could not join Flock");
+    if (res.error) throw new Error(res.error.message || "Could not join Troop");
     return res.data;
   };
 
@@ -738,7 +744,7 @@ export default function FlockDetail() {
       return;
     }
     if (!termsAccepted) {
-      toast.error("Please accept the Flock Terms and Conditions to join.");
+      toast.error("Please accept the Troop Terms and Conditions to join.");
       return;
     }
 
@@ -755,12 +761,12 @@ export default function FlockDetail() {
         data?.status === "awaiting_payment"
           ? `Minimum headcount reached! Payment window is now open.${refNote}`
           : data?.status === "waitlisted"
-            ? `Added to the Flock waitlist.${refNote}`
-            : `Joined the Flock queue for free!${refNote}`
+            ? `Added to the Troop waitlist.${refNote}`
+            : `Joined the Troop queue for free!${refNote}`
       );
       await loadData();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to join Flock");
+      toast.error(err instanceof Error ? err.message : "Failed to join Troop");
     } finally {
       setSubmitting(false);
     }
@@ -771,7 +777,7 @@ export default function FlockDetail() {
     const confirmMsg =
       myMember.status === "paid"
         ? "Cancel your paid seat? Refunds follow the departure window slabs unless a waitlisted explorer takes your seat."
-        : "Leave this Flock queue?";
+        : "Leave this Troop queue?";
     if (!window.confirm(confirmMsg)) return;
 
     setSubmitting(true);
@@ -791,7 +797,7 @@ export default function FlockDetail() {
             })
             .eq("id", myMember.id);
           if (updErr) throw new Error(updErr.message || "Cancellation failed");
-          toast.success("Removed from Flock.");
+          toast.success("Removed from Troop.");
           await loadData();
           return;
         }
@@ -801,7 +807,7 @@ export default function FlockDetail() {
       toast.success(
         data?.refund_amount && data.refund_amount > 0
           ? `Seat cancelled. Refund of ${formatINR(data.refund_amount)} queued to your original payment method.`
-          : "Removed from Flock."
+          : "Removed from Troop."
       );
       await loadData();
     } catch (err: unknown) {
@@ -839,13 +845,13 @@ export default function FlockDetail() {
         if (vErr || !vData?.success) {
           throw new Error(vErr?.message || vData?.error || "Payment verification failed");
         }
-        toast.success("Seat confirmed! Welcome to the Flock.");
+        toast.success("Seat confirmed! Welcome to the Troop.");
         await loadData();
       };
 
       if (orderData.mock) {
         const ok = window.confirm(
-          `[TEST MODE] Simulate Flock seat payment of ${formatINR(orderData.amount / 100)}?`
+          `[TEST MODE] Simulate Troop seat payment of ${formatINR(orderData.amount / 100)}?`
         );
         if (!ok) {
           setPaying(false);
@@ -869,7 +875,7 @@ export default function FlockDetail() {
         key: orderData.key || import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount: orderData.amount,
         currency: orderData.currency || "INR",
-        name: "Xplorwing Flock",
+        name: "Xplorwing Troop",
         description: flock.title,
         order_id: orderData.id,
         prefill: {
@@ -928,7 +934,7 @@ export default function FlockDetail() {
             This trip either does not exist or is a private trip accessible only to the creator and authorized invited members.
           </p>
           <Button asChild variant="outline">
-            <Link to="/flocks">Back to All Flocks</Link>
+            <Link to="/troops">Back to All Troops</Link>
           </Button>
         </div>
         <Footer />
@@ -956,10 +962,10 @@ export default function FlockDetail() {
           <Lock className="h-10 w-10 text-[#005445]" />
           <h1 className="text-2xl font-bold">Private Trip — Access Restricted</h1>
           <p className="text-sm text-muted-foreground max-w-md">
-            Only the trip creator and authorized invited members can view or join this private Flock.
+            Only the trip creator and authorized invited members can view or join this private Troop.
           </p>
           <Button asChild variant="outline">
-            <Link to="/flocks">Browse Public Flocks</Link>
+            <Link to="/troops">Browse Public Troops</Link>
           </Button>
         </div>
         <Footer />
@@ -1022,26 +1028,31 @@ export default function FlockDetail() {
   const paidMembers = scopedRoster.filter((m) => m.status === "paid");
   const depMinMembers = Math.max(1, activeDep?.min_capacity ?? flock.min_members);
   const depMaxMembers = Math.max(depMinMembers, activeDep?.max_capacity ?? flock.max_members);
-  const splitHeadcount = Math.min(
-    depMaxMembers,
-    Math.max(depMinMembers, activeMembers.length)
-  );
+  const dynamicTier = resolveDynamicVehicleTier(flock, activeMembers.length);
+  const dynamicRange = computeDynamicPriceRange(flock, depMinMembers, depMaxMembers);
+  const splitHeadcount = dynamicTier
+    ? dynamicTier.capacity
+    : Math.min(depMaxMembers, Math.max(depMinMembers, activeMembers.length));
   const activeVehicleCost = resolveVehicleCostForHeadcount(flock, splitHeadcount);
   const basePoolCost = computeEffectivePoolCost(flock, splitHeadcount);
   const effectivePoolCost = basePoolCost;
   const tiers = (() => {
     const out: Array<{ headcount: number; perPerson: number }> = [];
     for (let hc = depMinMembers; hc <= depMaxMembers; hc++) {
-      const hcPool = computeEffectivePoolCost(flock, hc);
-      out.push({ headcount: hc, perPerson: Math.round(hcPool / Math.max(1, hc)) });
+      const tierForHc = resolveDynamicVehicleTier(flock, hc);
+      const hcDivisor = tierForHc ? tierForHc.capacity : Math.max(1, hc);
+      const hcPool = computeEffectivePoolCost(flock, hcDivisor);
+      out.push({ headcount: hc, perPerson: Math.round(hcPool / hcDivisor) });
     }
     return out;
   })();
   const fullCapacityPool = computeEffectivePoolCost(flock, depMaxMembers);
   const fullCapacityShare =
-    fullCapacityPool > 0
-      ? Math.round(fullCapacityPool / depMaxMembers)
-      : flock.current_per_person_price || flock.per_person_max_price;
+    dynamicRange.isDynamic
+      ? dynamicRange.minShare
+      : fullCapacityPool > 0
+        ? Math.round(fullCapacityPool / depMaxMembers)
+        : flock.current_per_person_price || flock.per_person_max_price;
   const currentMaxShare =
     effectivePoolCost > 0
       ? Math.round(effectivePoolCost / splitHeadcount)
@@ -1075,7 +1086,7 @@ export default function FlockDetail() {
     if (!isFlockOwner || !flock || !user?.id) return;
     const msg =
       paidMembers.length > 0
-        ? `"${flock.title}" has ${paidMembers.length} paid member(s). Are you sure you want to permanently delete this Flock?`
+        ? `"${flock.title}" has ${paidMembers.length} paid member(s). Are you sure you want to permanently delete this Troop?`
         : `Permanently delete "${flock.title}"?`;
     if (!window.confirm(msg)) return;
 
@@ -1093,11 +1104,11 @@ export default function FlockDetail() {
         .delete()
         .eq("id", flock.id)
         .eq("creator_user_id", user.id);
-      if (error) throw new Error(error.message || "Could not delete Flock");
+      if (error) throw new Error(error.message || "Could not delete Troop");
       toast.success(`"${flock.title}" deleted`);
-      navigate("/flocks");
+      navigate("/troops");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete Flock");
+      toast.error(err instanceof Error ? err.message : "Failed to delete Troop");
     } finally {
       setDeletingFlock(false);
     }
@@ -1117,7 +1128,7 @@ export default function FlockDetail() {
         .update({ status: "confirming" })
         .eq("id", flock.id);
       if (error) {
-        toast.error(error.message || "Could not finalize Flock right now.");
+        toast.error(error.message || "Could not finalize Troop right now.");
         return;
       }
       setFlock((prev) => (prev ? { ...prev, status: "confirming" } : prev));
@@ -1133,14 +1144,13 @@ export default function FlockDetail() {
     );
   };
 
-  const dynamicVehicleLabel =
-    flock.flock_type === "small"
-      ? splitHeadcount <= 4
-        ? "1 × Dzire (Sedan)"
-        : splitHeadcount <= 6
-          ? "1 × Ertiga (MUV)"
-          : "1 × Innova (SUV)"
-      : flock.vehicle_type;
+  const dynamicVehicleLabel = dynamicTier
+    ? dynamicTier.vehicleName === "Sedan"
+      ? "1 × Dzire (Sedan · up to 3)"
+      : dynamicTier.vehicleName === "MUV"
+        ? "1 × Ertiga (MUV · up to 5)"
+        : "1 × Innova (SUV · up to 7)"
+    : flock.vehicle_type;
 
   const goToCabBookingCheckout = (overrideDep?: FlockDeparture) => {
     const chosenDepDate = overrideDep?.departure_date || flock.departure_date;
@@ -1162,7 +1172,7 @@ export default function FlockDetail() {
       bookingChannel: "marketplace" as const,
       listingTitle: flock.title,
       listingImage: flock.cover_image || undefined,
-      packageType: `${flock.flock_type === "led" ? "Large Flock" : "Small Flock"} · Equal Split (${splitHeadcount} pax)`,
+      packageType: `${flock.flock_type === "led" ? "Large Troop" : "Small Troop"} · Equal Split (${splitHeadcount} pax)`,
       currencySymbol: "₹",
       unitLabel: "person",
       unitPrice: chosenPrice,
@@ -1240,7 +1250,7 @@ export default function FlockDetail() {
         {/* Top Breadcrumb + Title */}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Link
-            to="/flocks"
+            to="/troops"
             className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground font-medium"
           >
             <ArrowLeft className="h-4 w-4" /> Discover
@@ -1283,11 +1293,11 @@ export default function FlockDetail() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => navigate(`/flocks/propose?editFlockId=${encodeURIComponent(flock.id)}`)}
+                onClick={() => navigate(`/troops/propose?editFlockId=${encodeURIComponent(flock.id)}`)}
                 className="rounded-full border-[#005445]/30 text-[#005445] hover:bg-[#005445]/5 text-xs sm:text-sm font-semibold h-9 px-4"
               >
                 <Pencil className="h-3.5 w-3.5 mr-1.5" />
-                Edit Flock
+                Edit Troop
               </Button>
               <button
                 type="button"
@@ -1299,7 +1309,7 @@ export default function FlockDetail() {
                 }`}
               >
                 <CheckCircle2 className="h-4 w-4" />
-                <span>{isFinalized ? "Flock Finalized" : "Finalize Flock"}</span>
+                <span>{isFinalized ? "Troop Finalized" : "Finalize Troop"}</span>
               </button>
               <Button
                 type="button"
@@ -1314,7 +1324,7 @@ export default function FlockDetail() {
                 ) : (
                   <Trash2 className="h-3.5 w-3.5 mr-1.5" />
                 )}
-                Delete Flock
+                Delete Troop
               </Button>
             </div>
           )}
@@ -1337,7 +1347,7 @@ export default function FlockDetail() {
             <div className="flex flex-wrap gap-2">
               <Badge className="bg-[#E5F76D] text-[#005445] capitalize">{flock.status}</Badge>
               <Badge variant="outline" className="border-white/30 text-white">
-                {flock.flock_type === "led" ? "Led Flock (With Organizer)" : "Small Flock (Driver Only)"}
+                {flock.flock_type === "led" ? "Led Troop (With Organizer)" : "Small Troop (Driver Only)"}
               </Badge>
               <Badge variant="outline" className="border-white/30 text-white capitalize">
                 {flock.trip_scope === "day_trip" ? "Same-Day Excursion" : flock.trip_scope === "local" ? "Local City Trip" : "Outstation Trip"}
@@ -1372,7 +1382,7 @@ export default function FlockDetail() {
           </div>
         </div>
 
-        {/* Prominent Departure Date Cards (Admin / In-house Flocks only) */}
+        {/* Prominent Departure Date Cards (Admin / In-house Troops only) */}
         {!flock.creator_user_id && !flock.proposal_id && (() => {
           const fallbackPrimary: FlockDeparture = {
             id: `primary-${flock.id}`,
@@ -1718,7 +1728,7 @@ export default function FlockDetail() {
                     Private Trip — Invite Members
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    This trip is hidden from public listings and search. Share your private invite link or invite explorers by email. You can change visibility anytime via Edit Flock.
+                    This trip is hidden from public listings and search. Share your private invite link or invite explorers by email. You can change visibility anytime via Edit Troop.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-1">
@@ -1729,7 +1739,7 @@ export default function FlockDetail() {
                       variant="outline"
                       className="border-[#005445]/30 text-[#005445] text-xs"
                       onClick={() => {
-                        const url = `${window.location.origin}/flocks/${flock.id}${flock.invite_code ? `?invite=${encodeURIComponent(flock.invite_code)}` : ""}`;
+                        const url = `${window.location.origin}/troops/${flock.id}${flock.invite_code ? `?invite=${encodeURIComponent(flock.invite_code)}` : ""}`;
                         void navigator.clipboard?.writeText(url);
                         toast.success("Private invite link copied!");
                       }}
@@ -1980,28 +1990,153 @@ export default function FlockDetail() {
                         ? `Organizer ${formatINR(flock.organizer_cost)}`
                         : null,
                     ].filter(Boolean);
-                    return `Total pool (${formatINR(effectivePoolCost)}${parts.length > 0 ? ` = ${parts.join(" + ")}` : ""}) split equally. The price shown at join is the most you will pay.`;
+                    return `Total pool (${formatINR(effectivePoolCost)}${parts.length > 0 ? ` = ${parts.join(" + ")}` : ""}) split equally. ${
+                      dynamicRange.isDynamic
+                        ? "Vehicle and per-person share adjust automatically as explorers join: 1–3 pax → Sedan (split by 3), 4–5 pax → MUV (split by 5), 6–7 pax → SUV (split by 7)."
+                        : "The price shown at join is the most you will pay."
+                    }`;
                   })()}
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {tiers.map((t) => (
-                    <div
-                      key={t.headcount}
-                      className={`p-3 rounded-xl border text-center ${
-                        t.headcount === Math.max(paidMembers.length, flock.min_members)
-                          ? "border-[#005445] bg-[#005445]/5"
-                          : "border-border"
-                      }`}
-                    >
-                      <p className="text-[11px] text-muted-foreground">{t.headcount} Explorers</p>
-                      <p className="text-base font-black text-[#005445] mt-0.5">
-                        {formatINR(t.perPerson)}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">per person</p>
+              <CardContent className="space-y-4">
+                {/* 3-Vehicle Showcase with Images & Capacities */}
+                {flock.vehicle_included !== false && (() => {
+                  const parsedTiers = parseVehicleTiers(flock.terms_version);
+                  const currentTierName = dynamicTier?.vehicleName ?? (
+                    (flock.vehicle_type || "").toLowerCase().includes("muv") ||
+                    (flock.vehicle_type || "").toLowerCase().includes("ertiga")
+                      ? "MUV"
+                      : (flock.vehicle_type || "").toLowerCase().includes("suv") ||
+                          (flock.vehicle_type || "").toLowerCase().includes("innova")
+                        ? "SUV"
+                        : "Sedan"
+                  );
+                  const vehicles = [
+                    {
+                      key: "Sedan" as const,
+                      label: "Sedan",
+                      sub: "1–3 Explorers",
+                      img: sedanImg,
+                      cost: parsedTiers?.sedan || activeVehicleCost,
+                    },
+                    {
+                      key: "MUV" as const,
+                      label: "MUV",
+                      sub: "4–5 Explorers",
+                      img: muvImg,
+                      cost: parsedTiers?.muv || activeVehicleCost,
+                    },
+                    {
+                      key: "SUV" as const,
+                      label: "SUV",
+                      sub: "6–7 Explorers",
+                      img: suvImg,
+                      cost: parsedTiers?.suv || activeVehicleCost,
+                    },
+                  ];
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {vehicles.map((v) => {
+                        const isActive = currentTierName === v.key;
+                        return (
+                          <div
+                            key={v.key}
+                            className={`flex items-center sm:flex-col sm:justify-center gap-3 sm:gap-1 p-3 rounded-xl border text-left sm:text-center transition-colors ${
+                              isActive
+                                ? "border-[#005445] bg-[#005445]/5 ring-1 ring-[#005445]/20"
+                                : "border-border bg-muted/20"
+                            }`}
+                          >
+                            <img
+                              src={v.img}
+                              alt={v.label}
+                              className="h-11 w-20 object-contain shrink-0 drop-shadow-xs"
+                            />
+                            <div className="min-w-0 flex-1 sm:flex-initial">
+                              <div className="flex items-center sm:justify-center gap-1.5">
+                                <span className="text-xs font-bold text-foreground">{v.label}</span>
+                                {isActive && (
+                                  <Badge className="bg-[#005445] text-[#E5F76D] text-[9px] px-1.5 py-0 h-4 border-0">
+                                    Active
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">{v.sub}</p>
+                              <p className="text-xs font-extrabold text-[#005445] mt-0.5">
+                                {formatINR(v.cost)}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ))}
+                  );
+                })()}
+
+                {/* Equal-Split Pricing Breakdown Table */}
+                <div className="overflow-x-auto rounded-xl border border-border">
+                  <table className="w-full text-xs">
+                    <thead className="bg-muted/50 text-muted-foreground border-b border-border">
+                      <tr>
+                        <th className="text-left font-semibold px-3 py-2">Joined</th>
+                        <th className="text-left font-semibold px-3 py-2">Vehicle</th>
+                        {flock.vehicle_included !== false && (
+                          <th className="text-right font-semibold px-3 py-2">Vehicle Cost</th>
+                        )}
+                        <th className="text-right font-semibold px-3 py-2">Total Pool</th>
+                        <th className="text-right font-semibold px-3 py-2">Per Person</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/70">
+                      {tiers.map((t) => {
+                        const tierForRow = resolveDynamicVehicleTier(flock, t.headcount);
+                        const rowDivisor = tierForRow ? tierForRow.capacity : Math.max(1, t.headcount);
+                        const rowVehCost = resolveVehicleCostForHeadcount(flock, rowDivisor);
+                        const rowPoolCost = computeEffectivePoolCost(flock, rowDivisor);
+                        const isCurrentRow =
+                          t.headcount === Math.min(depMaxMembers, Math.max(depMinMembers, activeMembers.length));
+                        const rowVehicleLabel = tierForRow
+                          ? `${tierForRow.vehicleName} (÷ ${tierForRow.capacity})`
+                          : flock.vehicle_type || "Cab";
+                        return (
+                          <tr
+                            key={t.headcount}
+                            className={
+                              isCurrentRow
+                                ? "bg-[#005445]/8 font-semibold text-foreground"
+                                : "hover:bg-muted/30"
+                            }
+                          >
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <span>{t.headcount} Explorers</span>
+                              {isCurrentRow && (
+                                <Badge className="ml-1.5 bg-[#E5F76D] text-[#005445] text-[9px] px-1.5 py-0 h-4 border-0">
+                                  Current
+                                </Badge>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">
+                              {rowVehicleLabel}
+                            </td>
+                            {flock.vehicle_included !== false && (
+                              <td className="px-3 py-2 text-right whitespace-nowrap">
+                                {formatINR(rowVehCost)}
+                              </td>
+                            )}
+                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                              {formatINR(rowPoolCost)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-black text-[#005445] whitespace-nowrap">
+                              {formatINR(t.perPerson)}
+                              <span className="text-[10px] font-medium text-muted-foreground ml-1">
+                                (÷ {rowDivisor})
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </CardContent>
             </Card>
@@ -2012,7 +2147,7 @@ export default function FlockDetail() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="text-base flex items-center gap-2">
                     <Users className="h-4 w-4 text-[#005445]" />
-                    Flock Explorers ({activeMembers.length} / {depMaxMembers})
+                    Troop Explorers ({activeMembers.length} / {depMaxMembers})
                   </CardTitle>
                   <div className="flex items-center gap-1.5 text-[11px]">
                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
@@ -2130,11 +2265,15 @@ export default function FlockDetail() {
                       </p>
                       <span className="text-xs text-muted-foreground font-medium">/ person</span>
                     </div>
-                    {lockedShare == null && fullCapacityShare < currentMaxShare && (
+                    {lockedShare == null && dynamicRange.isDynamic && dynamicRange.maxShare > dynamicRange.minShare ? (
+                      <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                        Dynamic range: {formatINR(dynamicRange.minShare)} – {formatINR(dynamicRange.maxShare)}/pax · Assigned: {dynamicTier?.vehicleName} (up to {dynamicTier?.capacity} pax)
+                      </p>
+                    ) : lockedShare == null && fullCapacityShare < currentMaxShare ? (
                       <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
                         Full-capacity share: {formatINR(fullCapacityShare)}/pax ({depMaxMembers} explorers)
                       </p>
-                    )}
+                    ) : null}
                   </div>
                   <div className="text-right space-y-1">
                     <Badge variant="outline" className="text-xs bg-muted/40">
@@ -2232,7 +2371,7 @@ export default function FlockDetail() {
                     </div>
                   ) : (
                     <Button asChild className="w-full bg-[#005445] text-[#E5F76D]">
-                      <Link to="/auth">Sign In to Join Flock</Link>
+                      <Link to="/auth">Sign In to Join Troop</Link>
                     </Button>
                   )
                 ) : !wingPass || wingPass.verification_status !== "verified" ? (
@@ -2247,7 +2386,7 @@ export default function FlockDetail() {
                       <p>
                         {wingPass?.verification_status === "pending"
                           ? "Your Wing Pass is submitted and awaiting Admin verification before you can join."
-                          : "Complete your 18+ Wing Pass (ID, phone, photo, age band, emergency contact) to join any Flock."}
+                          : "Complete your 18+ Wing Pass (ID, phone, photo, age band, emergency contact) to join any Troop."}
                       </p>
                       <Button
                         type="button"
@@ -2362,12 +2501,12 @@ export default function FlockDetail() {
                     <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-950 text-xs space-y-1">
                       <p className="font-bold capitalize">
                         {isFlockOwner
-                          ? "Flock Creator · Joined (Host)"
+                          ? "Troop Creator · Joined (Host)"
                           : `Status: ${myMember?.status} (Position #${myMember?.queue_position})`}
                       </p>
                       <p>
                         {isFlockOwner
-                          ? `You created this Flock and are already joined. Payment unlocks once ${flock.max_members} explorers join or when you click Finalize Flock (min ${flock.min_members}).`
+                          ? `You created this Troop and are already joined. Payment unlocks once ${flock.max_members} explorers join or when you click Finalize Troop (min ${flock.min_members}).`
                           : myMember?.status === "waitlisted"
                           ? "You will automatically enter the payment queue if an earlier spot opens."
                           : `You won't be charged until ${flock.min_members} explorers join.`}
@@ -2425,8 +2564,8 @@ export default function FlockDetail() {
                       />
                       <Label htmlFor="accept-terms" className="leading-snug cursor-pointer text-muted-foreground">
                         I agree to the{" "}
-                        <Link to="/flocks/terms" className="underline text-[#005445] font-medium">
-                          Flock Terms and Conditions
+                        <Link to="/troops/terms" className="underline text-[#005445] font-medium">
+                          Troop Terms and Conditions
                         </Link>
                         .
                       </Label>
@@ -2443,7 +2582,7 @@ export default function FlockDetail() {
                         ? "Join Waitlist (Free)"
                         : flock.status === "confirming" || flock.status === "confirmed"
                           ? "Join & Proceed to Payment"
-                          : "Join Flock Queue (Free)"}
+                          : "Join Troop Queue (Free)"}
                     </Button>
                   </div>
                 )}
@@ -2493,16 +2632,16 @@ export default function FlockDetail() {
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-base sm:text-lg font-extrabold text-[#005445]">
-                  Join this Flock to Access{" "}
+                  Join this Troop to Access{" "}
                   {activeTab === "feed" ? "Community Feed" : "Members"}
                 </h3>
                 <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Community Feed and Members roster are exclusively available to explorers who have joined this Flock. Join the Flock to view member details and connect with fellow travelers.
+                  Community Feed and Members roster are exclusively available to explorers who have joined this Troop. Join the Troop to view member details and connect with fellow travelers.
                 </p>
               </div>
               {!user ? (
                 <Button asChild className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90">
-                  <Link to="/auth">Sign In to Join Flock</Link>
+                  <Link to="/auth">Sign In to Join Troop</Link>
                 </Button>
               ) : (
                 <Button
@@ -2510,7 +2649,7 @@ export default function FlockDetail() {
                   onClick={() => setActiveTab("overview")}
                   className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
                 >
-                  Join Flock to Unlock
+                  Join Troop to Unlock
                 </Button>
               )}
             </CardContent>
@@ -2526,7 +2665,7 @@ export default function FlockDetail() {
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
                     <MessageSquareText className="h-4 w-4 text-[#005445]" />
-                    Share with the Flock Community
+                    Share with the Troop Community
                   </CardTitle>
                   <CardDescription className="text-xs">
                     Post trip updates, packing questions, sightseeing tips, or meetup notes.
@@ -2795,7 +2934,7 @@ export default function FlockDetail() {
             <div className="lg:col-span-4 space-y-4">
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm">Flock Quick Info</CardTitle>
+                  <CardTitle className="text-sm">Troop Quick Info</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
                   <p>
@@ -2824,7 +2963,7 @@ export default function FlockDetail() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Users className="h-4 w-4 text-[#005445]" />
-                  Flock Explorers ({activeMembers.length} / {depMaxMembers})
+                  Troop Explorers ({activeMembers.length} / {depMaxMembers})
                 </CardTitle>
                 <div className="flex items-center gap-1.5 text-[11px]">
                   <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
@@ -2916,9 +3055,17 @@ export default function FlockDetail() {
               </CardHeader>
               <CardContent className="space-y-4">
                 {(() => {
+                  const tableMinPax = dynamicRange.isDynamic ? 3 : depMinMembers;
+                  const tableMaxPax = dynamicRange.isDynamic
+                    ? depMaxMembers >= 6
+                      ? 7
+                      : depMaxMembers >= 4
+                        ? 5
+                        : 3
+                    : depMaxMembers;
                   const vehCost = activeVehicleCost;
-                  const minVehCost = resolveVehicleCostForHeadcount(flock, depMinMembers);
-                  const maxVehCost = resolveVehicleCostForHeadcount(flock, depMaxMembers);
+                  const minVehCost = resolveVehicleCostForHeadcount(flock, tableMinPax);
+                  const maxVehCost = resolveVehicleCostForHeadcount(flock, tableMaxPax);
                   const stCost = flock.stay_included !== false ? Number(flock.stay_cost) || 0 : 0;
                   const orgCost = flock.flock_type === "led" ? Number(flock.organizer_cost) || 0 : 0;
                   const pool = effectivePoolCost;
@@ -2937,18 +3084,18 @@ export default function FlockDetail() {
                       <div className="grid grid-cols-4 gap-2 text-[11px] font-semibold text-muted-foreground border-b pb-1.5">
                         <span>Component</span>
                         <span className="text-right">Total Cost</span>
-                        <span className="text-right">At {depMinMembers} Pax</span>
-                        <span className="text-right">At {depMaxMembers} Pax</span>
+                        <span className="text-right">At {tableMinPax} Pax</span>
+                        <span className="text-right">At {tableMaxPax} Pax</span>
                       </div>
                       {flock.vehicle_included !== false && (
                         <div className="grid grid-cols-4 gap-2 text-xs">
                           <span className="font-medium">Cab / Vehicle</span>
                           <span className="text-right font-semibold">{formatINR(vehCost)}</span>
                           <span className="text-right">
-                            {formatINR(Math.round(minVehCost / Math.max(1, depMinMembers)))}/pax
+                            {formatINR(Math.round(minVehCost / Math.max(1, tableMinPax)))}/pax
                           </span>
                           <span className="text-right text-emerald-700 font-semibold">
-                            {formatINR(Math.round(maxVehCost / Math.max(1, depMaxMembers)))}/pax
+                            {formatINR(Math.round(maxVehCost / Math.max(1, tableMaxPax)))}/pax
                           </span>
                         </div>
                       )}
@@ -2957,10 +3104,10 @@ export default function FlockDetail() {
                           <span className="font-medium">Stay</span>
                           <span className="text-right font-semibold">{formatINR(stCost)}</span>
                           <span className="text-right">
-                            {formatINR(Math.round(stCost / Math.max(1, depMinMembers)))}/pax
+                            {formatINR(Math.round(stCost / Math.max(1, tableMinPax)))}/pax
                           </span>
                           <span className="text-right text-emerald-700 font-semibold">
-                            {formatINR(Math.round(stCost / Math.max(1, depMaxMembers)))}/pax
+                            {formatINR(Math.round(stCost / Math.max(1, tableMaxPax)))}/pax
                           </span>
                         </div>
                       )}
@@ -2969,10 +3116,10 @@ export default function FlockDetail() {
                           <span className="font-medium">Organizer Cost</span>
                           <span className="text-right font-semibold">{formatINR(orgCost)}</span>
                           <span className="text-right">
-                            {formatINR(Math.round(orgCost / Math.max(1, depMinMembers)))}/pax
+                            {formatINR(Math.round(orgCost / Math.max(1, tableMinPax)))}/pax
                           </span>
                           <span className="text-right text-emerald-700 font-semibold">
-                            {formatINR(Math.round(orgCost / Math.max(1, depMaxMembers)))}/pax
+                            {formatINR(Math.round(orgCost / Math.max(1, tableMaxPax)))}/pax
                           </span>
                         </div>
                       )}
@@ -2987,7 +3134,7 @@ export default function FlockDetail() {
                           <span className="text-right">
                             {formatINR(
                               Math.round(
-                                parsedMiscBreakdown.entryTicketsTotal / Math.max(1, depMinMembers)
+                                parsedMiscBreakdown.entryTicketsTotal / Math.max(1, tableMinPax)
                               )
                             )}
                             /pax
@@ -2995,7 +3142,7 @@ export default function FlockDetail() {
                           <span className="text-right text-emerald-700 font-semibold">
                             {formatINR(
                               Math.round(
-                                parsedMiscBreakdown.entryTicketsTotal / Math.max(1, depMaxMembers)
+                                parsedMiscBreakdown.entryTicketsTotal / Math.max(1, tableMaxPax)
                               )
                             )}
                             /pax
@@ -3013,7 +3160,7 @@ export default function FlockDetail() {
                           <span className="text-right">
                             {formatINR(
                               Math.round(
-                                parsedMiscBreakdown.activitiesTotal / Math.max(1, depMinMembers)
+                                parsedMiscBreakdown.activitiesTotal / Math.max(1, tableMinPax)
                               )
                             )}
                             /pax
@@ -3021,7 +3168,7 @@ export default function FlockDetail() {
                           <span className="text-right text-emerald-700 font-semibold">
                             {formatINR(
                               Math.round(
-                                parsedMiscBreakdown.activitiesTotal / Math.max(1, depMaxMembers)
+                                parsedMiscBreakdown.activitiesTotal / Math.max(1, tableMaxPax)
                               )
                             )}
                             /pax
@@ -3033,10 +3180,10 @@ export default function FlockDetail() {
                           <span className="font-medium">Included Tickets / Activities</span>
                           <span className="text-right font-semibold">{formatINR(extraMisc)}</span>
                           <span className="text-right">
-                            {formatINR(Math.round(extraMisc / Math.max(1, depMinMembers)))}/pax
+                            {formatINR(Math.round(extraMisc / Math.max(1, tableMinPax)))}/pax
                           </span>
                           <span className="text-right text-emerald-700 font-semibold">
-                            {formatINR(Math.round(extraMisc / Math.max(1, depMaxMembers)))}/pax
+                            {formatINR(Math.round(extraMisc / Math.max(1, tableMaxPax)))}/pax
                           </span>
                         </div>
                       )}
@@ -3044,10 +3191,10 @@ export default function FlockDetail() {
                         <span>Total Pool</span>
                         <span className="text-right">{formatINR(pool)}</span>
                         <span className="text-right">
-                          {formatINR(Math.round(minPool / Math.max(1, depMinMembers)))}/pax
+                          {formatINR(Math.round(minPool / Math.max(1, tableMinPax)))}/pax
                         </span>
                         <span className="text-right">
-                          {formatINR(Math.round(maxPool / Math.max(1, depMaxMembers)))}/pax
+                          {formatINR(Math.round(maxPool / Math.max(1, tableMaxPax)))}/pax
                         </span>
                       </div>
                     </div>
@@ -3059,7 +3206,7 @@ export default function FlockDetail() {
                   <div>
                     <span className="font-bold text-[#005445]">Note: </span>
                     <span className="text-muted-foreground">
-                      As the number of persons increases in this flock, the per-person price changes dynamically — more members joining lowers the cost per person.
+                      As the number of persons increases in this troop, the per-person price changes dynamically — more members joining lowers the cost per person.
                     </span>
                   </div>
                 </div>

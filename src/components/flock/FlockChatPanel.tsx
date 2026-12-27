@@ -144,7 +144,7 @@ export function FlockChatPanel({
             <Lock className="h-6 w-6 text-muted-foreground mb-2" />
             <p className="text-sm font-semibold">Group Chat Locked</p>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-              Per Part A3 of Flock Terms, the group chat opens automatically once minimum members have paid and the Flock is confirmed.
+              Per Part A3 of Troop Terms, the group chat opens automatically once minimum members have paid and the Flock is confirmed.
             </p>
           </div>
         ) : !canParticipate ? (

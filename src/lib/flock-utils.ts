@@ -9,7 +9,8 @@ export type FlockDateRangeFilter =
   | "next_week"
   | "next_weekend"
   | "this_month"
-  | "next_month";
+  | "next_month"
+  | "custom";
 export type FlockSortOption =
   | "departure_asc"
   | "departure_desc"
@@ -63,6 +64,13 @@ export interface VehicleTierCosts {
   sedan: number;
   muv: number;
   suv: number;
+  mode?: "fixed" | "dynamic";
+}
+
+export interface DynamicVehicleTier {
+  vehicleName: "Sedan" | "MUV" | "SUV";
+  capacity: 3 | 5 | 7;
+  vehicleCost: number;
 }
 
 export interface MinimalFlockPricing extends MinimalFlockPool {
@@ -183,6 +191,7 @@ export function parseVehicleTiers(termsVersion?: string | null): VehicleTierCost
       sedan: Math.max(0, Math.round(sedan)),
       muv: Math.max(0, Math.round(muv)),
       suv: Math.max(0, Math.round(suv)),
+      mode: parsed.mode === "dynamic" ? "dynamic" : "fixed",
     };
   } catch {
     return null;
@@ -210,28 +219,63 @@ export function buildFlockTermsMetadata(opts: {
         sedan: Math.max(0, Math.round(resolvedTiers.sedan)),
         muv: Math.max(0, Math.round(resolvedTiers.muv)),
         suv: Math.max(0, Math.round(resolvedTiers.suv)),
+        ...(resolvedTiers.mode === "dynamic" ? { mode: "dynamic" } : {}),
       })}`
     : "";
   return `${base}${tiersPart}${depsPart}`;
 }
 
 /**
+ * Resolves the active dynamic vehicle tier for a given joined headcount:
+ * - 0..3 pax -> Sedan (limit 3)
+ * - 4..5 pax -> MUV (limit 5)
+ * - 6..7+ pax -> SUV (limit 7)
+ */
+export function resolveDynamicVehicleTier(
+  flock: Pick<MinimalFlockPool, "vehicle_included" | "vehicle_cost" | "terms_version"> & {
+    max_members?: number | null;
+    flock_type?: "small" | "led";
+  },
+  joinedCount: number
+): DynamicVehicleTier | null {
+  if (flock.vehicle_included === false) return null;
+  const tiers = parseVehicleTiers(flock.terms_version);
+  if (!tiers) return null;
+  const isUpTo7 = (flock.max_members ?? 7) <= 7;
+  if (tiers.mode !== "dynamic" && !(flock.flock_type === "small" && isUpTo7)) return null;
+  const fallback = Number(flock.vehicle_cost) || 0;
+  const count = Math.max(0, joinedCount);
+  if (count <= 3) {
+    return { vehicleName: "Sedan", capacity: 3, vehicleCost: tiers.sedan || fallback };
+  }
+  if (count <= 5) {
+    return { vehicleName: "MUV", capacity: 5, vehicleCost: tiers.muv || fallback };
+  }
+  return { vehicleName: "SUV", capacity: 7, vehicleCost: tiers.suv || fallback };
+}
+
+/**
  * Resolves the active vehicle cost for a given headcount:
- * - <= 4 pax -> Sedan (1 × Dzire)
- * - 5..6 pax -> MUV (1 × Ertiga)
- * - 7+ pax -> SUV (1 × Innova)
+ * - <= 3 pax -> Sedan
+ * - 4..5 pax -> MUV
+ * - 6+ pax -> SUV
+ * Automatically applies when `mode === "dynamic"` or `small` troop up to 7 pax.
  */
 export function resolveVehicleCostForHeadcount(
-  flock: Pick<MinimalFlockPool, "flock_type" | "vehicle_included" | "vehicle_cost" | "terms_version">,
+  flock: Pick<MinimalFlockPool, "flock_type" | "vehicle_included" | "vehicle_cost" | "terms_version"> & {
+    max_members?: number | null;
+  },
   headcount?: number
 ): number {
   if (flock.vehicle_included === false) return 0;
   const fallback = Number(flock.vehicle_cost) || 0;
-  if (flock.flock_type !== "small" || !headcount || headcount <= 0) return fallback;
+  if (!headcount || headcount <= 0) return fallback;
   const tiers = parseVehicleTiers(flock.terms_version);
   if (!tiers) return fallback;
-  if (headcount <= 4) return tiers.sedan || fallback;
-  if (headcount <= 6) return tiers.muv || fallback;
+  const isUpTo7 = (flock.max_members ?? 7) <= 7;
+  if (tiers.mode !== "dynamic" && !(flock.flock_type === "small" && isUpTo7)) return fallback;
+  if (headcount <= 3) return tiers.sedan || fallback;
+  if (headcount <= 5) return tiers.muv || fallback;
   return tiers.suv || fallback;
 }
 
@@ -259,6 +303,14 @@ export function computeCurrentPerPersonShare(
   minOverride?: number,
   maxOverride?: number
 ): number {
+  const dynamicTier = resolveDynamicVehicleTier(flock, activeMemberCount);
+  if (dynamicTier) {
+    const effectivePool = computeEffectivePoolCost(flock, dynamicTier.capacity);
+    if (effectivePool <= 0) {
+      return Math.round(Number(flock.current_per_person_price || flock.per_person_max_price || 0));
+    }
+    return Math.round(effectivePool / dynamicTier.capacity);
+  }
   const safeMin = Math.max(1, minOverride ?? flock.min_members ?? 1);
   const safeMax = Math.max(safeMin, maxOverride ?? flock.max_members ?? safeMin);
   const splitHeadcount = Math.min(safeMax, Math.max(safeMin, Math.max(0, activeMemberCount)));
@@ -267,6 +319,38 @@ export function computeCurrentPerPersonShare(
     return Math.round(Number(flock.current_per_person_price || flock.per_person_max_price || 0));
   }
   return Math.round(effectivePool / splitHeadcount);
+}
+
+/**
+ * Computes the per-person starting price range for a Troop:
+ * - For Dynamic mode: [SUV/max-tier share (minShare), Sedan 3-pax share (maxShare)]
+ * - For Fixed mode: single full-capacity share (minShare === maxShare)
+ */
+export function computeDynamicPriceRange(
+  flock: MinimalFlockPricing,
+  minOverride?: number,
+  maxOverride?: number
+): { isDynamic: boolean; minShare: number; maxShare: number } {
+  const tiers = parseVehicleTiers(flock.terms_version);
+  const effectiveMax = maxOverride ?? flock.max_members ?? 7;
+  const isAutoDynamic =
+    tiers !== null &&
+    flock.vehicle_included !== false &&
+    (tiers.mode === "dynamic" || (flock.flock_type === "small" && effectiveMax <= 7));
+  if (isAutoDynamic) {
+    const maxCap = Math.max(3, effectiveMax);
+    const maxTierCap = maxCap >= 6 ? 7 : maxCap >= 4 ? 5 : 3;
+    const sedanShare = Math.round(computeEffectivePoolCost(flock, 3) / 3);
+    const maxTierShare = Math.round(computeEffectivePoolCost(flock, maxTierCap) / maxTierCap);
+    return {
+      isDynamic: true,
+      minShare: Math.min(sedanShare, maxTierShare),
+      maxShare: Math.max(sedanShare, maxTierShare),
+    };
+  }
+  const safeMax = Math.max(1, maxOverride ?? flock.max_members ?? 1);
+  const singleShare = computeCurrentPerPersonShare(flock, safeMax, minOverride, safeMax);
+  return { isDynamic: false, minShare: singleShare, maxShare: singleShare };
 }
 
 /**
@@ -446,11 +530,9 @@ export function getDateRangeBounds(
 export function flockMatchesDateRange(
   flock: Pick<FilterableFlock, "departure_date" | "departure_dates">,
   range: FlockDateRangeFilter,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  customBounds?: { start?: string; end?: string }
 ): boolean {
-  const bounds = getDateRangeBounds(range, referenceDate);
-  if (!bounds) return true;
-
   const candidates: string[] = [];
   if (flock.departure_date) candidates.push(flock.departure_date);
   if (Array.isArray(flock.departure_dates)) {
@@ -458,6 +540,22 @@ export function flockMatchesDateRange(
       if (typeof d === "string" && d.trim()) candidates.push(d);
     }
   }
+
+  if (range === "custom") {
+    const start = (customBounds?.start || "").trim().slice(0, 10);
+    const end = (customBounds?.end || "").trim().slice(0, 10);
+    if (!start && !end) return true;
+    return candidates.some((raw) => {
+      const iso = raw.trim().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+      if (start && iso < start) return false;
+      if (end && iso > end) return false;
+      return true;
+    });
+  }
+
+  const bounds = getDateRangeBounds(range, referenceDate);
+  if (!bounds) return true;
 
   return candidates.some((raw) => {
     const iso = raw.trim().slice(0, 10);
@@ -670,19 +768,20 @@ export function generateBulkDepartureBundles(opts: {
   weekdays: number[];
   fromDate: string;
   toDate: string;
+  durationDays?: number;
   maxBundles?: number;
 }): BulkDepartureBundle[] {
-  const { mode, weekdays, fromDate, toDate, maxBundles = 60 } = opts;
-  if (!fromDate || !toDate || weekdays.length === 0) return [];
+  const { mode, weekdays, fromDate, toDate, durationDays, maxBundles = 60 } = opts;
+  if (!fromDate || !toDate) return [];
   const start = new Date(`${fromDate.slice(0, 10)}T00:00:00`);
   const end = new Date(`${toDate.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return [];
 
   const allowed = new Set(weekdays.filter((d) => d >= 0 && d <= 6));
-  if (allowed.size === 0) return [];
-
   const bundles: BulkDepartureBundle[] = [];
+
   if (mode === "one_day") {
+    if (allowed.size === 0) return [];
     const cur = new Date(start);
     while (cur <= end && bundles.length < maxBundles) {
       if (allowed.has(cur.getDay())) {
@@ -694,7 +793,32 @@ export function generateBulkDepartureBundles(opts: {
     return bundles;
   }
 
-  // multi_day: group contiguous matching weekdays into package bundles
+  // multi_day with explicit circuit durationDays (e.g. 2-day or 3-day preset)
+  const fixedDuration = Math.max(0, Math.round(Number(durationDays) || 0));
+  if (fixedDuration >= 2) {
+    const cur = new Date(start);
+    while (cur <= end && bundles.length < maxBundles) {
+      if (allowed.size === 0 || allowed.has(cur.getDay())) {
+        const ret = new Date(cur);
+        ret.setDate(ret.getDate() + (fixedDuration - 1));
+        bundles.push({
+          departureDate: toLocalIsoDate(cur),
+          returnDate: toLocalIsoDate(ret),
+          days: fixedDuration,
+        });
+        if (allowed.size === 0) {
+          cur.setDate(cur.getDate() + fixedDuration);
+          continue;
+        }
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+    return bundles;
+  }
+
+  if (allowed.size === 0) return [];
+
+  // multi_day fallback: group contiguous matching weekdays into package bundles
   const cur = new Date(start);
   let runStart: Date | null = null;
   let runEnd: Date | null = null;
@@ -747,6 +871,8 @@ export function filterAndSortFlocks<T extends FilterableFlock>(
     groupFilter?: FlockGroupFilter;
     ageGroup?: FlockAgeGroupFilter;
     dateRange?: FlockDateRangeFilter;
+    customStartDate?: string;
+    customEndDate?: string;
     referenceDate?: Date;
     destinations?: string[];
     womenOnly?: boolean;
@@ -780,7 +906,14 @@ export function filterAndSortFlocks<T extends FilterableFlock>(
     }
 
     if (effectiveDateRange !== "all") {
-      if (!flockMatchesDateRange(f, effectiveDateRange, opts.referenceDate)) return false;
+      if (
+        !flockMatchesDateRange(f, effectiveDateRange, opts.referenceDate, {
+          start: opts.customStartDate,
+          end: opts.customEndDate,
+        })
+      ) {
+        return false;
+      }
     }
 
     if (selectedDestinations.length > 0) {

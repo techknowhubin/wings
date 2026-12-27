@@ -350,7 +350,7 @@ export default function CreatorDashboard() {
             priceLabel: f.price_per_person
               ? `₹${Number(f.price_per_person).toLocaleString("en-IN")}/pax`
               : undefined,
-            url: `/flocks/${f.id}`,
+            url: `/troops/${f.id}`,
           }))
         );
         setCabPackages(
@@ -668,7 +668,7 @@ export default function CreatorDashboard() {
           </p>
           <div className="flex justify-center gap-3 pt-2">
             <Button asChild className="bg-[#005445] text-white">
-              <Link to="/organizer/flocks">Explore Flocks Organizer</Link>
+              <Link to="/organizer/troops">Explore Flocks Organizer</Link>
             </Button>
             <Button asChild variant="outline">
               <Link to="/">Back Home</Link>
@@ -1430,10 +1430,10 @@ export default function CreatorDashboard() {
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button asChild size="sm" variant="outline">
-                        <Link to="/flocks/propose">Propose a Flock</Link>
+                        <Link to="/troops/propose">Propose a Troop</Link>
                       </Button>
                       <Button asChild size="sm" className="bg-[#005445] text-white">
-                        <Link to="/organizer/flocks">Open Flocks Organizer Hub</Link>
+                        <Link to="/organizer/troops">Open Flocks Organizer Hub</Link>
                       </Button>
                     </div>
                   </CardContent>
@@ -1463,7 +1463,7 @@ export default function CreatorDashboard() {
                             <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="experience">Experience</SelectItem>
-                              <SelectItem value="flock">Flock Trip</SelectItem>
+                              <SelectItem value="flock">Wing Troop</SelectItem>
                               <SelectItem value="custom">Custom Creator Trip</SelectItem>
                             </SelectContent>
                           </Select>

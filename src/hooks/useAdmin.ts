@@ -343,8 +343,8 @@ export function useAdminRecentBookings(period?: AdminPeriodFilter) {
           total_amount: f.amount_paid,
           status: 'confirmed',
           created_at: f.created_at,
-          serviceLabel: 'Flock Trip',
-          detailPath: '/admin/flocks',
+          serviceLabel: 'Wing Troop',
+          detailPath: '/admin/troops',
           profiles: names.get(f.user_id) ?? { full_name: '—' },
         })),
       ];

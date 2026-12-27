@@ -185,7 +185,7 @@ export default function OrganizerFlocks() {
 
   const handleRequestLock = async (flock: FlockRecord) => {
     if (!user?.id || orgProfile?.onboarding_status !== "approved") {
-      toast.error("Approved organizer status is required to lock Flocks.");
+      toast.error("Approved organizer status is required to lock Troops.");
       return;
     }
 
@@ -211,7 +211,7 @@ export default function OrganizerFlocks() {
         !(f.return_date < flock.departure_date || f.departure_date > flock.return_date)
     );
     if (hasOverlap) {
-      toast.error("You already have a locked Flock with overlapping travel dates.");
+      toast.error("You already have a locked Troop with overlapping travel dates.");
       return;
     }
 
@@ -320,10 +320,10 @@ export default function OrganizerFlocks() {
 
       <main className="flex-1 container mx-auto max-w-6xl px-4 py-8 space-y-6">
         <Link
-          to="/flocks"
+          to="/troops"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to Flocks
+          <ArrowLeft className="h-4 w-4" /> Back to Wing Troops
         </Link>
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -331,10 +331,10 @@ export default function OrganizerFlocks() {
             <Badge className="bg-[#E5F76D] text-[#005445] mb-2">Part B · Freelance Organizers</Badge>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight flex items-center gap-2">
               <Compass className="h-6 w-6 text-[#005445]" />
-              Organizer Flock Portal
+              Organizer Troop Portal
             </h1>
             <p className="text-sm text-muted-foreground">
-              Browse open Led Flocks (15–25+ members), request locks (up to {settings.organizer_weekly_lock_limit}/week), submit post-trip reports, and track settlements.
+              Browse open Led Troops (15–25+ members), request locks (up to {settings.organizer_weekly_lock_limit}/week), submit post-trip reports, and track settlements.
             </p>
           </div>
           {orgProfile && (
@@ -379,7 +379,7 @@ export default function OrganizerFlocks() {
                   </AlertTitle>
                   <AlertDescription className="text-xs">
                     {orgProfile.admin_notes ||
-                      "Your application is under Admin review. You can browse Flocks once approved."}
+                      "Your application is under Admin review. You can browse Troops once approved."}
                   </AlertDescription>
                 </Alert>
               )}
@@ -451,8 +451,8 @@ export default function OrganizerFlocks() {
                     />
                     <Label htmlFor="org-agreement" className="cursor-pointer">
                       I accept the Freelance Organizer Agreement (no cash collection, no off-platform solicitation, {settings.organizer_withdrawal_penalty_hours}h withdrawal penalty,{" "}
-                      <Link to="/flocks/terms" className="underline text-[#005445]">
-                        Flock Terms Part B
+                      <Link to="/troops/terms" className="underline text-[#005445]">
+                        Troop Terms Part B
                       </Link>
                       ).
                     </Label>
@@ -473,8 +473,8 @@ export default function OrganizerFlocks() {
         ) : (
           <Tabs defaultValue="open" className="space-y-4">
             <TabsList>
-              <TabsTrigger value="open">Open Led Flocks ({openLedFlocks.length})</TabsTrigger>
-              <TabsTrigger value="locked">My Locked Flocks ({myFlocks.length})</TabsTrigger>
+              <TabsTrigger value="open">Open Led Troops ({openLedFlocks.length})</TabsTrigger>
+              <TabsTrigger value="locked">My Locked Troops ({myFlocks.length})</TabsTrigger>
               <TabsTrigger value="payouts">Settlements ({payouts.length})</TabsTrigger>
             </TabsList>
 
@@ -482,7 +482,7 @@ export default function OrganizerFlocks() {
               {openLedFlocks.filter((f) => f.organizer_lock_status !== "locked").length === 0 ? (
                 <Card>
                   <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                    All upcoming Led Flocks currently have organizers assigned.
+                    All upcoming Led Troops currently have organizers assigned.
                   </CardContent>
                 </Card>
               ) : (
@@ -522,7 +522,7 @@ export default function OrganizerFlocks() {
                               className="w-full bg-[#005445] text-[#E5F76D]"
                             >
                               <Lock className="h-3.5 w-3.5 mr-1.5" />
-                              {existingLock?.status === "requested" ? "Lock Requested" : "Request to Lock Flock"}
+                              {existingLock?.status === "requested" ? "Lock Requested" : "Request to Lock Troop"}
                             </Button>
                           </CardContent>
                         </Card>
@@ -536,7 +536,7 @@ export default function OrganizerFlocks() {
               {myFlocks.length === 0 ? (
                 <Card>
                   <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                    You have not locked any Led Flocks yet.
+                    You have not locked any Led Troops yet.
                   </CardContent>
                 </Card>
               ) : (
@@ -556,7 +556,7 @@ export default function OrganizerFlocks() {
                       </CardHeader>
                       <CardContent className="flex flex-wrap gap-2">
                         <Button asChild size="sm" variant="outline">
-                          <Link to={`/flocks/${flock.id}`}>Open Trip &amp; Group Chat</Link>
+                          <Link to={`/troops/${flock.id}`}>Open Trip &amp; Group Chat</Link>
                         </Button>
                         {!hasReport && (flock.status === "confirmed" || flock.status === "completed") && (
                           <Button

@@ -153,7 +153,7 @@ export default function NotificationBell() {
             title: `Wing Pass Verification: ${wp.full_name || "Explorer"}`,
             description: `${(wp.id_type || "ID").toUpperCase()} submitted · ${wp.phone || "Pending review"}`,
             createdAt: wp.created_at || new Date().toISOString(),
-            to: "/admin/flocks?tab=verification",
+            to: "/admin/troops?tab=verification",
           });
         }
       }
@@ -163,10 +163,10 @@ export default function NotificationBell() {
           collected.push({
             id: `flock_proposal:${pr.id}`,
             category: "flock_proposal",
-            title: `Flock Approval Needed: ${pr.title || "New Proposal"}`,
+            title: `Troop Approval Needed: ${pr.title || "New Proposal"}`,
             description: `${pr.origin_city || "Bengaluru"} → ${pr.destination || "Destination"} · ${pr.departure_date || ""}`,
             createdAt: pr.created_at || new Date().toISOString(),
-            to: "/admin/flocks?tab=proposals",
+            to: "/admin/troops?tab=proposals",
           });
         }
       }

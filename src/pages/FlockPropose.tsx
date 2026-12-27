@@ -493,9 +493,17 @@ export default function FlockPropose() {
     }
     const chosen = cabPackages.find((p) => p.slug === slug);
     if (!chosen) return;
+    const durDays = Math.max(1, Number(chosen.duration_days) || 1);
+    const defaultDep = new Date();
+    defaultDep.setDate(defaultDep.getDate() + 4);
+    const depIso = `${defaultDep.getFullYear()}-${String(defaultDep.getMonth() + 1).padStart(2, "0")}-${String(defaultDep.getDate()).padStart(2, "0")}`;
+    const defaultRet = new Date(defaultDep);
+    defaultRet.setDate(defaultRet.getDate() + Math.max(0, durDays - 1));
+    const retIso = `${defaultRet.getFullYear()}-${String(defaultRet.getMonth() + 1).padStart(2, "0")}-${String(defaultRet.getDate()).padStart(2, "0")}`;
+
     setSelectedCabPresetSlug(chosen.slug);
     setTitle(chosen.name);
-    const scope: FlockTripScope = (chosen.duration_days || 1) <= 1 ? "day_trip" : "outstation";
+    const scope: FlockTripScope = durDays <= 1 ? "day_trip" : "outstation";
     handleTripScopeChange(scope);
     const cities = Array.from(
       new Set(
@@ -507,13 +515,16 @@ export default function FlockPropose() {
     if (cities.length > 0) {
       setDestination(cities.join(", "));
     }
-    const descSource = (chosen.description || chosen.name).trim();
+    const generatedSummary = `${chosen.name} (${durDays}D/${Math.max(0, durDays - 1)}N)${cities.length > 0 ? ` covering ${cities.join(", ")}` : ""}.`;
+    const descSource = (chosen.description || "").trim() || generatedSummary;
     setDescription(descSource.slice(0, 200));
+    if (chosen.image_url) {
+      setCoverImage(chosen.image_url);
+    }
 
-    // Keep dates blank so the user explicitly clicks & selects Departure and Return dates in Step 2
-    setDepartureDate("");
-    setReturnDate("");
-    toast.success(`Loaded "${chosen.name}" into Basic Info & Circuit`);
+    setDepartureDate(depIso);
+    setReturnDate(retIso);
+    toast.success(`Loaded "${chosen.name}" (${durDays}D/${Math.max(0, durDays - 1)}N) into Basic Info & Circuit`);
   };
 
   const handleSelectStayListing = (compositeKey: string) => {
@@ -544,7 +555,7 @@ export default function FlockPropose() {
       return;
     }
     if (!title.trim() || !destination.trim()) {
-      toast.error("Please fill in Flock Title and Destination in Basic Info");
+      toast.error("Please fill in Troop Title and Destination in Basic Info");
       setBuilderStep(1);
       return;
     }
@@ -644,9 +655,9 @@ export default function FlockPropose() {
             .eq("creator_user_id", user.id);
           updErr = retry.error;
         }
-        if (updErr) throw new Error(updErr.message || "Could not update flock");
-        toast.success("Flock updated!");
-        navigate(`/flocks/${editFlockId}`);
+        if (updErr) throw new Error(updErr.message || "Could not update troop");
+        toast.success("Troop updated!");
+        navigate(`/troops/${editFlockId}`);
         return;
       }
 
@@ -703,14 +714,14 @@ export default function FlockPropose() {
 
       <main className="flex-1 container mx-auto max-w-6xl px-4 py-8 space-y-6">
         <Link
-          to="/flocks"
+          to="/troops"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to Flocks
+          <ArrowLeft className="h-4 w-4" /> Back to Wing Troops
         </Link>
 
         <div className="space-y-2">
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Propose Your Own Flock</h1>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Propose Your Own Wing Troop</h1>
           <p className="text-sm text-muted-foreground max-w-2xl">
             Build your circuit, select dates, cab &amp; stay preferences, and preview the per-person breakdown. Xplorwing reviews proposals within {settings.proposal_review_sla_days} working days and launches them.
           </p>
@@ -722,7 +733,7 @@ export default function FlockPropose() {
           <AlertTitle className="text-sm font-bold text-[#005445]">Creator Rewards</AlertTitle>
           <AlertDescription className="text-xs space-y-1">
             <p>
-              • <strong>On Flock Confirmation:</strong>{" "}
+              • <strong>On Troop Confirmation:</strong>{" "}
               {describeReward(
                 settings.creator_confirm_reward_mode,
                 settings.creator_confirm_wing_credits_pct,
@@ -746,7 +757,7 @@ export default function FlockPropose() {
         {!user ? (
           <Card>
             <CardContent className="py-10 text-center space-y-3">
-              <p className="text-sm text-muted-foreground">Sign in with your verified explorer account to propose a Flock.</p>
+              <p className="text-sm text-muted-foreground">Sign in with your verified explorer account to propose a Troop.</p>
               <Button asChild className="bg-[#005445] text-[#E5F76D]">
                 <Link to="/auth">Sign In</Link>
               </Button>
@@ -759,7 +770,7 @@ export default function FlockPropose() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <CardTitle className="text-base">
-                      {editFlockId ? `Edit Flock: ${title || "Flock"}` : "New Flock Proposal"}
+                      {editFlockId ? `Edit Troop: ${title || "Troop"}` : "New Troop Proposal"}
                     </CardTitle>
                     <CardDescription className="text-xs">
                       {wingPass?.verification_status === "verified"
@@ -867,7 +878,7 @@ export default function FlockPropose() {
                         </Select>
                       </div>
                       <div className="space-y-1 sm:col-span-2">
-                        <Label className="text-xs">Flock Title *</Label>
+                        <Label className="text-xs">Troop Title *</Label>
                         <Input
                           value={title}
                           onChange={(e) => setTitle(e.target.value)}
@@ -1033,7 +1044,7 @@ export default function FlockPropose() {
                         )}
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs">Flock Size</Label>
+                        <Label className="text-xs">Troop Size</Label>
                         <Select
                           value={flockType}
                           onValueChange={(v) => {
@@ -1092,7 +1103,38 @@ export default function FlockPropose() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Duration</Label>
+                        <Select
+                          value={String(Math.max(1, Math.min(7, tripDays || 1)))}
+                          onValueChange={(v) => {
+                            const d = Math.max(1, Number(v) || 1);
+                            handleTripScopeChange(d <= 1 ? "day_trip" : "outstation");
+                            const baseStr = departureDate || (() => {
+                              const dt = new Date();
+                              dt.setDate(dt.getDate() + 4);
+                              return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+                            })();
+                            const ret = new Date(`${baseStr}T00:00:00`);
+                            ret.setDate(ret.getDate() + (d - 1));
+                            const retStr = `${ret.getFullYear()}-${String(ret.getMonth() + 1).padStart(2, "0")}-${String(ret.getDate()).padStart(2, "0")}`;
+                            if (!departureDate) setDepartureDate(baseStr);
+                            setReturnDate(retStr);
+                          }}
+                        >
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">1 Day (Same Day)</SelectItem>
+                            <SelectItem value="2">2 Days / 1 Night</SelectItem>
+                            <SelectItem value="3">3 Days / 2 Nights</SelectItem>
+                            <SelectItem value="4">4 Days / 3 Nights</SelectItem>
+                            <SelectItem value="5">5 Days / 4 Nights</SelectItem>
+                            <SelectItem value="6">6 Days / 5 Nights</SelectItem>
+                            <SelectItem value="7">7 Days / 6 Nights</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Group Preference</Label>
                         <Select
@@ -1137,7 +1179,7 @@ export default function FlockPropose() {
                         maxLength={200}
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Short overview of this flock trip (150–200 characters)..."
+                        placeholder="Short overview of this troop trip (150–200 characters)..."
                       />
                     </div>
                   </div>
@@ -1631,7 +1673,7 @@ export default function FlockPropose() {
                       </div>
                     ) : (
                       <p className="text-[11px] text-muted-foreground pt-2 border-t border-border/60">
-                        Miscellaneous options (Entry Tickets &amp; Activities) can be enabled in Flock Settings.
+                        Miscellaneous options (Entry Tickets &amp; Activities) can be enabled in Troop Settings.
                       </p>
                     )}
                   </div>
@@ -1647,7 +1689,7 @@ export default function FlockPropose() {
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-base font-extrabold text-[#005445]">
-                            {title.trim() || "Untitled Flock"}
+                            {title.trim() || "Untitled Troop"}
                           </h3>
                           <Badge variant="outline" className="capitalize">
                             {tripScope.replace("_", " ")}
@@ -1677,7 +1719,7 @@ export default function FlockPropose() {
                             </span>
                           </div>
                           <div>
-                            <span className="text-muted-foreground block">Flock Size &amp; Pax</span>
+                            <span className="text-muted-foreground block">Troop Size &amp; Pax</span>
                             <span className="font-semibold">
                               {flockType === "led" ? "Large Group" : "Small Group"} ({minMembers}–{maxMembers} pax)
                             </span>
@@ -2016,7 +2058,7 @@ export default function FlockPropose() {
                         <div>
                           <span className="font-bold text-[#005445]">Note: </span>
                           <span className="text-muted-foreground">
-                            As the number of persons increases in this flock, the per-person price changes dynamically — more members joining lowers the cost per person.
+                            As the number of persons increases in this troop, the per-person price changes dynamically — more members joining lowers the cost per person.
                           </span>
                         </div>
                       </div>
@@ -2070,7 +2112,7 @@ export default function FlockPropose() {
                           className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
                         >
                           {submitting && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
-                          {editFlockId ? "Save Flock Changes" : "Submit Flock Proposal"}
+                          {editFlockId ? "Save Troop Changes" : "Submit Troop Proposal"}
                         </Button>
                       )}
                     </div>
@@ -2112,7 +2154,7 @@ export default function FlockPropose() {
                         )}
                         {p.created_flock_id && (
                           <Button asChild size="sm" variant="link" className="h-auto p-0 text-[#005445]">
-                            <Link to={`/flocks/${p.created_flock_id}`}>Open Live Flock →</Link>
+                            <Link to={`/troops/${p.created_flock_id}`}>Open Live Troop →</Link>
                           </Button>
                         )}
                       </div>

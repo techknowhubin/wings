@@ -133,10 +133,10 @@ type ProposalWithLegacyDays = FlockProposal & {
 };
 
 const PUBLIC_PREVIEW_LINKS = [
-  { label: "Flocks Hub", path: "/flocks" },
-  { label: "Propose Flock", path: "/flocks/propose" },
-  { label: "Organizer Portal", path: "/organizer/flocks" },
-  { label: "Flock Terms", path: "/flocks/terms" },
+  { label: "Wing Troops Hub", path: "/troops" },
+  { label: "Propose Troop", path: "/troops/propose" },
+  { label: "Organizer Portal", path: "/organizer/troops" },
+  { label: "Troop Terms", path: "/troops/terms" },
 ];
 
 export default function AdminFlocks() {
@@ -219,6 +219,7 @@ export default function AdminFlocks() {
   const [bulkToDate, setBulkToDate] = useState<string>("");
   const [bulkSeatsPerDate, setBulkSeatsPerDate] = useState<string>("7");
   const [quickDepDate, setQuickDepDate] = useState<string>("");
+  const [quickDepReturnDate, setQuickDepReturnDate] = useState<string>("");
   const [quickDepSeats, setQuickDepSeats] = useState<string>("7");
   const [scheduledDeps, setScheduledDeps] = useState<
     Array<{
@@ -234,7 +235,7 @@ export default function AdminFlocks() {
   const [loadingDepartures, setLoadingDepartures] = useState(false);
   const [savingDepartures, setSavingDepartures] = useState(false);
 
-  // ── Advanced Create Flock Form State ──
+  // ── Advanced Create Troop Form State ──
   const [title, setTitle] = useState("");
   const [tripScope, setTripScope] = useState<FlockTripScope>("outstation");
   const [originCity, setOriginCity] = useState(FIXED_ORIGIN_CITY);
@@ -459,24 +460,38 @@ export default function AdminFlocks() {
         setBulkFromDate("");
         setBulkToDate("");
         setQuickDepDate("");
+        setQuickDepReturnDate("");
       }
       toast.info("Preset selection cleared");
       return;
     }
     const chosen = cabPackages.find((p) => p.slug === slug);
     if (!chosen) return;
+    const durDays = Math.max(1, Number(chosen.duration_days) || 1);
+    const defaultDep = new Date();
+    defaultDep.setDate(defaultDep.getDate() + 4);
+    const depIso = `${defaultDep.getFullYear()}-${String(defaultDep.getMonth() + 1).padStart(2, "0")}-${String(defaultDep.getDate()).padStart(2, "0")}`;
+    const defaultRet = new Date(defaultDep);
+    defaultRet.setDate(defaultRet.getDate() + Math.max(0, durDays - 1));
+    const retIso = `${defaultRet.getFullYear()}-${String(defaultRet.getMonth() + 1).padStart(2, "0")}-${String(defaultRet.getDate()).padStart(2, "0")}`;
+
     if (!editingFlockId) {
       setScheduledDeps([]);
-      setBulkFromDate("");
-      setBulkToDate("");
+      setBulkFromDate(depIso);
+      const bulkEnd = new Date(defaultDep);
+      bulkEnd.setMonth(bulkEnd.getMonth() + 1);
+      setBulkToDate(`${bulkEnd.getFullYear()}-${String(bulkEnd.getMonth() + 1).padStart(2, "0")}-${String(bulkEnd.getDate()).padStart(2, "0")}`);
       setBulkSeatsPerDate(String(maxMembers || 7));
       setQuickDepDate("");
+      setQuickDepReturnDate("");
       setQuickDepSeats(String(maxMembers || 7));
     }
     setSelectedCabPresetSlug(chosen.slug);
     setTitle(chosen.name);
-    const scope: FlockTripScope = (chosen.duration_days || 1) <= 1 ? "day_trip" : "outstation";
+    const scope: FlockTripScope = durDays <= 1 ? "day_trip" : "outstation";
     handleTripScopeChange(scope);
+    setBulkTripMode(durDays <= 1 ? "one_day" : "multi_day");
+
     const cities = Array.from(
       new Set(
         (chosen.stops || [])
@@ -487,13 +502,16 @@ export default function AdminFlocks() {
     if (cities.length > 0) {
       setDestination(cities.join(", "));
     }
-    const descSource = (chosen.description || chosen.name).trim();
+    const generatedSummary = `${chosen.name} (${durDays}D/${Math.max(0, durDays - 1)}N)${cities.length > 0 ? ` covering ${cities.join(", ")}` : ""}.`;
+    const descSource = (chosen.description || "").trim() || generatedSummary;
     setDescription(descSource.slice(0, 200));
+    if (chosen.image_url) {
+      setCoverImage(chosen.image_url);
+    }
 
-    // Keep dates blank so the admin explicitly clicks & selects Departure and Return dates in Step 2
-    setDepartureDate("");
-    setReturnDate("");
-    toast.success(`Loaded "${chosen.name}" into Basic Info & Circuit`);
+    setDepartureDate(depIso);
+    setReturnDate(retIso);
+    toast.success(`Loaded "${chosen.name}" (${durDays}D/${Math.max(0, durDays - 1)}N) into Basic Info & Circuit`);
   };
   const INDIA_DESTINATIONS = [
     "Coorg", "Chikmagalur", "Goa", "Gokarna", "Hampi", "Mysuru", "Nandi Hills", "Chikkaballapur",
@@ -598,7 +616,7 @@ export default function AdminFlocks() {
       if (d.inclusionsText !== undefined) setInclusionsText(d.inclusionsText);
       if (d.exclusionsText !== undefined) setExclusionsText(d.exclusionsText);
       if (Array.isArray(d.itinerary)) setItinerary(d.itinerary);
-      // Always start new Flock departures blank; existing departures load on Edit
+      // Always start new Troop departures blank; existing departures load on Edit
       setScheduledDeps([]);
     } catch {
       // ignore invalid draft
@@ -699,7 +717,7 @@ export default function AdminFlocks() {
         } catch {
           // ignore
         }
-        // Auto-backfill Supabase flocks.terms_version for any flock cached only in localStorage
+        // Auto-backfill Supabase flocks.terms_version for any troop cached only in localStorage
         for (const target of backfillTargets) {
           void flockDb
             .from("flocks")
@@ -925,7 +943,7 @@ export default function AdminFlocks() {
   const handleCreateFlock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !destination.trim()) {
-      toast.error("Please fill in Flock Title and Destination in Basic Info.");
+      toast.error("Please fill in Troop Title and Destination in Basic Info.");
       setBuilderStep(1);
       return;
     }
@@ -1036,7 +1054,7 @@ export default function AdminFlocks() {
             .eq("id", editingFlockId);
           updErr = retry.error;
         }
-        if (updErr) throw new Error(updErr.message || "Failed to update Flock");
+        if (updErr) throw new Error(updErr.message || "Failed to update Troop");
 
         if (scheduledDeps.length > 0) {
           const depPayloads = scheduledDeps.map((sd) => {
@@ -1184,7 +1202,7 @@ export default function AdminFlocks() {
         error = retry.error;
       }
 
-      if (error || !inserted) throw new Error(error?.message || "Failed to create Flock");
+      if (error || !inserted) throw new Error(error?.message || "Failed to create Troop");
 
       if (linkedCreatorId) {
         await flockDb.from("flock_members").insert({
@@ -1264,7 +1282,7 @@ export default function AdminFlocks() {
           .eq("id", linkedProposalId);
       }
 
-      toast.success("Flock published! Now visible in Existing Flocks.");
+      toast.success("Troop published! Now visible in Existing Troops.");
       try {
         localStorage.removeItem(FLOCK_DRAFT_KEY);
       } catch {
@@ -1303,7 +1321,7 @@ export default function AdminFlocks() {
         { replace: true }
       );
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Could not create Flock");
+      toast.error(err instanceof Error ? err.message : "Could not create Troop");
     } finally {
       setCreatingFlock(false);
     }
@@ -1435,7 +1453,7 @@ export default function AdminFlocks() {
         error = retry.error;
       }
 
-      if (error || !inserted) throw new Error(error?.message || "Failed to launch Flock");
+      if (error || !inserted) throw new Error(error?.message || "Failed to launch Troop");
 
       if (p.creator_user_id) {
         await flockDb.from("flock_members").insert({
@@ -1457,7 +1475,7 @@ export default function AdminFlocks() {
         .eq("id", p.id);
 
       setSelectedProposal(null);
-      toast.success(`"${p.title}" launched live! Visible on Flocks UI & Existing Flocks.`);
+      toast.success(`"${p.title}" launched live! Visible on Troops UI & Existing Troops.`);
       await loadAll();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Could not launch proposal");
@@ -1872,7 +1890,7 @@ export default function AdminFlocks() {
       },
       { replace: true }
     );
-    toast.info("Proposal loaded into the Flock Builder. Review & click Publish Flock.");
+    toast.info("Proposal loaded into the Troop Builder. Review & click Publish Troop.");
   };
 
   const handleSaveProposalComment = async (id: string, comment: string) => {
@@ -1983,7 +2001,7 @@ export default function AdminFlocks() {
         })
         .eq("id", lock.flock_id);
     }
-    toast.success(approve ? "Organizer locked onto Flock" : "Lock rejected");
+    toast.success(approve ? "Organizer locked onto Troop" : "Lock rejected");
     void loadAll();
   };
 
@@ -2017,7 +2035,7 @@ export default function AdminFlocks() {
       });
     }
 
-    toast.success("Flock marked completed! Completion rewards & settlement generated.");
+    toast.success("Troop marked completed! Completion rewards & settlement generated.");
     void loadAll();
   };
 
@@ -2050,13 +2068,13 @@ export default function AdminFlocks() {
         .update({
           status: "cancelled",
           cancelled_at: new Date().toISOString(),
-          cancellation_reason: "Flock cancelled by Xplorwing Admin",
+          cancellation_reason: "Troop cancelled by Xplorwing Admin",
           cancellation_refund_amount: m.amount_paid,
           cancellation_refund_status: m.amount_paid > 0 ? "pending" : "none",
         })
         .eq("id", m.id);
     }
-    toast.success("Flock cancelled and refunds queued.");
+    toast.success("Troop cancelled and refunds queued.");
     void loadAll();
   };
 
@@ -2065,8 +2083,8 @@ export default function AdminFlocks() {
     if (
       !window.confirm(
         paidCnt > 0
-          ? `"${flock.title}" has ${paidCnt} paid member(s). Permanently remove this flock?`
-          : `Permanently remove "${flock.title}" from Existing Flocks?`
+          ? `"${flock.title}" has ${paidCnt} paid member(s). Permanently remove this troop?`
+          : `Permanently remove "${flock.title}" from Existing Troops?`
       )
     ) {
       return;
@@ -2221,7 +2239,7 @@ export default function AdminFlocks() {
     setSavingSettings(true);
     try {
       await saveFlockSettings(settings);
-      toast.success("Flock settings saved!");
+      toast.success("Troop settings saved!");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Could not save settings");
     } finally {
@@ -2239,7 +2257,7 @@ export default function AdminFlocks() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Users className="h-6 w-6 text-[#005445]" /> Flock Management
+            <Users className="h-6 w-6 text-[#005445]" /> Wing Troops Management
           </h1>
           <p className="text-sm text-muted-foreground">
             Connected to Vehicles, Car Rentals, Stays, Hotels, Resorts &amp; Service Cities.
@@ -2251,7 +2269,7 @@ export default function AdminFlocks() {
       <Card className="border-dashed border-[#005445]/40 bg-[#005445]/5">
         <CardContent className="p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs">
-            <p className="font-bold text-[#005445]">Flock Module URL Previews (Hidden from Public Header)</p>
+            <p className="font-bold text-[#005445]">Troop Module URL Previews (Hidden from Public Header)</p>
             <p className="text-muted-foreground">
               Open or copy direct preview URLs while testing before enabling in the public navbar.
             </p>
@@ -2285,7 +2303,7 @@ export default function AdminFlocks() {
       {schemaMissing && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Flock Migration Required</AlertTitle>
+          <AlertTitle>Troop Migration Required</AlertTitle>
           <AlertDescription className="text-xs space-y-1">
             <p>
               Run <code className="bg-muted px-1 py-0.5 rounded">supabase/migrations/20261208000000_flock_system.sql</code> and{" "}
@@ -2312,13 +2330,13 @@ export default function AdminFlocks() {
         className="space-y-4"
       >
         <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="flocks">Create a Flocks</TabsTrigger>
-          <TabsTrigger value="existing-flocks">Existing Flocks ({flocks.length})</TabsTrigger>
+          <TabsTrigger value="flocks">Create a Troops</TabsTrigger>
+          <TabsTrigger value="existing-flocks">Existing Troops ({flocks.length})</TabsTrigger>
           <TabsTrigger value="proposals">Proposals ({proposals.filter((p) => p.status === "submitted").length} new)</TabsTrigger>
           <TabsTrigger value="verification">Wing Pass &amp; Organizers</TabsTrigger>
           <TabsTrigger value="refunds">Refunds &amp; Payouts ({pendingRefundMembers.length})</TabsTrigger>
           <TabsTrigger value="settings">
-            <Settings2 className="h-3.5 w-3.5 mr-1.5" /> Flock Settings
+            <Settings2 className="h-3.5 w-3.5 mr-1.5" /> Troop Settings
           </TabsTrigger>
         </TabsList>
 
@@ -2333,20 +2351,20 @@ export default function AdminFlocks() {
                   <CardTitle className="text-base flex flex-wrap items-center gap-2">
                     {editingFlockId ? (
                       <>
-                        <span>Editing Flock: {title || "Untitled"}</span>
+                        <span>Editing Troop: {title || "Untitled"}</span>
                         <Badge className="bg-[#E5F76D] text-[#005445] hover:bg-[#E5F76D] text-[11px]">
                           Editing
                         </Badge>
                       </>
                     ) : linkedProposalId ? (
-                      "Approve Proposal as Live Flock"
+                      "Approve Proposal as Live Troop"
                     ) : (
-                      "Create New Flock (Backend Connected)"
+                      "Create New Troop (Backend Connected)"
                     )}
                   </CardTitle>
                   <CardDescription className="text-xs">
                     {editingFlockId
-                      ? `Updating "${title || "this Flock"}" inside Existing Flocks. Click Update Flock on Step 5 to save changes.`
+                      ? `Updating "${title || "this Troop"}" inside Existing Troops. Click Update Troop on Step 5 to save changes.`
                       : "Select predefined Xplorwing cabs/vehicles or stay listings to auto-calculate costs, or toggle stays/private rooms off for local/day trips."}
                   </CardDescription>
                 </div>
@@ -2439,7 +2457,7 @@ export default function AdminFlocks() {
                       </Select>
                     </div>
                     <div className="space-y-1 sm:col-span-2">
-                      <Label className="text-xs">Flock Title *</Label>
+                      <Label className="text-xs">Troop Title *</Label>
                       <Input
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
@@ -2595,7 +2613,7 @@ export default function AdminFlocks() {
                         )}
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Flock Size</Label>
+                      <Label className="text-xs">Troop Size</Label>
                       <Select
                         value={flockType}
                         onValueChange={(v) => {
@@ -2655,7 +2673,39 @@ export default function AdminFlocks() {
                   </div>
 
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Duration</Label>
+                      <Select
+                        value={String(Math.max(1, Math.min(7, tripDays || 1)))}
+                        onValueChange={(v) => {
+                          const d = Math.max(1, Number(v) || 1);
+                          handleTripScopeChange(d <= 1 ? "day_trip" : "outstation");
+                          setBulkTripMode(d <= 1 ? "one_day" : "multi_day");
+                          const baseStr = departureDate || (() => {
+                            const dt = new Date();
+                            dt.setDate(dt.getDate() + 4);
+                            return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+                          })();
+                          const ret = new Date(`${baseStr}T00:00:00`);
+                          ret.setDate(ret.getDate() + (d - 1));
+                          const retStr = `${ret.getFullYear()}-${String(ret.getMonth() + 1).padStart(2, "0")}-${String(ret.getDate()).padStart(2, "0")}`;
+                          if (!departureDate) setDepartureDate(baseStr);
+                          setReturnDate(retStr);
+                        }}
+                      >
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Day (Same Day)</SelectItem>
+                          <SelectItem value="2">2 Days / 1 Night</SelectItem>
+                          <SelectItem value="3">3 Days / 2 Nights</SelectItem>
+                          <SelectItem value="4">4 Days / 3 Nights</SelectItem>
+                          <SelectItem value="5">5 Days / 4 Nights</SelectItem>
+                          <SelectItem value="6">6 Days / 5 Nights</SelectItem>
+                          <SelectItem value="7">7 Days / 6 Nights</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="space-y-1">
                       <Label className="text-xs">Group Preference</Label>
                       <Select
@@ -2700,7 +2750,7 @@ export default function AdminFlocks() {
                       maxLength={200}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Short overview of this flock trip (150–200 characters)..."
+                      placeholder="Short overview of this troop trip (150–200 characters)..."
                     />
                   </div>
                 </div>
@@ -2710,220 +2760,6 @@ export default function AdminFlocks() {
                   <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
                     2. Departure Management
                   </Label>
-
-                  {/* Tag - 1: Bulk Add Departure Dates */}
-                  <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <h4 className="text-base font-bold text-[#005445] dark:text-foreground">
-                          Bulk Add Departure Dates
-                        </h4>
-                        <p className="text-xs text-muted-foreground">
-                          {bulkTripMode === "one_day"
-                            ? "One-Day Trip: schedule recurring single-day departures (itinerary auto-sets to 1 day)."
-                            : "Multi-Day Trip: select multiple weekdays (e.g. Mon–Thu) to create recurring multi-day package bundles across months."}
-                        </p>
-                      </div>
-                      <div
-                        role="group"
-                        aria-label="Departure trip duration mode"
-                        className="inline-flex items-center gap-1 rounded-xl bg-muted/70 p-1 border border-border shrink-0"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setBulkTripMode("one_day")}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                            bulkTripMode === "one_day"
-                              ? "bg-[#005445] text-[#E5F76D] shadow-xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          One-Day Trip
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBulkTripMode("multi_day")}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                            bulkTripMode === "multi_day"
-                              ? "bg-[#005445] text-[#E5F76D] shadow-xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          Multi-Day Trip
-                        </button>
-                      </div>
-                    </div>
-
-                    {bulkTripMode === "multi_day" && (
-                      <div className="rounded-lg bg-muted/40 border border-border/80 p-3 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Label className="text-xs font-semibold text-foreground">
-                            Select Weekdays for Multi-Day Bundle (Multi-select)
-                          </Label>
-                          <span className="text-[11px] font-semibold text-[#005445]">
-                            {bulkMultiWeekdays.length > 0
-                              ? `${bulkMultiWeekdays.length} day${bulkMultiWeekdays.length > 1 ? "s" : ""} selected`
-                              : "Pick 2+ weekdays"}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            { dow: 1, short: "Mon" },
-                            { dow: 2, short: "Tue" },
-                            { dow: 3, short: "Wed" },
-                            { dow: 4, short: "Thu" },
-                            { dow: 5, short: "Fri" },
-                            { dow: 6, short: "Sat" },
-                            { dow: 0, short: "Sun" },
-                          ].map((item) => {
-                            const selected = bulkMultiWeekdays.includes(item.dow);
-                            return (
-                              <button
-                                key={item.dow}
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={() =>
-                                  setBulkMultiWeekdays((prev) =>
-                                    prev.includes(item.dow)
-                                      ? prev.filter((d) => d !== item.dow)
-                                      : [...prev, item.dow]
-                                  )
-                                }
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                                  selected
-                                    ? "bg-[#005445] text-[#E5F76D] border-[#005445]"
-                                    : "bg-background text-foreground border-border hover:bg-muted"
-                                }`}
-                              >
-                                {item.short}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-                      {bulkTripMode === "one_day" && (
-                        <div className="space-y-1">
-                          <Label className="text-xs">Weekday</Label>
-                          <Select value={bulkWeekday} onValueChange={setBulkWeekday}>
-                            <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((day) => (
-                                <SelectItem key={day} value={day}>{day}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      )}
-                      <div className="space-y-1">
-                        <Label className="text-xs">From Date</Label>
-                        <DatePickerPopover
-                          value={bulkFromDate}
-                          onChange={setBulkFromDate}
-                          minDate={new Date()}
-                          placeholder="Select start"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">To Date</Label>
-                        <DatePickerPopover
-                          value={bulkToDate}
-                          onChange={setBulkToDate}
-                          minDate={bulkFromDate ? new Date(`${bulkFromDate}T00:00:00`) : new Date()}
-                          placeholder="Select end"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Seats / Date</Label>
-                        <Input
-                          type="text"
-                          inputMode="numeric"
-                          placeholder={String(maxMembers)}
-                          className="h-10"
-                          value={bulkSeatsPerDate}
-                          onChange={(e) => {
-                            const cleaned = e.target.value.replace(/\D/g, "");
-                            if (!cleaned) {
-                              setBulkSeatsPerDate("");
-                              return;
-                            }
-                            const capped = Math.min(Math.max(1, maxMembers), Number(cleaned));
-                            setBulkSeatsPerDate(String(capped));
-                          }}
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        className={`h-10 bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-semibold ${
-                          bulkTripMode === "multi_day" ? "sm:col-span-2 lg:col-span-2" : ""
-                        }`}
-                        onClick={() => {
-                          if (!bulkFromDate || !bulkToDate) {
-                            toast.error("Please select From Date and To Date.");
-                            return;
-                          }
-                          const parsedBulkSeats = bulkSeatsPerDate.trim()
-                            ? Math.max(1, Number(bulkSeatsPerDate) || 1)
-                            : Math.max(1, Number(maxMembers) || 4);
-                          if (bulkTripMode === "multi_day" && bulkMultiWeekdays.length === 0) {
-                            toast.error("Please select at least one weekday for Multi-Day Trip.");
-                            return;
-                          }
-                          const weekdayMap: Record<string, number> = {
-                            Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6,
-                          };
-                          const weekdaysToUse =
-                            bulkTripMode === "one_day"
-                              ? [weekdayMap[bulkWeekday] ?? 0]
-                              : bulkMultiWeekdays;
-                          const bundles = generateBulkDepartureBundles({
-                            mode: bulkTripMode,
-                            weekdays: weekdaysToUse,
-                            fromDate: bulkFromDate,
-                            toDate: bulkToDate,
-                          });
-                          if (bundles.length === 0) {
-                            toast.info("No matching departure dates found in that range.");
-                            return;
-                          }
-                          const existingSet = new Set(scheduledDeps.map((d) => d.date));
-                          const generated = bundles
-                            .filter((b) => !existingSet.has(b.departureDate))
-                            .map((b) => ({
-                              id: `sd-${b.departureDate}-${Math.random().toString(36).slice(2, 6)}`,
-                              date: b.departureDate,
-                              returnDate: b.returnDate,
-                              seats: parsedBulkSeats,
-                              booked: 0,
-                              status: "Open" as const,
-                            }));
-                          if (generated.length === 0) {
-                            toast.info("All matching dates in that range are already scheduled.");
-                            return;
-                          }
-                          const merged = [...scheduledDeps, ...generated].sort((a, b) => a.date.localeCompare(b.date));
-                          setScheduledDeps(merged);
-                          if (bulkTripMode === "one_day") {
-                            setTripScope("day_trip");
-                            setDepartureDate(merged[0].date);
-                            setReturnDate(merged[0].date);
-                            toast.success(`Added ${generated.length} one-day departure(s)!`);
-                          } else {
-                            setTripScope("outstation");
-                            setDepartureDate(merged[0].date);
-                            setReturnDate(merged[0].returnDate || merged[0].date);
-                            toast.success(
-                              `Added ${generated.length} multi-day departure bundle(s) (${bundles[0].days}D/${Math.max(0, bundles[0].days - 1)}N)!`
-                            );
-                          }
-                        }}
-                      >
-                        <Plus className="h-4 w-4 mr-1.5" /> Bulk Add
-                      </Button>
-                    </div>
-                  </div>
 
                   {/* Tag - 2: Scheduled Departures */}
                   <div className="rounded-xl border border-border bg-card p-4 space-y-3">
@@ -2978,12 +2814,31 @@ export default function AdminFlocks() {
                             Save Departures
                           </Button>
                         )}
-                        <div className="w-[170px]">
+                        <div className="w-[150px]">
                           <DatePickerPopover
                             value={quickDepDate}
-                            onChange={setQuickDepDate}
+                            onChange={(val) => {
+                              setQuickDepDate(val);
+                              const activePreset = cabPackages.find((p) => p.slug === selectedCabPresetSlug);
+                              const dur = Math.max(1, Number(activePreset?.duration_days) || Number(tripDays) || 1);
+                              if (val) {
+                                const dt = new Date(`${val}T00:00:00`);
+                                dt.setDate(dt.getDate() + Math.max(0, dur - 1));
+                                setQuickDepReturnDate(
+                                  `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`
+                                );
+                              }
+                            }}
                             minDate={new Date()}
-                            placeholder="Select date"
+                            placeholder="From date"
+                          />
+                        </div>
+                        <div className="w-[150px]">
+                          <DatePickerPopover
+                            value={quickDepReturnDate}
+                            onChange={setQuickDepReturnDate}
+                            minDate={quickDepDate ? new Date(`${quickDepDate}T00:00:00`) : new Date()}
+                            placeholder="To date"
                           />
                         </div>
                         <Input
@@ -3008,9 +2863,12 @@ export default function AdminFlocks() {
                           className="h-10 font-semibold"
                           onClick={() => {
                             if (!quickDepDate) {
-                              toast.error("Please select a date.");
+                              toast.error("Please select a From date.");
                               return;
                             }
+                            const effectiveRet = quickDepReturnDate && quickDepReturnDate >= quickDepDate
+                              ? quickDepReturnDate
+                              : quickDepDate;
                             const parsedQuickSeats = quickDepSeats.trim()
                               ? Math.max(1, Number(quickDepSeats) || 1)
                               : Math.max(1, Number(maxMembers) || 4);
@@ -3023,6 +2881,7 @@ export default function AdminFlocks() {
                               {
                                 id: `sd-${quickDepDate}-${Date.now()}`,
                                 date: quickDepDate,
+                                returnDate: effectiveRet,
                                 seats: parsedQuickSeats,
                                 booked: 0,
                                 status: "Open" as const,
@@ -3031,9 +2890,10 @@ export default function AdminFlocks() {
                             setScheduledDeps(next);
                             if (!departureDate) {
                               setDepartureDate(quickDepDate);
-                              if (!returnDate) setReturnDate(quickDepDate);
+                              setReturnDate(effectiveRet);
                             }
                             setQuickDepDate("");
+                            setQuickDepReturnDate("");
                           }}
                         >
                           <Plus className="h-4 w-4 mr-1" /> Add Date
@@ -3074,21 +2934,33 @@ export default function AdminFlocks() {
                               }
                             />
                             <div className="flex flex-wrap items-center gap-2">
-                              <div className="w-[170px]">
+                              <div className="w-[150px]">
                                 <DatePickerPopover
                                   value={row.date}
                                   onChange={(newD) =>
                                     setScheduledDeps((prev) =>
                                       prev
-                                        .map((x) => (x.id === row.id ? { ...x, date: newD } : x))
+                                        .map((x) => (x.id === row.id ? { ...x, date: newD, returnDate: x.returnDate && x.returnDate >= newD ? x.returnDate : newD } : x))
                                         .sort((a, b) => a.date.localeCompare(b.date))
+                                    )
+                                  }
+                                />
+                              </div>
+                              <span className="text-muted-foreground">→</span>
+                              <div className="w-[150px]">
+                                <DatePickerPopover
+                                  value={row.returnDate || row.date}
+                                  minDate={new Date(`${row.date}T00:00:00`)}
+                                  onChange={(newR) =>
+                                    setScheduledDeps((prev) =>
+                                      prev.map((x) => (x.id === row.id ? { ...x, returnDate: newR } : x))
                                     )
                                   }
                                 />
                               </div>
                               {row.returnDate && row.returnDate !== row.date && (
                                 <Badge variant="outline" className="text-[11px] bg-[#005445]/5 text-[#005445] border-[#005445]/25">
-                                  → {row.returnDate} ({Math.max(1, computeTripDays(row.date, row.returnDate))}D)
+                                  {Math.max(1, computeTripDays(row.date, row.returnDate))}D
                                 </Badge>
                               )}
                             </div>
@@ -3166,6 +3038,233 @@ export default function AdminFlocks() {
                       </div>
                     )}
                   </div>
+
+                  {/* Tag - 1: Bulk Add Departure Dates */}
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h4 className="text-base font-bold text-[#005445] dark:text-foreground">
+                          Bulk Add Departure Dates
+                        </h4>
+                        <p className="text-xs text-muted-foreground">
+                          {bulkTripMode === "one_day"
+                            ? "One-Day Trip: schedule recurring single-day departures (itinerary auto-sets to 1 day)."
+                            : "Multi-Day Trip: pick one start day (e.g. Sat) and the remaining trip days are calculated automatically."}
+                        </p>
+                      </div>
+                      <div
+                        role="group"
+                        aria-label="Departure trip duration mode"
+                        className="inline-flex items-center gap-1 rounded-xl bg-muted/70 p-1 border border-border shrink-0"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setBulkTripMode("one_day")}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            bulkTripMode === "one_day"
+                              ? "bg-[#005445] text-[#E5F76D] shadow-xs"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          One-Day Trip
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBulkTripMode("multi_day")}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            bulkTripMode === "multi_day"
+                              ? "bg-[#005445] text-[#E5F76D] shadow-xs"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          Multi-Day Trip
+                        </button>
+                      </div>
+                    </div>
+
+                    {bulkTripMode === "multi_day" && (() => {
+                      const activePreset = cabPackages.find((p) => p.slug === selectedCabPresetSlug);
+                      const effectiveMultiDays = Math.max(
+                        2,
+                        Number(activePreset?.duration_days) || Number(tripDays) || 2
+                      );
+                      const startDow = bulkMultiWeekdays[0] ?? 6;
+                      const coveredDows = Array.from(
+                        { length: effectiveMultiDays },
+                        (_, idx) => (startDow + idx) % 7
+                      );
+                      const dowLabels: Record<number, string> = {
+                        0: "Sun", 1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat",
+                      };
+                      const endDow = coveredDows[coveredDows.length - 1];
+                      return (
+                        <div className="rounded-lg bg-muted/40 border border-border/80 p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Label className="text-xs font-semibold text-foreground">
+                              Select Start Weekday (Remaining days auto-configured)
+                            </Label>
+                            <span className="text-[11px] font-bold text-[#005445]">
+                              {dowLabels[startDow]} → {dowLabels[endDow]} ({effectiveMultiDays}D/{effectiveMultiDays - 1}N)
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { dow: 1, short: "Mon" },
+                              { dow: 2, short: "Tue" },
+                              { dow: 3, short: "Wed" },
+                              { dow: 4, short: "Thu" },
+                              { dow: 5, short: "Fri" },
+                              { dow: 6, short: "Sat" },
+                              { dow: 0, short: "Sun" },
+                            ].map((item) => {
+                              const isStart = item.dow === startDow;
+                              const isCovered = coveredDows.includes(item.dow);
+                              return (
+                                <button
+                                  key={item.dow}
+                                  type="button"
+                                  aria-pressed={isStart}
+                                  onClick={() => setBulkMultiWeekdays([item.dow])}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                                    isStart
+                                      ? "bg-[#005445] text-[#E5F76D] border-[#005445]"
+                                      : isCovered
+                                        ? "bg-[#E5F76D]/50 text-[#005445] border-[#005445]/40"
+                                        : "bg-background text-foreground border-border hover:bg-muted"
+                                  }`}
+                                >
+                                  {item.short}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                      {bulkTripMode === "one_day" && (
+                        <div className="space-y-1">
+                          <Label className="text-xs">Weekday</Label>
+                          <Select value={bulkWeekday} onValueChange={setBulkWeekday}>
+                            <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((day) => (
+                                <SelectItem key={day} value={day}>{day}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                      <div className="space-y-1">
+                        <Label className="text-xs">From Date</Label>
+                        <DatePickerPopover
+                          value={bulkFromDate}
+                          onChange={setBulkFromDate}
+                          minDate={new Date()}
+                          placeholder="Select start"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">To Date</Label>
+                        <DatePickerPopover
+                          value={bulkToDate}
+                          onChange={setBulkToDate}
+                          minDate={bulkFromDate ? new Date(`${bulkFromDate}T00:00:00`) : new Date()}
+                          placeholder="Select end"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Seats / Date</Label>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder={String(maxMembers)}
+                          className="h-10"
+                          value={bulkSeatsPerDate}
+                          onChange={(e) => {
+                            const cleaned = e.target.value.replace(/\D/g, "");
+                            if (!cleaned) {
+                              setBulkSeatsPerDate("");
+                              return;
+                            }
+                            const capped = Math.min(Math.max(1, maxMembers), Number(cleaned));
+                            setBulkSeatsPerDate(String(capped));
+                          }}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        className={`h-10 bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 font-semibold ${
+                          bulkTripMode === "multi_day" ? "sm:col-span-2 lg:col-span-2" : ""
+                        }`}
+                        onClick={() => {
+                          if (!bulkFromDate || !bulkToDate) {
+                            toast.error("Please select From Date and To Date.");
+                            return;
+                          }
+                          const parsedBulkSeats = bulkSeatsPerDate.trim()
+                            ? Math.max(1, Number(bulkSeatsPerDate) || 1)
+                            : Math.max(1, Number(maxMembers) || 4);
+                          const activePreset = cabPackages.find((p) => p.slug === selectedCabPresetSlug);
+                          const resolvedDurationDays = Math.max(
+                            1,
+                            Number(activePreset?.duration_days) || Number(tripDays) || 1
+                          );
+                          const weekdayMap: Record<string, number> = {
+                            Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6,
+                          };
+                          const weekdaysToUse =
+                            bulkTripMode === "one_day"
+                              ? [weekdayMap[bulkWeekday] ?? 0]
+                              : [bulkMultiWeekdays[0] ?? 6];
+                          const bundles = generateBulkDepartureBundles({
+                            mode: bulkTripMode,
+                            weekdays: weekdaysToUse,
+                            fromDate: bulkFromDate,
+                            toDate: bulkToDate,
+                            durationDays: bulkTripMode === "multi_day" ? Math.max(2, resolvedDurationDays) : 1,
+                          });
+                          if (bundles.length === 0) {
+                            toast.info("No matching departure dates found in that range.");
+                            return;
+                          }
+                          const existingSet = new Set(scheduledDeps.map((d) => d.date));
+                          const generated = bundles
+                            .filter((b) => !existingSet.has(b.departureDate))
+                            .map((b) => ({
+                              id: `sd-${b.departureDate}-${Math.random().toString(36).slice(2, 6)}`,
+                              date: b.departureDate,
+                              returnDate: b.returnDate,
+                              seats: parsedBulkSeats,
+                              booked: 0,
+                              status: "Open" as const,
+                            }));
+                          if (generated.length === 0) {
+                            toast.info("All matching dates in that range are already scheduled.");
+                            return;
+                          }
+                          const merged = [...scheduledDeps, ...generated].sort((a, b) => a.date.localeCompare(b.date));
+                          setScheduledDeps(merged);
+                          if (bulkTripMode === "one_day") {
+                            setTripScope("day_trip");
+                            setDepartureDate(merged[0].date);
+                            setReturnDate(merged[0].date);
+                            toast.success(`Added ${generated.length} one-day departure(s)!`);
+                          } else {
+                            setTripScope("outstation");
+                            setDepartureDate(merged[0].date);
+                            setReturnDate(merged[0].returnDate || merged[0].date);
+                            toast.success(
+                              `Added ${generated.length} multi-day departure bundle(s) (${bundles[0].days}D/${Math.max(0, bundles[0].days - 1)}N)!`
+                            );
+                          }
+                        }}
+                      >
+                        <Plus className="h-4 w-4 mr-1.5" /> Bulk Add
+                      </Button>
+                    </div>
+                  </div>
                 </div>
 
                 {/* 3. Itinerary */}
@@ -3217,7 +3316,7 @@ export default function AdminFlocks() {
                       if (patch.vehicleTierCosts !== undefined) setVehicleTierCosts(patch.vehicleTierCosts);
                       if (patch.coverImage && !coverImage) setCoverImage(patch.coverImage);
                       if (patch.itinerary && patch.itinerary.length > 0) setItinerary(patch.itinerary);
-                      if (showToast) toast.success("Circuit, Ola Maps route & cab fare synced to Flock!");
+                      if (showToast) toast.success("Circuit, Ola Maps route & cab fare synced to Troop!");
                     }}
                   />
                 </div>
@@ -3687,7 +3786,7 @@ export default function AdminFlocks() {
                     </div>
                   ) : (
                     <p className="text-[11px] text-muted-foreground pt-2 border-t border-border/60">
-                      Miscellaneous options (Entry Tickets &amp; Activities) can be enabled in Flock Settings.
+                      Miscellaneous options (Entry Tickets &amp; Activities) can be enabled in Troop Settings.
                     </p>
                   )}
                 </div>
@@ -3704,7 +3803,7 @@ export default function AdminFlocks() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-extrabold text-[#005445]">
-                          {title.trim() || "Untitled Flock"}
+                          {title.trim() || "Untitled Troop"}
                         </h3>
                         <Badge variant="outline" className="capitalize">{tripScope.replace("_", " ")}</Badge>
                         {womenOnly && <Badge className="bg-pink-600 text-white">Women Only</Badge>}
@@ -3729,7 +3828,7 @@ export default function AdminFlocks() {
                           </span>
                         </div>
                         <div>
-                          <span className="text-muted-foreground block">Flock Size &amp; Pax</span>
+                          <span className="text-muted-foreground block">Troop Size &amp; Pax</span>
                           <span className="font-semibold">
                             {flockType === "led" ? "Large Group" : "Small Group"} ({minMembers}–{maxMembers} pax)
                           </span>
@@ -3919,91 +4018,122 @@ export default function AdminFlocks() {
                     </div>
 
                     {/* 4. Budget Breakdown Card */}
-                    <div className="rounded-xl border bg-background p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="font-bold text-[#005445] text-sm">
-                          Budget Breakdown (Per-Person by Group Size)
-                        </h4>
-                        <span className="text-[11px] text-muted-foreground">
-                          Scales as members join ({minMembers} to {maxMembers} pax)
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-2 text-[11px] font-semibold text-muted-foreground border-b pb-1.5">
-                        <span>Component</span>
-                        <span className="text-right">Total Cost</span>
-                        <span className="text-right">At {minMembers} Pax</span>
-                        <span className="text-right">At {maxMembers} Pax</span>
-                      </div>
-                      {vehicleIncluded && (
-                        <div className="grid grid-cols-4 gap-2 text-xs">
-                          <span className="font-medium">Cab / Vehicle</span>
-                          <span className="text-right font-semibold">{formatINR(effectiveVehicleCost)}</span>
-                          <span className="text-right">{formatINR(Math.round(effectiveVehicleCost / Math.max(1, minMembers)))}/pax</span>
-                          <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(effectiveVehicleCost / Math.max(1, maxMembers)))}/pax</span>
-                        </div>
-                      )}
-                      {globalIncludeStay && stayIncluded && (
-                        <div className="grid grid-cols-4 gap-2 text-xs">
-                          <span className="font-medium">Stay</span>
-                          <span className="text-right font-semibold">{formatINR(effectiveStayCost)}</span>
-                          <span className="text-right">{formatINR(Math.round(effectiveStayCost / Math.max(1, minMembers)))}/pax</span>
-                          <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(effectiveStayCost / Math.max(1, maxMembers)))}/pax</span>
-                        </div>
-                      )}
-                      {globalMiscEntryTickets && entryTicketsIncluded && effectiveEntryTicketsCost > 0 && (
-                        <div className="grid grid-cols-4 gap-2 text-xs">
-                          <span className="font-medium truncate">
-                            Entry Tickets ({entryTicketItems.filter((x) => x.name.trim()).map((x) => x.name.trim()).join(", ") || "Misc"})
-                          </span>
-                          <span className="text-right font-semibold">{formatINR(effectiveEntryTicketsCost)}</span>
-                          <span className="text-right">{formatINR(Math.round(effectiveEntryTicketsCost / Math.max(1, minMembers)))}/pax</span>
-                          <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(effectiveEntryTicketsCost / Math.max(1, maxMembers)))}/pax</span>
-                        </div>
-                      )}
-                      {globalMiscActivities && activitiesIncluded && effectiveActivitiesCost > 0 && (
-                        <div className="grid grid-cols-4 gap-2 text-xs">
-                          <span className="font-medium truncate">
-                            Activities ({activityItems.filter((x) => x.name.trim()).map((x) => x.name.trim()).join(", ") || "Misc"})
-                          </span>
-                          <span className="text-right font-semibold">{formatINR(effectiveActivitiesCost)}</span>
-                          <span className="text-right">{formatINR(Math.round(effectiveActivitiesCost / Math.max(1, minMembers)))}/pax</span>
-                          <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(effectiveActivitiesCost / Math.max(1, maxMembers)))}/pax</span>
-                        </div>
-                      )}
-                      <div className="grid grid-cols-4 gap-2 text-xs font-extrabold text-[#005445] border-t pt-2">
-                        <span>Total Pool</span>
-                        <span className="text-right">{formatINR(effectiveVehicleCost + effectiveStayCost + effectiveMiscCost)}</span>
-                        <span className="text-right">
-                          {formatINR(Math.round((effectiveVehicleCost + effectiveStayCost + effectiveMiscCost) / Math.max(1, minMembers)))}/pax
-                        </span>
-                        <span className="text-right">
-                          {formatINR(Math.round((effectiveVehicleCost + effectiveStayCost + effectiveMiscCost) / Math.max(1, maxMembers)))}/pax
-                        </span>
-                      </div>
-
-                      {/* Exact Per-Person Split for Every Group Size (minMembers to maxMembers) */}
-                      <div className="pt-2 border-t border-border/60 space-y-1.5">
-                        <span className="text-[11px] font-semibold text-muted-foreground block">
-                          Equal Split by Joined Group Size (Total Pool ÷ Members)
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          {Array.from(
-                            { length: Math.max(1, Number(maxMembers) - Number(minMembers) + 1) },
-                            (_, i) => Number(minMembers) + i
-                          ).map((n) => (
-                            <div
-                              key={n}
-                              className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-[11px]"
-                            >
-                              <span className="text-muted-foreground">{n} Members: </span>
-                              <strong className="text-[#005445]">
-                                {formatINR(Math.round((effectiveVehicleCost + effectiveStayCost + effectiveMiscCost) / n))}/pax
-                              </strong>
+                    {(() => {
+                      const isAutoDyn = Boolean(vehicleIncluded && vehicleTierCosts && maxMembers <= 7);
+                      const minVeh = isAutoDyn ? (vehicleTierCosts!.sedan || effectiveVehicleCost) : effectiveVehicleCost;
+                      const maxVeh = isAutoDyn
+                        ? (maxMembers >= 6 ? vehicleTierCosts!.suv : maxMembers >= 4 ? vehicleTierCosts!.muv : vehicleTierCosts!.sedan) || effectiveVehicleCost
+                        : effectiveVehicleCost;
+                      const minDiv = isAutoDyn ? 3 : Math.max(1, minMembers);
+                      const maxDiv = isAutoDyn ? (maxMembers >= 6 ? 7 : maxMembers >= 4 ? 5 : 3) : Math.max(1, maxMembers);
+                      const minPoolTotal = minVeh + effectiveStayCost + effectiveMiscCost;
+                      const maxPoolTotal = maxVeh + effectiveStayCost + effectiveMiscCost;
+                      return (
+                        <div className="rounded-xl border bg-background p-4 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="font-bold text-[#005445] text-sm">
+                              Budget Breakdown (Per-Person by Group Size)
+                            </h4>
+                            <span className="text-[11px] text-muted-foreground">
+                              {isAutoDyn
+                                ? "Sedan ≤3 · MUV ≤5 · SUV ≤7 (Auto)"
+                                : `Scales as members join (${minMembers} to ${maxMembers} pax)`}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-2 text-[11px] font-semibold text-muted-foreground border-b pb-1.5">
+                            <span>Component</span>
+                            <span className="text-right">Total Cost</span>
+                            <span className="text-right">At {minDiv} Pax</span>
+                            <span className="text-right">At {maxDiv} Pax</span>
+                          </div>
+                          {vehicleIncluded && (
+                            <div className="grid grid-cols-4 gap-2 text-xs">
+                              <span className="font-medium">Cab / Vehicle</span>
+                              <span className="text-right font-semibold">
+                                {isAutoDyn && minVeh !== maxVeh
+                                  ? `${formatINR(minVeh)} – ${formatINR(maxVeh)}`
+                                  : formatINR(effectiveVehicleCost)}
+                              </span>
+                              <span className="text-right">{formatINR(Math.round(minVeh / minDiv))}/pax</span>
+                              <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(maxVeh / maxDiv))}/pax</span>
                             </div>
-                          ))}
+                          )}
+                          {globalIncludeStay && stayIncluded && (
+                            <div className="grid grid-cols-4 gap-2 text-xs">
+                              <span className="font-medium">Stay</span>
+                              <span className="text-right font-semibold">{formatINR(effectiveStayCost)}</span>
+                              <span className="text-right">{formatINR(Math.round(effectiveStayCost / minDiv))}/pax</span>
+                              <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(effectiveStayCost / maxDiv))}/pax</span>
+                            </div>
+                          )}
+                          {globalMiscEntryTickets && entryTicketsIncluded && effectiveEntryTicketsCost > 0 && (
+                            <div className="grid grid-cols-4 gap-2 text-xs">
+                              <span className="font-medium truncate">
+                                Entry Tickets ({entryTicketItems.filter((x) => x.name.trim()).map((x) => x.name.trim()).join(", ") || "Misc"})
+                              </span>
+                              <span className="text-right font-semibold">{formatINR(effectiveEntryTicketsCost)}</span>
+                              <span className="text-right">{formatINR(Math.round(effectiveEntryTicketsCost / minDiv))}/pax</span>
+                              <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(effectiveEntryTicketsCost / maxDiv))}/pax</span>
+                            </div>
+                          )}
+                          {globalMiscActivities && activitiesIncluded && effectiveActivitiesCost > 0 && (
+                            <div className="grid grid-cols-4 gap-2 text-xs">
+                              <span className="font-medium truncate">
+                                Activities ({activityItems.filter((x) => x.name.trim()).map((x) => x.name.trim()).join(", ") || "Misc"})
+                              </span>
+                              <span className="text-right font-semibold">{formatINR(effectiveActivitiesCost)}</span>
+                              <span className="text-right">{formatINR(Math.round(effectiveActivitiesCost / minDiv))}/pax</span>
+                              <span className="text-right text-emerald-700 font-semibold">{formatINR(Math.round(effectiveActivitiesCost / maxDiv))}/pax</span>
+                            </div>
+                          )}
+                          <div className="grid grid-cols-4 gap-2 text-xs font-extrabold text-[#005445] border-t pt-2">
+                            <span>Total Pool</span>
+                            <span className="text-right">
+                              {isAutoDyn && minPoolTotal !== maxPoolTotal
+                                ? `${formatINR(minPoolTotal)} – ${formatINR(maxPoolTotal)}`
+                                : formatINR(minPoolTotal)}
+                            </span>
+                            <span className="text-right">
+                              {formatINR(Math.round(minPoolTotal / minDiv))}/pax
+                            </span>
+                            <span className="text-right">
+                              {formatINR(Math.round(maxPoolTotal / maxDiv))}/pax
+                            </span>
+                          </div>
+
+                          {/* Exact Per-Person Split for Every Group Size (minMembers to maxMembers) */}
+                          <div className="pt-2 border-t border-border/60 space-y-1.5">
+                            <span className="text-[11px] font-semibold text-muted-foreground block">
+                              Equal Split by Joined Group Size (Total Pool ÷ Tier Capacity)
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                              {Array.from(
+                                { length: Math.max(1, Number(maxMembers) - Number(minMembers) + 1) },
+                                (_, i) => Number(minMembers) + i
+                              ).map((n) => {
+                                const tierVeh = isAutoDyn
+                                  ? (n <= 3 ? vehicleTierCosts!.sedan : n <= 5 ? vehicleTierCosts!.muv : vehicleTierCosts!.suv) || effectiveVehicleCost
+                                  : effectiveVehicleCost;
+                                const tierDiv = isAutoDyn ? (n <= 3 ? 3 : n <= 5 ? 5 : 7) : n;
+                                return (
+                                  <div
+                                    key={n}
+                                    className="rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-[11px]"
+                                  >
+                                    <span className="text-muted-foreground">
+                                      {n} Members{isAutoDyn ? ` (${n <= 3 ? "Sedan" : n <= 5 ? "MUV" : "SUV"})` : ""}:{" "}
+                                    </span>
+                                    <strong className="text-[#005445]">
+                                      {formatINR(Math.round((tierVeh + effectiveStayCost + effectiveMiscCost) / tierDiv))}/pax
+                                    </strong>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
+                      );
+                    })()}
 
                     {/* Dynamic Pricing Note Box */}
                     <div className="rounded-xl border border-[#005445]/25 bg-[#005445]/5 p-3.5 flex items-start gap-2.5 text-xs">
@@ -4011,7 +4141,7 @@ export default function AdminFlocks() {
                       <div>
                         <span className="font-bold text-[#005445]">Note: </span>
                         <span className="text-muted-foreground">
-                          As the number of persons increases in this flock, the per-person price changes dynamically — more members joining lowers the cost per person.
+                          As the number of persons increases in this troop, the per-person price changes dynamically — more members joining lowers the cost per person.
                         </span>
                       </div>
                     </div>
@@ -4099,7 +4229,7 @@ export default function AdminFlocks() {
                         className="bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90"
                       >
                         {creatingFlock ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
-                        {editingFlockId ? "Update Flock" : "Publish Flock"}
+                        {editingFlockId ? "Update Troop" : "Publish Troop"}
                       </Button>
                     )}
                   </div>
@@ -4115,7 +4245,7 @@ export default function AdminFlocks() {
           <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
             {/* Header + Filter Pills */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-border">
-              <h2 className="text-lg font-bold text-[#005445] dark:text-foreground">Manage Flocks</h2>
+              <h2 className="text-lg font-bold text-[#005445] dark:text-foreground">Manage Troops</h2>
               <div className="flex flex-wrap items-center gap-2">
                 {(
                   [
@@ -4161,7 +4291,7 @@ export default function AdminFlocks() {
                       return true;
                     })
                     .map((f) => {
-                      const previewPath = `/flocks/${f.id}`;
+                      const previewPath = `/troops/${f.id}`;
                       const joinedCnt = members.filter(
                         (m) =>
                           m.flock_id === f.id &&
@@ -4357,7 +4487,7 @@ export default function AdminFlocks() {
               ).filter(Boolean).sort();
 
               if (!targetFlockId || datesToCreate.length === 0) {
-                toast.error("Please select a Flock and at least one Departure Date.");
+                toast.error("Please select a Troop and at least one Departure Date.");
                 return;
               }
               const targetFlock = flocks.find((f) => f.id === targetFlockId);
@@ -4465,7 +4595,7 @@ export default function AdminFlocks() {
 
             const handleDeleteDeparture = async (dep: FlockDeparture) => {
               if (dep.id.startsWith("primary-")) {
-                toast.info("Primary flock departure is synced from the main Flock record.");
+                toast.info("Primary flock departure is synced from the main Troop record.");
                 return;
               }
               await flockDb.from("flock_departures").delete().eq("id", dep.id);
@@ -4499,16 +4629,16 @@ export default function AdminFlocks() {
                       Departure Management ({filteredDepartures.length})
                     </h2>
                     <p className="text-xs text-muted-foreground">
-                      Manage independent departures, capacities, vehicle allocations, pricing, and statuses per Flock.
+                      Manage independent departures, capacities, vehicle allocations, pricing, and statuses per Troop.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Select value={departureFlockFilter} onValueChange={setDepartureFlockFilter}>
                       <SelectTrigger className="w-[210px] h-9 text-xs">
-                        <SelectValue placeholder="Filter by Flock" />
+                        <SelectValue placeholder="Filter by Troop" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All Flocks ({allDepartures.length})</SelectItem>
+                        <SelectItem value="all">All Troops ({allDepartures.length})</SelectItem>
                         {flocks.map((f) => (
                           <SelectItem key={f.id} value={f.id}>
                             {f.title}
@@ -4542,7 +4672,7 @@ export default function AdminFlocks() {
                   <div className="p-4 bg-muted/30 border-b border-border space-y-3 text-xs">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       <div className="space-y-1">
-                        <Label className="text-xs">Flock / Itinerary *</Label>
+                        <Label className="text-xs">Troop / Itinerary *</Label>
                         <Select
                           value={newDepFlockId}
                           onValueChange={(val) => {
@@ -4555,7 +4685,7 @@ export default function AdminFlocks() {
                             }
                           }}
                         >
-                          <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Select Flock" /></SelectTrigger>
+                          <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Select Troop" /></SelectTrigger>
                           <SelectContent>
                             {flocks.map((f) => (
                               <SelectItem key={f.id} value={f.id}>{f.title}</SelectItem>
@@ -4682,7 +4812,7 @@ export default function AdminFlocks() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-                        <th className="py-3 px-5">Flock / Itinerary</th>
+                        <th className="py-3 px-5">Troop / Itinerary</th>
                         <th className="py-3 px-4">Departure</th>
                         <th className="py-3 px-4">Joined</th>
                         <th className="py-3 px-4">Capacity</th>
@@ -4710,7 +4840,7 @@ export default function AdminFlocks() {
                           <tr key={dep.id} className="hover:bg-muted/30 transition-colors">
                             <td className="py-3.5 px-5 max-w-[220px]">
                               <p className="font-semibold text-foreground line-clamp-1">
-                                {fl?.title || "Flock"}
+                                {fl?.title || "Troop"}
                               </p>
                               <span className="text-[11px] font-mono text-muted-foreground">
                                 ID: {dep.id.replace("primary-", "").slice(0, 8)}
@@ -4780,7 +4910,7 @@ export default function AdminFlocks() {
           })()}
         </TabsContent>
 
-        {/* ── TAB 2: PROPOSALS (Minimal Table like Manage Flocks) ────────────── */}
+        {/* ── TAB 2: PROPOSALS (Minimal Table like Manage Troops) ────────────── */}
         <TabsContent value="proposals">
           <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
             {/* Header + Filter Pills */}
@@ -4900,7 +5030,7 @@ export default function AdminFlocks() {
                                     {launchingProposalId === p.id ? (
                                       <Loader2 className="h-3 w-3 mr-1 animate-spin" />
                                     ) : null}
-                                    Approve Flock
+                                    Approve Troop
                                   </Button>
                                   <Button
                                     size="sm"
@@ -5099,7 +5229,7 @@ export default function AdminFlocks() {
               {locks.filter((l) => l.status === "requested").map((lk) => (
                 <div key={lk.id} className="p-3 rounded-xl border border-amber-200 bg-amber-50/50 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <span>
-                    Lock Request for Flock <strong>{lk.flock_id.slice(0, 8)}</strong> by Organizer <strong>{lk.organizer_user_id.slice(0, 8)}</strong>
+                    Lock Request for Troop <strong>{lk.flock_id.slice(0, 8)}</strong> by Organizer <strong>{lk.organizer_user_id.slice(0, 8)}</strong>
                   </span>
                   <div className="flex gap-2">
                     <Button size="sm" className="bg-[#005445] text-[#E5F76D]" onClick={() => handleLockDecision(lk, true)}>
@@ -5121,7 +5251,7 @@ export default function AdminFlocks() {
                 .map((lk) => (
                   <div key={`wd-${lk.id}`} className="p-3 rounded-xl border border-orange-200 bg-orange-50/50 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <span>
-                      Withdrawn Lock for Flock <strong>{lk.flock_id.slice(0, 8)}</strong> by Organizer <strong>{lk.organizer_user_id.slice(0, 8)}</strong>
+                      Withdrawn Lock for Troop <strong>{lk.flock_id.slice(0, 8)}</strong> by Organizer <strong>{lk.organizer_user_id.slice(0, 8)}</strong>
                       {lk.handover_notes ? ` · "${lk.handover_notes}"` : ""}
                     </span>
                     <Button
@@ -5137,7 +5267,7 @@ export default function AdminFlocks() {
                               organizer_locked_at: null,
                             })
                             .eq("id", lk.flock_id);
-                          toast.success("Flock organizer marked unassigned");
+                          toast.success("Troop organizer marked unassigned");
                           await loadAll();
                         })();
                       }}
@@ -5166,7 +5296,7 @@ export default function AdminFlocks() {
                 pendingRefundMembers.map((m) => (
                   <div key={m.id} className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div>
-                      <p className="font-bold">Member {m.user_id.slice(0, 8)} · Flock {m.flock_id.slice(0, 8)}</p>
+                      <p className="font-bold">Member {m.user_id.slice(0, 8)} · Troop {m.flock_id.slice(0, 8)}</p>
                       <p className="text-muted-foreground">
                         Paid {formatINR(m.amount_paid)} ·
                         {m.tier_drop_refund_status === "pending" && ` Tier-drop refund: ${formatINR(m.tier_drop_refund_amount)}`}
@@ -5239,7 +5369,7 @@ export default function AdminFlocks() {
                 <BedDouble className="h-4 w-4 text-[#005445]" /> Stay &amp; Miscellaneous
               </CardTitle>
               <CardDescription className="text-xs">
-                Manage Stay availability separately for Admin Flocks and User Proposals, plus Miscellaneous inclusions (Entry Tickets &amp; Activities).
+                Manage Stay availability separately for Admin Troops and User Proposals, plus Miscellaneous inclusions (Entry Tickets &amp; Activities).
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -5248,7 +5378,7 @@ export default function AdminFlocks() {
                 <div className="space-y-0.5 pr-4">
                   <Label className="text-sm font-semibold">Include Stay</Label>
                   <p className="text-xs text-muted-foreground">
-                    Enable or disable Stay &amp; Private Room options across both Admin Flocks and User Proposals.
+                    Enable or disable Stay &amp; Private Room options across both Admin Troops and User Proposals.
                   </p>
                 </div>
                 <Switch
@@ -5275,7 +5405,7 @@ export default function AdminFlocks() {
                 <div className="space-y-0.5 pr-4">
                   <Label className="text-sm font-semibold">Miscellaneous — Entry Tickets</Label>
                   <p className="text-xs text-muted-foreground">
-                    Enable Entry Tickets across both Admin Flocks and User Proposals.
+                    Enable Entry Tickets across both Admin Troops and User Proposals.
                   </p>
                 </div>
                 <Switch
@@ -5296,7 +5426,7 @@ export default function AdminFlocks() {
                 <div className="space-y-0.5 pr-4">
                   <Label className="text-sm font-semibold">Miscellaneous — Activities</Label>
                   <p className="text-xs text-muted-foreground">
-                    Enable Activities across both Admin Flocks and User Proposals.
+                    Enable Activities across both Admin Troops and User Proposals.
                   </p>
                 </div>
                 <Switch
@@ -5541,7 +5671,7 @@ export default function AdminFlocks() {
                   <Input type="number" value={settings.refund_under_7_days_pct} onChange={(e) => setSettings((s) => ({ ...s, refund_under_7_days_pct: Number(e.target.value) }))} />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px]">Max Active Flocks</Label>
+                  <Label className="text-[11px]">Max Active Troops</Label>
                   <Input type="number" value={settings.max_active_flocks_per_explorer} onChange={(e) => setSettings((s) => ({ ...s, max_active_flocks_per_explorer: Number(e.target.value) }))} />
                 </div>
                 <div className="space-y-1">
@@ -5556,7 +5686,7 @@ export default function AdminFlocks() {
 
               <Button type="button" disabled={savingSettings || schemaMissing} onClick={handleSaveSettings} className="bg-[#005445] text-[#E5F76D]">
                 {savingSettings ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
-                Save Flock Settings
+                Save Troop Settings
               </Button>
             </CardContent>
           </Card>
@@ -5673,9 +5803,9 @@ export default function AdminFlocks() {
                 </DialogHeader>
 
                 <div className="space-y-5 text-xs">
-                  {/* About This Flock */}
+                  {/* About This Troop */}
                   <div className="rounded-xl border p-4 space-y-4">
-                    <h3 className="text-sm font-bold text-[#005445]">About This Flock</h3>
+                    <h3 className="text-sm font-bold text-[#005445]">About This Troop</h3>
                     <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
                       {proposalDescription || "No description provided."}
                     </p>
@@ -5875,7 +6005,7 @@ export default function AdminFlocks() {
                         ) : (
                           <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
                         )}
-                        Approve &amp; Launch Flock
+                        Approve &amp; Launch Troop
                       </Button>
                     </>
                   )}

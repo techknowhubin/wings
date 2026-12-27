@@ -1718,7 +1718,7 @@ const Auth = () => {
                 : emailOtpSent
                   ? "Enter the 6-digit code or click the link in your email."
                 : emailPhase === 'enter' || emailPhase === 'checking'
-                  ? "Enter your email for a 6-digit OTP or magic link."
+                  ? "Enter your email address to continue."
                   : emailPhase === 'login'
                     ? (emailVerifiedExists === true
                         ? "Your account was found. Please enter your password."
@@ -2031,8 +2031,8 @@ const Auth = () => {
                   {renderOtpFallbacks('email')}
                 </div>
               ) : emailPhase === 'enter' || emailPhase === 'checking' ? (
-                /* ── PHASE 1: email entry (OTP / Magic Link primary) ── */
-                <form onSubmit={handleSendEmailOtp} className="space-y-3">
+                /* ── PHASE 1: email entry (Password flow primary) ── */
+                <form onSubmit={handleEmailContinue} className="space-y-3">
                   <div>
                     <label htmlFor="auth-email" className="block text-[10px] font-bold tracking-wider uppercase text-[#115f10]/85 mb-1 pl-1">
                       Email Address
@@ -2055,13 +2055,13 @@ const Auth = () => {
                   {formErrors.email && <p className="text-[11px] text-red-500">{formErrors.email}</p>}
                   <button
                     type="submit"
-                    disabled={loading || !email.trim()}
+                    disabled={loading || emailPhase === 'checking' || !email.trim()}
                     className="auth-btn auth-btn-primary flex items-center justify-center gap-2"
                   >
-                    {loading ? (
+                    {loading || emailPhase === 'checking' ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Sending OTP…</span>
+                        <span>Checking…</span>
                       </>
                     ) : (
                       "Get Started"
@@ -2070,13 +2070,10 @@ const Auth = () => {
                   <p className="text-center">
                     <button
                       type="button"
-                      onClick={() => {
-                        const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
-                        handleEmailContinue(fakeEvent);
-                      }}
+                      onClick={(e) => handleSendEmailOtp(e as unknown as React.FormEvent)}
                       className="text-[11px] font-semibold text-[#fafafa]/90 hover:text-[#e5f76e] underline underline-offset-2 transition-colors"
                     >
-                      Prefer using a password?
+                      Prefer signing in with Email OTP?
                     </button>
                   </p>
                 </form>

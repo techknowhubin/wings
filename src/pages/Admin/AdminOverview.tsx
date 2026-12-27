@@ -285,11 +285,11 @@ export default function AdminOverview() {
               </CardContent>
             </Card>
           </Link>
-          <Link to="/admin/flocks" className="block group">
+          <Link to="/admin/troops" className="block group">
             <Card className="border-border/50 group-hover:border-[#005445]/40 transition-colors">
               <CardContent className="p-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">Flock Trips</p>
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">Wing Troops</p>
                   <p className="text-2xl font-black mt-0.5">{metrics?.activeFlocksCount ?? 0}</p>
                   <p className="text-[11px] text-muted-foreground">{metrics?.flockPaidSeatsCount ?? 0} paid seats</p>
                 </div>

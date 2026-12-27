@@ -95,7 +95,7 @@ export interface FlockCircuitSyncPayload {
   maxMembers?: number;
   vehicleCost?: number;
   vehicleType?: string;
-  vehicleTierCosts?: { sedan: number; muv: number; suv: number };
+  vehicleTierCosts?: { sedan: number; muv: number; suv: number; mode?: "fixed" | "dynamic" };
   coverImage?: string;
   itinerary?: Array<{ day: number; title: string; details: string }>;
 }
@@ -643,6 +643,7 @@ export default function FlockCabCircuitBuilder({
   );
   const [travellers, setTravellers] = useState<number>(() => Math.max(1, maxMembers || 4));
   const [selectedVehicle, setSelectedVehicle] = useState<PackageVehicleCategory>("Sedan");
+  const vehicleMode: "fixed" | "dynamic" = (maxMembers || travellers) <= 7 ? "dynamic" : "fixed";
   const [manualLegEdits, setManualLegEdits] = useState<Record<string, number | null>>({});
 
   // Add stop state
@@ -909,11 +910,11 @@ export default function FlockCabCircuitBuilder({
   }, [departureDate, returnDate]);
 
   // Auto-allocate single appropriate vehicle by group size:
-  // 3-4 pax -> Sedan (Dzire), 5-6 pax -> MUV (Ertiga), 7+ pax -> SUV (Innova)
+  // 1-3 pax -> Sedan (Dzire), 4-5 pax -> MUV (Ertiga), 6-7+ pax -> SUV (Innova)
   useEffect(() => {
-    if (travellers <= 4) {
+    if (travellers <= 3) {
       setSelectedVehicle("Sedan");
-    } else if (travellers <= 6) {
+    } else if (travellers <= 5) {
       setSelectedVehicle("SUV");
     } else {
       setSelectedVehicle("Premium SUV");
@@ -1429,8 +1430,9 @@ export default function FlockCabCircuitBuilder({
       sedan: vehicleComparisons.find((c) => c.meta.category === "Sedan")?.breakdown.totalFare ?? 0,
       muv: vehicleComparisons.find((c) => c.meta.category === "SUV")?.breakdown.totalFare ?? 0,
       suv: vehicleComparisons.find((c) => c.meta.category === "Premium SUV")?.breakdown.totalFare ?? 0,
+      mode: vehicleMode,
     }),
-    [vehicleComparisons]
+    [vehicleComparisons, vehicleMode]
   );
 
   const selectedBreakdown = useMemo(
@@ -1538,18 +1540,22 @@ export default function FlockCabCircuitBuilder({
   useEffect(() => {
     if (!selectedBreakdown || totalDistanceKm <= 0) return;
     const roundedKm = Math.round(totalDistanceKm);
-    const vehicleLabel = `${selectedBreakdown.vehiclesRequired} × ${selectedBreakdown.vehicleModel} (${selectedBreakdown.vehicleCategory})`;
+    const vehicleLabel =
+      vehicleMode === "dynamic"
+        ? "Dynamic (Sedan ≤3 / MUV ≤5 / SUV ≤7)"
+        : `${selectedBreakdown.vehiclesRequired} × ${selectedBreakdown.vehicleModel} (${selectedBreakdown.vehicleCategory})`;
     const itinSig = builtCircuitItinerary.map((d) => `${d.day}:${d.title}:${d.details}`).join("||");
-    const syncKey = `${roundedKm}::${selectedBreakdown.totalFare}::${vehicleLabel}::${itinSig}`;
+    const syncKey = `${roundedKm}::${selectedBreakdown.totalFare}::${vehicleLabel}::${vehicleMode}::${itinSig}`;
     if (lastSyncedFareKeyRef.current === syncKey) return;
     lastSyncedFareKeyRef.current = syncKey;
     onSync({
       distanceKm: roundedKm,
       vehicleCost: selectedBreakdown.totalFare,
       vehicleType: vehicleLabel,
+      vehicleTierCosts,
       itinerary: builtCircuitItinerary,
     });
-  }, [selectedBreakdown, totalDistanceKm, builtCircuitItinerary, onSync]);
+  }, [selectedBreakdown, totalDistanceKm, builtCircuitItinerary, onSync, vehicleMode, vehicleTierCosts]);
 
   const moveStop = (idx: number, dir: -1 | 1) => {
     setStops((prev) => {
@@ -1726,7 +1732,10 @@ export default function FlockCabCircuitBuilder({
         returnTime: to12hDisplay(customReturnTime || estimatedReturnInfo?.returnTime24 || "21:00"),
         maxMembers: Math.max(minMembers, travellers),
         vehicleCost: selectedBreakdown.totalFare,
-        vehicleType: `${selectedBreakdown.vehiclesRequired} × ${selectedBreakdown.vehicleModel} (${selectedBreakdown.vehicleCategory})`,
+        vehicleType:
+          vehicleMode === "dynamic"
+            ? "Dynamic (Sedan ≤3 / MUV ≤5 / SUV ≤7)"
+            : `${selectedBreakdown.vehiclesRequired} × ${selectedBreakdown.vehicleModel} (${selectedBreakdown.vehicleCategory})`,
         vehicleTierCosts,
         coverImage: stops[0]?.imageUrl || pkg?.image_url || undefined,
         itinerary: builtCircuitItinerary,
@@ -2822,65 +2831,77 @@ export default function FlockCabCircuitBuilder({
                   </div>
                 </div>
 
-                {/* Side-by-Side Car Cards */}
-                <div className="grid grid-cols-3 gap-2">
-                  {vehicleComparisons.map(({ meta, breakdown }) => {
-                    const active = selectedVehicle === meta.category;
-                    const fleetKey =
-                      meta.category === "Sedan"
-                        ? "Sedan"
-                        : meta.category === "SUV"
-                        ? "MUV"
-                        : "SUV";
-                    const fleetMeta = getCategoryModelMeta(cabFleetConfig, fleetKey);
-                    const seatCount = fleetMeta.seats.replace(/\s*Seats?/i, "") || String(meta.seats);
+                {/* Auto-Assigned Vehicle Tiers Preview (no manual selection needed when <= 7 pax) */}
+                <div className="space-y-1.5">
+                  {vehicleMode === "dynamic" && (
+                    <div className="flex items-center justify-between text-[11px] px-1">
+                      <span className="font-semibold text-[#005445] dark:text-[#E5F76D]">
+                        Auto-assigned by joined count (up to {maxMembers || travellers} pax)
+                      </span>
+                      <span className="text-muted-foreground">Sedan ≤3 · MUV ≤5 · SUV ≤7</span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-3 gap-2">
+                    {vehicleComparisons.map(({ meta, breakdown }) => {
+                      const active = vehicleMode === "fixed" && selectedVehicle === meta.category;
+                      const fleetKey =
+                        meta.category === "Sedan"
+                          ? "Sedan"
+                          : meta.category === "SUV"
+                          ? "MUV"
+                          : "SUV";
+                      const fleetMeta = getCategoryModelMeta(cabFleetConfig, fleetKey);
+                      const seatCount =
+                        meta.category === "Sedan" ? "3" : meta.category === "SUV" ? "5" : "7";
+                      return (
+                        <div
+                          key={meta.category}
+                          className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all ${
+                            active || vehicleMode === "dynamic"
+                              ? "bg-[#E5F76D]/25 dark:bg-[#005445]/25 border border-[#005445]/25"
+                              : "bg-slate-50 dark:bg-zinc-900/50 border border-slate-200/70 dark:border-white/10"
+                          }`}
+                        >
+                          <PackageTransparentCarImg
+                            src={fleetMeta.img}
+                            fallbackSrc={VEHICLE_IMAGES[meta.category]}
+                            alt={fleetMeta.name || meta.displayName}
+                            className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
+                          />
+                          <span className="text-sm sm:text-[15px] font-black text-foreground leading-tight">
+                            ₹{breakdown.totalFare.toLocaleString("en-IN")}
+                          </span>
+                          <span className="text-[11px] font-bold text-muted-foreground leading-tight mt-0.5 truncate w-full">
+                            {fleetKey} · up to {seatCount} pax
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {vehicleMode === "dynamic" && (() => {
+                    const effectiveMax = maxMembers || travellers || 7;
+                    const sedanPerPax = Math.round((vehicleTierCosts.sedan || 0) / 3);
+                    const maxTierDivisor = effectiveMax >= 6 ? 7 : effectiveMax >= 4 ? 5 : 3;
+                    const maxTierTotal =
+                      maxTierDivisor === 7
+                        ? vehicleTierCosts.suv
+                        : maxTierDivisor === 5
+                          ? vehicleTierCosts.muv
+                          : vehicleTierCosts.sedan;
+                    const maxTierPerPax = Math.round((maxTierTotal || 0) / maxTierDivisor);
+                    const minShare = Math.min(sedanPerPax, maxTierPerPax);
+                    const maxShare = Math.max(sedanPerPax, maxTierPerPax);
                     return (
-                      <button
-                        key={meta.category}
-                        type="button"
-                        onClick={() => {
-                          setSelectedVehicle(meta.category);
-                          onSync({
-                            vehicleCost: breakdown.totalFare,
-                            vehicleType: `${breakdown.vehiclesRequired} × ${breakdown.vehicleModel} (${breakdown.vehicleCategory})`,
-                            vehicleTierCosts,
-                          });
-                        }}
-                        className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all ${
-                          active
-                            ? "bg-[#E5F76D]/35 dark:bg-[#005445]/35 ring-1 ring-[#005445]/40 shadow-sm"
-                            : "bg-slate-50 hover:bg-slate-100 dark:bg-zinc-900/50 dark:hover:bg-zinc-800/70 border border-slate-200/70 dark:border-white/10"
-                        }`}
-                      >
-                        <PackageTransparentCarImg
-                          src={fleetMeta.img}
-                          fallbackSrc={VEHICLE_IMAGES[meta.category]}
-                          alt={fleetMeta.name || meta.displayName}
-                          className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
-                        />
-                        <span className="text-sm sm:text-[15px] font-black text-foreground leading-tight">
-                          ₹{breakdown.totalFare.toLocaleString("en-IN")}
+                      <div className="rounded-xl bg-[#005445]/5 border border-[#005445]/20 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-muted-foreground">
+                          Cab Share Range ({maxTierDivisor === 7 ? "SUV ÷ 7" : maxTierDivisor === 5 ? "MUV ÷ 5" : "Sedan ÷ 3"} to Sedan ÷ 3)
                         </span>
-                        <span className="text-[11px] font-bold text-muted-foreground leading-tight mt-0.5 truncate w-full">
-                          {fleetKey} · {seatCount}-seater
+                        <span className="font-black text-[#005445] dark:text-[#E5F76D] shrink-0">
+                          ₹{minShare.toLocaleString("en-IN")} – ₹{maxShare.toLocaleString("en-IN")} / person
                         </span>
-                        {fleetMeta.colorVariants.length > 0 && (
-                          <div
-                            className="flex items-center justify-center gap-1 mt-1.5"
-                            aria-label={`${fleetKey} available color variants`}
-                          >
-                            {fleetMeta.colorVariants.slice(0, 5).map((hex, idx) => (
-                              <span
-                                key={`${fleetKey}-color-${idx}`}
-                                className="h-2.5 w-2.5 rounded-full border border-black/15 dark:border-white/25 shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                                style={{ backgroundColor: hex }}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </button>
+                      </div>
                     );
-                  })}
+                  })()}
                 </div>
 
                 {selectedBreakdown.recommendExtraDay && (
@@ -3078,27 +3099,46 @@ export default function FlockCabCircuitBuilder({
                             <div className="flex items-center justify-between gap-2">
                               <div>
                                 <p className="text-[11px] font-bold">Total Fare</p>
-                                <p className="text-xs font-extrabold text-[#005445] dark:text-[#E5F76D]">
-                                  ₹{selectedBreakdown.perPersonFare.toLocaleString("en-IN")}/pax ({effectiveFarePax} pax)
-                                </p>
+                                {vehicleMode === "dynamic" ? (
+                                  <p className="text-xs font-extrabold text-[#005445] dark:text-[#E5F76D]">
+                                    ₹{Math.min(Math.round((vehicleTierCosts.sedan || 0) / 3), Math.round((vehicleTierCosts.suv || 0) / 7)).toLocaleString("en-IN")} – ₹{Math.max(Math.round((vehicleTierCosts.sedan || 0) / 3), Math.round((vehicleTierCosts.suv || 0) / 7)).toLocaleString("en-IN")}/pax
+                                  </p>
+                                ) : (
+                                  <p className="text-xs font-extrabold text-[#005445] dark:text-[#E5F76D]">
+                                    ₹{selectedBreakdown.perPersonFare.toLocaleString("en-IN")}/pax ({effectiveFarePax} pax)
+                                  </p>
+                                )}
                               </div>
-                              <p className="text-lg font-black text-[#005445] dark:text-[#E5F76D]">
-                                ₹{selectedBreakdown.totalFare.toLocaleString("en-IN")}
+                              <p className="text-base sm:text-lg font-black text-[#005445] dark:text-[#E5F76D] text-right">
+                                {vehicleMode === "dynamic"
+                                  ? `₹${Math.min(vehicleTierCosts.sedan || selectedBreakdown.totalFare, vehicleTierCosts.suv || selectedBreakdown.totalFare).toLocaleString("en-IN")} – ₹${Math.max(vehicleTierCosts.sedan || selectedBreakdown.totalFare, vehicleTierCosts.suv || selectedBreakdown.totalFare).toLocaleString("en-IN")}`
+                                  : `₹${selectedBreakdown.totalFare.toLocaleString("en-IN")}`}
                               </p>
                             </div>
                           </PopoverContent>
                         </div>
                       </Popover>
                     </div>
-                    <p className="text-xs sm:text-sm font-extrabold text-[#005445] dark:text-[#E5F76D] leading-tight mt-0.5">
-                      ₹{selectedBreakdown.perPersonFare.toLocaleString("en-IN")}/pax
-                      <span className="text-[11px] font-semibold text-muted-foreground ml-1">
-                        ({effectiveFarePax} pax)
-                      </span>
-                    </p>
+                    {vehicleMode === "dynamic" ? (
+                      <p className="text-xs sm:text-sm font-extrabold text-[#005445] dark:text-[#E5F76D] leading-tight mt-0.5">
+                        ₹{Math.min(Math.round((vehicleTierCosts.sedan || 0) / 3), Math.round((vehicleTierCosts.suv || 0) / 7)).toLocaleString("en-IN")} – ₹{Math.max(Math.round((vehicleTierCosts.sedan || 0) / 3), Math.round((vehicleTierCosts.suv || 0) / 7)).toLocaleString("en-IN")}/pax
+                        <span className="text-[11px] font-semibold text-muted-foreground ml-1">
+                          (Sedan ÷ 3 to SUV ÷ 7)
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="text-xs sm:text-sm font-extrabold text-[#005445] dark:text-[#E5F76D] leading-tight mt-0.5">
+                        ₹{selectedBreakdown.perPersonFare.toLocaleString("en-IN")}/pax
+                        <span className="text-[11px] font-semibold text-muted-foreground ml-1">
+                          ({effectiveFarePax} pax)
+                        </span>
+                      </p>
+                    )}
                   </div>
-                  <p className="text-xl font-black text-[#005445] dark:text-[#E5F76D]">
-                    ₹{selectedBreakdown.totalFare.toLocaleString("en-IN")}
+                  <p className="text-base sm:text-lg font-black text-[#005445] dark:text-[#E5F76D] text-right">
+                    {vehicleMode === "dynamic"
+                      ? `₹${Math.min(vehicleTierCosts.sedan || selectedBreakdown.totalFare, vehicleTierCosts.suv || selectedBreakdown.totalFare).toLocaleString("en-IN")} – ₹${Math.max(vehicleTierCosts.sedan || selectedBreakdown.totalFare, vehicleTierCosts.suv || selectedBreakdown.totalFare).toLocaleString("en-IN")}`
+                      : `₹${selectedBreakdown.totalFare.toLocaleString("en-IN")}`}
                   </p>
                 </div>
 

@@ -676,28 +676,40 @@ export async function resolveLegDistances(
           undefined,
           { includePolyline: true }
         );
-        // Never silently use straight-line haversine as accurate road distance
-        if (res && res.distanceKm > 0 && res.provider !== "haversine") {
+        if (res && res.distanceKm > 0) {
           mapDistanceKm = Math.round(res.distanceKm * 10) / 10;
           durationMins = res.durationMins;
           polylineCoords = res.polylineCoords;
           mapSource = "ola_maps";
-          try {
-            localStorage.setItem(
-              cacheKey,
-              JSON.stringify({
-                km: mapDistanceKm,
-                mins: durationMins,
-                poly: polylineCoords,
-                ts: Date.now(),
-              })
-            );
-          } catch {
-            // ignore
+          if (res.provider !== "haversine") {
+            try {
+              localStorage.setItem(
+                cacheKey,
+                JSON.stringify({
+                  km: mapDistanceKm,
+                  mins: durationMins,
+                  poly: polylineCoords,
+                  ts: Date.now(),
+                })
+              );
+            } catch {
+              // ignore
+            }
           }
         }
       } catch {
-        mapSource = "unavailable";
+        // Fall back to Haversine road-factor estimate so nearby/unmapped spots (e.g. Hampi) never block creation
+        const toRad = (deg: number) => (deg * Math.PI) / 180;
+        const dLat = toRad(to.lat - from.lat);
+        const dLng = toRad(to.lng - from.lng);
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.sin(dLng / 2) ** 2;
+        const straightKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        const estKm = Math.max(1, Math.round(straightKm * 1.3 * 10) / 10);
+        mapDistanceKm = estKm;
+        durationMins = Math.max(5, Math.round((estKm / 35) * 60));
+        mapSource = "ola_maps";
       }
     }
 

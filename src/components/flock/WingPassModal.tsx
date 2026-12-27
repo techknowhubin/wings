@@ -15,7 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ShieldCheck, Upload, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
-import { uploadImage } from "@/lib/r2-upload";
+import { uploadDocument, uploadImage } from "@/lib/r2-upload";
+import { formatWingPassId, getWingPassSettings } from "@/lib/wing-pass";
 import { flockDb, validateWingPassInput, type FlockWingPass } from "@/lib/flock";
 
 interface WingPassModalProps {
@@ -102,14 +103,20 @@ export function WingPassModal({
   const handleUpload = async (
     file: File,
     folder: string,
-    onDone: (url: string) => void,
-    setBusy: (b: boolean) => void
+    onDone: (val: string) => void,
+    setBusy: (b: boolean) => void,
+    isPrivateKycDoc = false
   ) => {
     setBusy(true);
     try {
-      const { publicUrl } = await uploadImage(file, folder);
-      onDone(publicUrl);
-      toast.success("Uploaded successfully");
+      if (isPrivateKycDoc) {
+        const { key } = await uploadDocument(file, folder);
+        onDone(key);
+      } else {
+        const { publicUrl } = await uploadImage(file, folder);
+        onDone(publicUrl);
+      }
+      toast.success("Uploaded to Cloudflare R2 successfully");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -132,7 +139,12 @@ export function WingPassModal({
       return;
     }
 
+    const wpSettings = getWingPassSettings();
     const normalizedDocUrl = govtIdDocUrl.trim() || null;
+    if (wpSettings.requireDocUpload && !normalizedDocUrl) {
+      toast.error("Please upload your Government ID document (stored securely in R2) to submit KYC.");
+      return;
+    }
     const identityChanged =
       !existingPass ||
       existingPass.full_name.trim() !== fullName.trim() ||
@@ -180,7 +192,7 @@ export function WingPassModal({
       toast.success(
         data.verification_status === "verified"
           ? "Wing Pass updated!"
-          : "Wing Pass submitted for Admin verification!"
+          : "KYC submitted for verification. Your XW-PASS will be issued once an admin verifies your documents."
       );
       onSubmitted(data);
       onOpenChange(false);
@@ -197,29 +209,46 @@ export function WingPassModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-[#005445]" />
-            Wing Pass Verification (18+)
+            Wing Pass KYC Verification (18+)
           </DialogTitle>
           <DialogDescription>
-            Required once before joining a Flock. Other members only see your first name, age band, photo, and short bio.
+            Submit your Government ID for manual verification. Your Wing Pass (XW-PASS) is issued once verified.
           </DialogDescription>
         </DialogHeader>
 
-        {existingPass && (
-          <div className="flex items-center gap-2 p-2.5 rounded-lg bg-muted text-xs">
-            {existingPass.verification_status === "verified" ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            ) : (
+        {existingPass && (() => {
+          const wingPassId = formatWingPassId(existingPass);
+          return existingPass.verification_status === "verified" && wingPassId ? (
+            <div className="p-3.5 rounded-xl bg-[#005445] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-5 w-5 text-[#E5F76D] shrink-0" />
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-white/75 font-semibold">
+                    Verified Wing Pass
+                  </p>
+                  <p className="text-base font-black tracking-wide text-[#E5F76D]">
+                    {wingPassId}
+                  </p>
+                </div>
+              </div>
+              <Badge className="bg-[#E5F76D] text-[#005445] font-bold border-0">Verified</Badge>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 p-2.5 rounded-lg bg-muted text-xs">
               <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
-            )}
-            <span>Current status:</span>
-            <Badge variant="outline" className="capitalize">
-              {existingPass.verification_status}
-            </Badge>
-            {existingPass.rejection_reason && (
-              <span className="text-destructive ml-1">{existingPass.rejection_reason}</span>
-            )}
-          </div>
-        )}
+              <span>KYC status:</span>
+              <Badge variant="outline" className="capitalize">
+                {existingPass.verification_status}
+              </Badge>
+              {existingPass.verification_status === "pending" && (
+                <span className="text-muted-foreground">· Wing Pass issued after document approval</span>
+              )}
+              {existingPass.rejection_reason && (
+                <span className="text-destructive ml-1">{existingPass.rejection_reason}</span>
+              )}
+            </div>
+          );
+        })()}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -347,21 +376,22 @@ export function WingPassModal({
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs">Government ID Photo (Private)</Label>
+              <Label className="text-xs">Government ID Document (Private · R2) *</Label>
               <div className="flex gap-2">
                 <Input
                   value={govtIdDocUrl}
-                  onChange={(e) => setGovtIdDocUrl(e.target.value)}
-                  placeholder="Upload ID image"
+                  readOnly
+                  placeholder="Upload ID image or PDF"
                 />
                 <input
                   ref={docRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.pdf"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) void handleUpload(f, "kyc", setGovtIdDocUrl, setUploadingDoc);
+                    const r2Folder = getWingPassSettings().r2FolderPrefix;
+                    if (f) void handleUpload(f, `${r2Folder}/${userId}/${govtIdType}`, setGovtIdDocUrl, setUploadingDoc, true);
                     e.target.value = "";
                   }}
                 />

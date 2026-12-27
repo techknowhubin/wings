@@ -199,6 +199,8 @@ const Auth = () => {
   const [twoFAVerified, setTwoFAVerified] = useState(false);
   const [twoFAUserId, setTwoFAUserId] = useState<string | null>(null);
   const [twoFASecret, setTwoFASecret] = useState<string | null>(null);
+  const [twoFAMethod, setTwoFAMethod] = useState<"totp" | "email">("totp");
+  const [twoFAEmail, setTwoFAEmail] = useState<string>("");
   const [twoFACode, setTwoFACode] = useState("");
   const [twoFARecoveryMode, setTwoFARecoveryMode] = useState(false);
   const [twoFARecoveryCode, setTwoFARecoveryCode] = useState("");
@@ -455,21 +457,42 @@ const Auth = () => {
             .maybeSingle();
 
           if (profile?.two_factor_enabled) {
-            setRequires2FA(true);
-            setTwoFAUserId(user.id);
-            setChecking2FA(false);
-            
-            // Background decrypt secret
-            if (profile.two_factor_secret_encrypted) {
-              import('@/lib/crypto').then(({ decryptField }) => {
-                decryptField(profile.two_factor_secret_encrypted, {
-                  table: 'profiles',
-                  column: 'two_factor_secret_encrypted',
-                  recordId: user.id
-                }).then(setTwoFASecret).catch(console.error);
-              });
+            const { is2FAVerifiedForSession, canAutoSend2FAEmailOtp } = await import('@/lib/totp');
+            if (is2FAVerifiedForSession(user.id)) {
+              setTwoFAVerified(true);
+              setChecking2FA(false);
+            } else {
+              setRequires2FA(true);
+              setTwoFAUserId(user.id);
+              setChecking2FA(false);
+
+              if (profile.two_factor_secret_encrypted) {
+                setTwoFAMethod("totp");
+                import('@/lib/crypto').then(({ decryptField }) => {
+                  decryptField(profile.two_factor_secret_encrypted, {
+                    table: 'profiles',
+                    column: 'two_factor_secret_encrypted',
+                    recordId: user.id
+                  }).then(setTwoFASecret).catch(console.error);
+                });
+              } else {
+                // Email OTP 2FA (used by Admin accounts)
+                setTwoFAMethod("email");
+                const targetEmail = user.email || "";
+                setTwoFAEmail(targetEmail);
+                if (targetEmail && canAutoSend2FAEmailOtp(user.id)) {
+                  supabase.auth.signInWithOtp({
+                    email: targetEmail,
+                    options: { shouldCreateUser: false },
+                  }).then(({ error }) => {
+                    if (!error) {
+                      toast({ title: "2FA OTP Sent", description: `Enter the 6-digit code sent to ${targetEmail}.` });
+                    }
+                  });
+                }
+              }
+              return; // HALT ROUTING
             }
-            return; // HALT ROUTING
           }
         } catch (err) {
           console.error("Failed to check 2FA", err);
@@ -1109,7 +1132,7 @@ const Auth = () => {
   const handleVerifyEmailOtp = async (code: string) => {
     if (code.length !== 6) return;
     setLoading(true);
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       email: email.trim(),
       token: code,
       type: "email",
@@ -1118,6 +1141,11 @@ const Auth = () => {
     if (error) {
       toast({ variant: "destructive", title: "Verification Failed", description: error.message });
     } else {
+      if (data?.user?.id) {
+        const { mark2FAVerifiedForSession } = await import('@/lib/totp');
+        mark2FAVerifiedForSession(data.user.id);
+        setTwoFAVerified(true);
+      }
       toast({ title: "Verified!", description: "Signed in successfully." });
     }
   };
@@ -1413,59 +1441,57 @@ const Auth = () => {
   /* ─── 2FA Handlers ─── */
   const submit2FA = async (e: React.FormEvent, codeOverride?: string) => {
     e.preventDefault();
-    if (!twoFAUserId || !twoFASecret) return;
+    if (!twoFAUserId) return;
     setLoading(true);
 
     try {
-      const { checkOTPLockout, recordFailedOTP, resetOTPAttempts, verifyTOTP } = await import('@/lib/totp');
-      const lockout = await checkOTPLockout(twoFAUserId);
-      
-      if (lockout.locked && lockout.lockedUntil) {
-        toast({ variant: "destructive", title: "Account Locked", description: `Too many failed attempts. Try again at ${lockout.lockedUntil.toLocaleTimeString()}` });
-        setLoading(false);
+      if (twoFAMethod === "email") {
+        const { checkOTPLockout, recordFailedOTP, resetOTPAttempts, mark2FAVerifiedForSession } = await import('@/lib/totp');
+        const lockout = await checkOTPLockout(twoFAUserId);
+        if (lockout.locked && lockout.lockedUntil) {
+          toast({ variant: "destructive", title: "Account Locked", description: `Too many failed attempts. Try again at ${lockout.lockedUntil.toLocaleTimeString()}` });
+          return;
+        }
+        const targetCode = (codeOverride || twoFACode).trim();
+        const { error } = await supabase.auth.verifyOtp({
+          email: twoFAEmail,
+          token: targetCode,
+          type: 'email',
+        });
+        if (error) {
+          const fail = await recordFailedOTP(twoFAUserId);
+          toast({ variant: "destructive", title: "Invalid Code", description: `${error.message || 'Verification code incorrect.'} (${fail.remainingAttempts} attempts remaining)` });
+          setTwoFACode("");
+        } else {
+          await resetOTPAttempts(twoFAUserId);
+          mark2FAVerifiedForSession(twoFAUserId);
+          hasRoutedRef.current = false;
+          setTwoFAVerified(true);
+        }
         return;
       }
 
-      if (twoFARecoveryMode) {
-        // Check recovery codes
-        const { data } = await supabase.from('profiles').select('recovery_codes_encrypted').eq('id', twoFAUserId).single();
-        if (data?.recovery_codes_encrypted) {
-          const { decryptField, encryptField } = await import('@/lib/crypto');
-          const decrypted = await decryptField(data.recovery_codes_encrypted, {
-            table: 'profiles',
-            column: 'recovery_codes_encrypted',
-            recordId: twoFAUserId
-          });
-          const codes: string[] = JSON.parse(decrypted);
-          
-          const targetCode = codeOverride || twoFARecoveryCode;
-          if (codes.includes(targetCode)) {
-            // Valid recovery code - consume it
-            const newCodes = codes.filter(c => c !== targetCode);
-            const newEncrypted = await encryptField(JSON.stringify(newCodes));
-            await supabase.from('profiles').update({ recovery_codes_encrypted: newEncrypted }).eq('id', twoFAUserId);
-            
-            await resetOTPAttempts(twoFAUserId);
-            hasRoutedRef.current = false;
-            setTwoFAVerified(true);
-            toast({ title: "Verification Success", description: "Recovery code accepted." });
-          } else {
-            const fail = await recordFailedOTP(twoFAUserId);
-            toast({ variant: "destructive", title: "Invalid Code", description: `Recovery code incorrect. ${fail.remainingAttempts} attempts remaining.` });
-          }
+      const { verifyUserTOTPOrRecovery } = await import('@/lib/totp');
+      const targetCode = codeOverride || (twoFARecoveryMode ? twoFARecoveryCode : twoFACode);
+      const result = await verifyUserTOTPOrRecovery({
+        userId: twoFAUserId,
+        code: targetCode,
+        isRecoveryMode: twoFARecoveryMode,
+        cachedSecret: twoFASecret,
+      });
+
+      if (result.ok) {
+        hasRoutedRef.current = false;
+        setTwoFAVerified(true);
+        if (twoFARecoveryMode) {
+          toast({ title: "Verification Success", description: "Recovery code accepted." });
         }
       } else {
-        // Normal TOTP Verification
-        const targetCode = codeOverride || twoFACode;
-        const isValid = verifyTOTP(twoFASecret, targetCode);
-        if (isValid) {
-          await resetOTPAttempts(twoFAUserId);
-          hasRoutedRef.current = false;
-          setTwoFAVerified(true);
-        } else {
-          const fail = await recordFailedOTP(twoFAUserId);
-          toast({ variant: "destructive", title: "Invalid Code", description: `Verification code incorrect. ${fail.remainingAttempts} attempts remaining.` });
-        }
+        toast({
+          variant: "destructive",
+          title: result.lockedUntil ? "Account Locked" : "Invalid Code",
+          description: result.error || "Verification code incorrect.",
+        });
       }
     } catch (err: any) {
       toast({ variant: "destructive", title: "Verification Failed", description: err.message });
@@ -1809,7 +1835,7 @@ const Auth = () => {
                             setTwoFACode(val); 
                             if (val.length === 6) submit2FA({ preventDefault: () => {} } as React.FormEvent, val); 
                           }}
-                          disabled={loading || !twoFASecret}
+                          disabled={loading || (twoFAMethod === "totp" && !twoFASecret)}
                         >
                           <InputOTPGroup className="gap-2">
                             {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -1818,19 +1844,42 @@ const Auth = () => {
                           </InputOTPGroup>
                         </InputOTP>
                       </div>
-                      <button type="submit" disabled={loading || twoFACode.length !== 6 || !twoFASecret} className="auth-btn auth-btn-primary w-full">
+                      <button type="submit" disabled={loading || twoFACode.length !== 6 || (twoFAMethod === "totp" && !twoFASecret)} className="auth-btn auth-btn-primary w-full">
                         {loading ? "Verifying…" : "Verify Code"}
                       </button>
                     </div>
                   )}
                 </form>
                 <div className="text-center pt-2">
-                  <button 
-                    onClick={() => { setTwoFARecoveryMode(!twoFARecoveryMode); setTwoFACode(''); setTwoFARecoveryCode(''); }} 
-                    className="text-xs font-semibold text-[#115f10] hover:opacity-80 transition-opacity"
-                  >
-                    {twoFARecoveryMode ? "Use Authenticator App instead" : "Lost access? Use a recovery code"}
-                  </button>
+                  {twoFAMethod === "email" ? (
+                    <button
+                      type="button"
+                      disabled={loading || !twoFAEmail}
+                      onClick={async () => {
+                        setLoading(true);
+                        const { error } = await supabase.auth.signInWithOtp({
+                          email: twoFAEmail,
+                          options: { shouldCreateUser: false },
+                        });
+                        setLoading(false);
+                        if (error) {
+                          toast({ variant: "destructive", title: "Failed to resend", description: error.message });
+                        } else {
+                          toast({ title: "OTP Resent", description: `Check ${twoFAEmail} for your 6-digit code.` });
+                        }
+                      }}
+                      className="text-xs font-semibold text-[#115f10] hover:opacity-80 transition-opacity"
+                    >
+                      Resend Email OTP to {twoFAEmail}
+                    </button>
+                  ) : (
+                    <button 
+                      onClick={() => { setTwoFARecoveryMode(!twoFARecoveryMode); setTwoFACode(''); setTwoFARecoveryCode(''); }} 
+                      className="text-xs font-semibold text-[#115f10] hover:opacity-80 transition-opacity"
+                    >
+                      {twoFARecoveryMode ? "Use Authenticator App instead" : "Lost access? Use a recovery code"}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

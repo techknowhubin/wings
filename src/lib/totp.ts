@@ -113,16 +113,20 @@ export async function disable2FA(userId: string) {
 
     if (error) throw error;
 
-    // Log audit event
-    await supabase.from('audit_logs').insert({
-      user_id: userId,
-      actor_id: userId,
-      action: '2fa_disabled',
-      entity_type: 'user',
-      entity_id: userId,
-      ip_address: 'client',
-      metadata: { method: 'totp' }
-    });
+    // Log audit event via RPC
+    try {
+      await supabase.rpc('log_audit_event', {
+        p_user_id: userId,
+        p_actor_id: userId,
+        p_action: '2fa_disabled',
+        p_entity_type: 'user',
+        p_entity_id: userId,
+        p_ip_address: 'client',
+        p_metadata: { method: 'totp' }
+      });
+    } catch {
+      // ignore audit failure
+    }
 
     return true;
   } catch (err) {
@@ -178,15 +182,19 @@ export async function recordFailedOTP(userId: string): Promise<{ locked: boolean
 
   await supabase.from('profiles').update(updates).eq('id', userId);
   
-  await supabase.from('audit_logs').insert({
-    user_id: userId,
-    actor_id: userId,
-    action: '2fa_failed_attempt',
-    entity_type: 'user',
-    entity_id: userId,
-    ip_address: 'client',
-    metadata: { attempt_number: currentFailures, locked_out: locked }
-  });
+  try {
+    await supabase.rpc('log_audit_event', {
+      p_user_id: userId,
+      p_actor_id: userId,
+      p_action: '2fa_failed_attempt',
+      p_entity_type: 'user',
+      p_entity_id: userId,
+      p_ip_address: 'client',
+      p_metadata: { attempt_number: currentFailures, locked_out: locked }
+    });
+  } catch {
+    // ignore audit failure
+  }
 
   return { locked, remainingAttempts: Math.max(0, 5 - currentFailures) };
 }
@@ -200,13 +208,186 @@ export async function resetOTPAttempts(userId: string) {
     otp_locked_until: null
   }).eq('id', userId);
   
-  await supabase.from('audit_logs').insert({
-    user_id: userId,
-    actor_id: userId,
-    action: '2fa_successful_verification',
-    entity_type: 'user',
-    entity_id: userId,
-    ip_address: 'client',
-    metadata: { method: 'totp' }
-  });
+  try {
+    await supabase.rpc('log_audit_event', {
+      p_user_id: userId,
+      p_actor_id: userId,
+      p_action: '2fa_successful_verification',
+      p_entity_type: 'user',
+      p_entity_id: userId,
+      p_ip_address: 'client',
+      p_metadata: { method: 'totp' }
+    });
+  } catch {
+    // ignore audit failure
+  }
+}
+
+const ADMIN_2FA_STORAGE_PREFIX = 'xplorwing_admin_2fa_verified_';
+const ADMIN_2FA_OTP_SENT_PREFIX = 'xplorwing_admin_otp_last_sent_';
+
+export function mark2FAVerifiedForSession(userId: string) {
+  try {
+    localStorage.setItem(`${ADMIN_2FA_STORAGE_PREFIX}${userId}`, String(Date.now()));
+    sessionStorage.removeItem(`${ADMIN_2FA_OTP_SENT_PREFIX}${userId}`);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function is2FAVerifiedForSession(userId: string, timeoutHours = 24): boolean {
+  try {
+    const raw = localStorage.getItem(`${ADMIN_2FA_STORAGE_PREFIX}${userId}`);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts)) return false;
+    const maxAgeMs = Math.max(1, timeoutHours) * 60 * 60 * 1000;
+    if (Date.now() - ts >= maxAgeMs) {
+      localStorage.removeItem(`${ADMIN_2FA_STORAGE_PREFIX}${userId}`);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clear2FAVerifiedForSession(userId?: string) {
+  try {
+    if (userId) {
+      localStorage.removeItem(`${ADMIN_2FA_STORAGE_PREFIX}${userId}`);
+      sessionStorage.removeItem(`${ADMIN_2FA_OTP_SENT_PREFIX}${userId}`);
+      return;
+    }
+    const localKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(ADMIN_2FA_STORAGE_PREFIX)) {
+        localKeys.push(k);
+      }
+    }
+    localKeys.forEach((k) => localStorage.removeItem(k));
+
+    const sessionKeys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(ADMIN_2FA_OTP_SENT_PREFIX)) {
+        sessionKeys.push(k);
+      }
+    }
+    sessionKeys.forEach((k) => sessionStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function canAutoSend2FAEmailOtp(userId: string, cooldownMs = 60000): boolean {
+  try {
+    const key = `${ADMIN_2FA_OTP_SENT_PREFIX}${userId}`;
+    const raw = sessionStorage.getItem(key);
+    if (raw) {
+      const ts = Number(raw);
+      if (Number.isFinite(ts) && Date.now() - ts < cooldownMs) {
+        return false;
+      }
+    }
+    sessionStorage.setItem(key, String(Date.now()));
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export async function verifyUserTOTPOrRecovery(params: {
+  userId: string;
+  code: string;
+  isRecoveryMode?: boolean;
+  cachedSecret?: string | null;
+}): Promise<{ ok: boolean; error?: string; lockedUntil?: Date | null }> {
+  const { userId, code, isRecoveryMode = false, cachedSecret } = params;
+  const trimmedCode = code.trim();
+  if (!trimmedCode) {
+    return { ok: false, error: 'Please enter a verification code.' };
+  }
+
+  const lockout = await checkOTPLockout(userId);
+  if (lockout.locked && lockout.lockedUntil) {
+    return {
+      ok: false,
+      lockedUntil: lockout.lockedUntil,
+      error: `Too many failed attempts. Try again at ${lockout.lockedUntil.toLocaleTimeString()}.`,
+    };
+  }
+
+  if (isRecoveryMode) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('recovery_codes_encrypted')
+      .eq('id', userId)
+      .single();
+
+    if (error || !data?.recovery_codes_encrypted) {
+      return { ok: false, error: 'No recovery codes found for this account.' };
+    }
+
+    const decrypted = await decryptField(data.recovery_codes_encrypted, {
+      table: 'profiles',
+      column: 'recovery_codes_encrypted',
+      recordId: userId,
+    });
+    const codes: string[] = JSON.parse(decrypted);
+    const normalizedInput = trimmedCode.toLowerCase();
+    const matched = codes.find((c) => c.toLowerCase() === normalizedInput);
+
+    if (matched) {
+      const remaining = codes.filter((c) => c !== matched);
+      const newEncrypted = await encryptField(JSON.stringify(remaining));
+      await supabase
+        .from('profiles')
+        .update({ recovery_codes_encrypted: newEncrypted })
+        .eq('id', userId);
+      await resetOTPAttempts(userId);
+      mark2FAVerifiedForSession(userId);
+      return { ok: true };
+    }
+
+    const fail = await recordFailedOTP(userId);
+    return {
+      ok: false,
+      error: `Recovery code incorrect. ${fail.remainingAttempts} attempts remaining.`,
+    };
+  }
+
+  // Normal 6-digit TOTP verification
+  let secretToUse = cachedSecret || '';
+  if (!secretToUse) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('two_factor_secret_encrypted')
+      .eq('id', userId)
+      .single();
+
+    if (error || !data?.two_factor_secret_encrypted) {
+      return { ok: false, error: '2FA configuration not found. Please contact support.' };
+    }
+
+    secretToUse = await decryptField(data.two_factor_secret_encrypted, {
+      table: 'profiles',
+      column: 'two_factor_secret_encrypted',
+      recordId: userId,
+    });
+  }
+
+  const isValid = verifyTOTP(secretToUse, trimmedCode.replace(/\s+/g, ''));
+  if (isValid) {
+    await resetOTPAttempts(userId);
+    mark2FAVerifiedForSession(userId);
+    return { ok: true };
+  }
+
+  const fail = await recordFailedOTP(userId);
+  return {
+    ok: false,
+    error: `Verification code incorrect. ${fail.remainingAttempts} attempts remaining.`,
+  };
 }

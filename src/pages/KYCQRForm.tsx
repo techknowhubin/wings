@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { DynamicLogo } from "@/components/DynamicLogo";
+import { uploadDocument } from "@/lib/r2-upload";
 import { ShieldCheck, Loader2, CheckCircle2, AlertCircle, Upload, X, ImageIcon } from "lucide-react";
 
 type HostQRRecord = { id: string; host_id: string; qr_status: string };
@@ -141,16 +142,14 @@ export default function KYCQRForm() {
   };
 
   const uploadDocFile = async (file: File, docType: string): Promise<string | null> => {
-    const ext = file.name.split('.').pop() ?? 'jpg';
-    const path = `${docType}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-    const { data, error } = await supabase.storage
-      .from('traveller-kyc-docs')
-      .upload(path, file, { contentType: file.type, upsert: false });
-    if (error) {
-      console.error(`Upload failed for ${docType}:`, error.message);
+    try {
+      const folder = `kyc/qr/${qrRecord?.host_id || 'public'}/${docType}`;
+      const { key } = await uploadDocument(file, folder);
+      return key;
+    } catch (err: any) {
+      console.error(`R2 upload failed for ${docType}:`, err?.message || err);
       return null;
     }
-    return data.path;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

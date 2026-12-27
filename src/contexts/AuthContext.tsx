@@ -281,6 +281,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("pending_role");
     localStorage.removeItem("google_auth_mode");
     localStorage.removeItem("remember_me");
+    try {
+      const { clear2FAVerifiedForSession } = await import('@/lib/totp');
+      clear2FAVerifiedForSession();
+    } catch {
+      // ignore
+    }
 
     const { error } = await supabase.auth.signOut();
     return { error };

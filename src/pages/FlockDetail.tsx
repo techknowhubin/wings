@@ -56,6 +56,7 @@ import { getReferralCode } from "@/lib/referral";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useListings";
 import { WingPassModal } from "@/components/flock/WingPassModal";
+import { formatWingPassId } from "@/lib/wing-pass";
 import { FlockChatPanel } from "@/components/flock/FlockChatPanel";
 import sedanImg from "@/assets/sedan-dzire.jpeg";
 import muvImg from "@/assets/MUV-Ertiga.jpeg";
@@ -2668,6 +2669,19 @@ export default function FlockDetail() {
                   </Alert>
                 )}
 
+                {user && wingPass?.verification_status === "verified" && (() => {
+                  const wpId = formatWingPassId(wingPass);
+                  return wpId ? (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#005445] text-white text-xs">
+                      <span className="flex items-center gap-1.5 font-semibold">
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#E5F76D]" />
+                        Wing Pass Verified
+                      </span>
+                      <span className="font-mono font-black tracking-wide text-[#E5F76D]">{wpId}</span>
+                    </div>
+                  ) : null;
+                })()}
+
                 {!user ? (
                   depLockState.isJoiningClosed ? (
                     <div className="rounded-xl border border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground font-medium">
@@ -2683,14 +2697,14 @@ export default function FlockDetail() {
                     <ShieldCheck className="h-4 w-4" />
                     <AlertTitle className="text-sm">
                       {wingPass
-                        ? `Wing Pass Status: ${wingPass.verification_status.toUpperCase()}`
-                        : "Wing Pass Verification Required"}
+                        ? `Wing Pass KYC: ${wingPass.verification_status.toUpperCase()}`
+                        : "Wing Pass KYC Verification Required"}
                     </AlertTitle>
                     <AlertDescription className="space-y-2 text-xs">
                       <p>
                         {wingPass?.verification_status === "pending"
-                          ? "Your Wing Pass is submitted and awaiting Admin verification before you can join."
-                          : "Complete your 18+ Wing Pass (ID, phone, photo, age band, emergency contact) to join any Troop."}
+                          ? "Your KYC documents are under review. Your XW-PASS will be issued once verified by an Admin."
+                          : "Upload your Government ID (stored securely in R2) to get your verified XW-PASS and join any Troop."}
                       </p>
                       <Button
                         type="button"
@@ -2698,7 +2712,7 @@ export default function FlockDetail() {
                         onClick={() => setWingPassOpen(true)}
                         className="bg-[#005445] text-[#E5F76D]"
                       >
-                        {wingPass ? "View / Update Wing Pass" : "Complete Wing Pass"}
+                        {wingPass ? "View / Update KYC" : "Submit Wing Pass KYC"}
                       </Button>
                     </AlertDescription>
                   </Alert>

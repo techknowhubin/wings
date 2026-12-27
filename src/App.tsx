@@ -80,6 +80,8 @@ import AdminLayout from "./components/admin/AdminLayout";
 import { ProtectedAdminRoute } from "./components/ProtectedAdminRoute";
 import AdminOverview from "./pages/Admin/AdminOverview";
 import KYCReview from "./pages/Admin/KYCReview";
+import AdminWingPass from "./pages/Admin/AdminWingPass";
+import AdminWingPassSettings from "./pages/Admin/AdminWingPassSettings";
 import ListingApprovals from "./pages/Admin/ListingApprovals";
 import AdminProviders from "./pages/Admin/AdminProviders";
 import AdminUsers from "./pages/Admin/AdminUsers";
@@ -396,6 +398,9 @@ const App = () =>
               <Route index element={<AdminOverview />} />
               <Route path="ops" element={<AdminMobileOps />} />
               <Route path="kyc" element={<KYCReview />} />
+              <Route path="wing-pass" element={<AdminWingPass />} />
+              <Route path="wing-pass/settings" element={<AdminWingPassSettings />} />
+              <Route path="wing-pass-settings" element={<Navigate to="/admin/wing-pass/settings" replace />} />
               <Route path="listings" element={<ListingApprovals />} />
               <Route path="providers" element={<AdminProviders />} />
               <Route path="users" element={<AdminUsers />} />
@@ -430,7 +435,7 @@ const App = () =>
               <Route path="troops" element={<AdminFlocks />} />
               <Route path="feature-requests" element={<AdminFeatureRequests />} />
               <Route path="qr-requests" element={<AdminQRRequests />} />
-              <Route path="traveller-kyc" element={<AdminTravellerKYC />} />
+              <Route path="traveller-kyc" element={<Navigate to="/admin/wing-pass" replace />} />
 
               <Route path="experiences" element={<PackageList />} />
               <Route path="experiences/create" element={<CreatePackage />} />

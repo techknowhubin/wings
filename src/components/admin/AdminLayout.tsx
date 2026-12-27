@@ -51,12 +51,18 @@ export default function AdminLayout() {
       ],
     },
     {
+      title: 'Wing Pass',
+      items: [
+        { label: 'Wing Pass & Traveller KYC', to: '/admin/wing-pass', icon: ShieldCheck },
+        { label: 'Wing Pass Settings', to: '/admin/wing-pass/settings', icon: Settings },
+      ],
+    },
+    {
       title: 'Approvals',
       items: [
-        { label: 'KYC Review', to: '/admin/kyc', icon: ShieldCheck, badge: metrics?.pendingKyc },
+        { label: 'Host & Partner KYC', to: '/admin/kyc', icon: ShieldCheck, badge: metrics?.pendingKyc },
         { label: 'Listing Approvals', to: '/admin/listings', icon: CheckSquare, badge: metrics?.pendingListings },
         { label: 'Feature Requests', to: '/admin/feature-requests', icon: ShieldCheck },
-{ label: 'Traveller KYC', to: '/admin/traveller-kyc', icon: ShieldCheck },
       ],
     },
     {
@@ -99,7 +105,7 @@ export default function AdminLayout() {
         { label: 'Create a Troop', to: '/admin/troops?tab=flocks', icon: PlusCircle },
         { label: 'Existing Troops', to: '/admin/troops?tab=existing-flocks', icon: Users },
         { label: 'Proposals', to: '/admin/troops?tab=proposals', icon: Compass },
-        { label: 'Wing Pass & Organizers', to: '/admin/troops?tab=verification', icon: UserCheck },
+        { label: 'Organizers', to: '/admin/troops?tab=verification', icon: UserCheck },
         { label: 'Refunds & Payouts', to: '/admin/troops?tab=refunds', icon: Wallet },
         { label: 'Troop Settings', to: '/admin/troops?tab=settings', icon: Settings },
       ],
@@ -210,7 +216,10 @@ export default function AdminLayout() {
     if (path.includes('?')) {
       const [basePath, query] = path.split('?');
       if (location.pathname !== basePath) return false;
-      if (!location.search) return query === 'tab=flocks';
+      if (!location.search) {
+        if (basePath === '/admin/kyc') return query === 'tab=traveller';
+        return query === 'tab=flocks';
+      }
       return location.search === `?${query}`;
     }
     if (location.pathname === path) return true;

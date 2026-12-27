@@ -2398,7 +2398,7 @@ export default function AdminFlocks() {
           <TabsTrigger value="flocks">Create a Troop</TabsTrigger>
           <TabsTrigger value="existing-flocks">Existing Troops ({flocks.length})</TabsTrigger>
           <TabsTrigger value="proposals">Proposals ({proposals.filter((p) => p.status === "submitted").length} new)</TabsTrigger>
-          <TabsTrigger value="verification">Wing Pass &amp; Organizers</TabsTrigger>
+          <TabsTrigger value="verification">Organizers</TabsTrigger>
           <TabsTrigger value="refunds">Refunds &amp; Payouts ({pendingRefundMembers.length})</TabsTrigger>
           <TabsTrigger value="settings">
             <Settings2 className="h-3.5 w-3.5 mr-1.5" /> Troop Settings
@@ -5253,120 +5253,19 @@ export default function AdminFlocks() {
           </div>
         </TabsContent>
 
-        {/* ── TAB 3: WING PASS & ORGANIZERS (KYC Review Tag-1 Style) ─────────── */}
+        {/* ── TAB 3: ORGANIZERS (Wing Pass KYC moved to KYC & Wing Pass module) ── */}
         <TabsContent value="verification" className="space-y-6">
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-lg font-bold text-[#005445] dark:text-foreground flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-[#005445]" />
-                Explorer Wing Pass Verifications ({wingPasses.length})
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Review and manually verify explorer identity documents.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#005445]/20 bg-[#005445]/5 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#005445] shrink-0" />
+              <span>
+                <strong>Explorer Wing Pass KYC &amp; XW-PASS issuance</strong> is now managed in the unified{' '}
+                <strong>KYC &amp; Wing Pass</strong> module.
+              </span>
             </div>
-
-            {/* Status Filter Pills (KYC Review Tag-1 style) */}
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-muted/70 p-1 border border-border/60">
-              {(
-                [
-                  { key: "pending", label: `Pending (${wingPasses.filter((w) => w.verification_status === "pending").length})` },
-                  { key: "verified", label: `Verified (${wingPasses.filter((w) => w.verification_status === "verified").length})` },
-                  { key: "rejected", label: `Rejected (${wingPasses.filter((w) => w.verification_status === "rejected").length})` },
-                  { key: "all", label: `All (${wingPasses.length})` },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setWingPassStatusFilter(opt.key)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    wingPassStatusFilter === opt.key
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Minimal KYC-style Table */}
-            <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-                      <th className="py-3 px-5">User</th>
-                      <th className="py-3 px-4">Age / Gender</th>
-                      <th className="py-3 px-4">Documents</th>
-                      <th className="py-3 px-4">Emergency Contact</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-5 text-right"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/70">
-                    {wingPasses
-                      .filter((wp) => wingPassStatusFilter === "all" || wp.verification_status === wingPassStatusFilter)
-                      .map((wp) => {
-                        const statusPillClass =
-                          wp.verification_status === "verified"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : wp.verification_status === "rejected"
-                              ? "bg-rose-50 text-rose-700 border-rose-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200";
-                        return (
-                          <tr
-                            key={wp.user_id}
-                            className="hover:bg-muted/30 transition-colors cursor-pointer"
-                            onClick={() => setSelectedWingPass(wp)}
-                          >
-                            <td className="py-3.5 px-5">
-                              <p className="font-semibold text-foreground leading-snug">{wp.full_name}</p>
-                              <span className="text-xs text-muted-foreground">{wp.phone}</span>
-                            </td>
-                            <td className="py-3.5 px-4 text-xs text-foreground/90 capitalize whitespace-nowrap">
-                              {wp.age_band} · {wp.gender.replace(/_/g, " ")}
-                            </td>
-                            <td className="py-3.5 px-4 text-xs text-foreground/90 whitespace-nowrap">
-                              {wp.govt_id_type.toUpperCase()} ****{wp.govt_id_last4}
-                            </td>
-                            <td className="py-3.5 px-4 text-xs text-muted-foreground">
-                              {wp.emergency_contact_name} ({wp.emergency_contact_phone})
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${statusPillClass}`}
-                              >
-                                {wp.verification_status}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-5 text-right" onClick={(e) => e.stopPropagation()}>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 px-3.5 rounded-lg text-xs font-semibold"
-                                onClick={() => setSelectedWingPass(wp)}
-                              >
-                                Review
-                              </Button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    {wingPasses.filter(
-                      (wp) => wingPassStatusFilter === "all" || wp.verification_status === wingPassStatusFilter
-                    ).length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
-                          No Wing Pass requests in this status.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <Link to="/admin/wing-pass" className="font-semibold text-[#005445] underline underline-offset-2">
+              Open Wing Pass &amp; Traveller KYC →
+            </Link>
           </div>
 
           <Card>
@@ -6191,80 +6090,6 @@ export default function AdminFlocks() {
               </>
             );
           })()}
-        </DialogContent>
-      </Dialog>
-
-      {/* ── WING PASS DETAILS DIALOG ────────────────────────────────────── */}
-      <Dialog open={!!selectedWingPass} onOpenChange={(open) => !open && setSelectedWingPass(null)}>
-        <DialogContent className="max-w-lg">
-          {selectedWingPass && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <span>{selectedWingPass.full_name}</span>
-                  <Badge variant="outline" className="capitalize">{selectedWingPass.verification_status}</Badge>
-                </DialogTitle>
-                <DialogDescription>
-                  Explorer Wing Pass Verification Details
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-2 gap-3 bg-muted/40 p-3 rounded-lg">
-                  <div>
-                    <span className="text-muted-foreground block">Age Band &amp; Gender</span>
-                    <span className="font-medium capitalize">{selectedWingPass.age_band} · {selectedWingPass.gender}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Phone</span>
-                    <span className="font-medium">{selectedWingPass.phone}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Govt ID</span>
-                    <span className="font-medium">{selectedWingPass.govt_id_type.toUpperCase()} ****{selectedWingPass.govt_id_last4}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Emergency Contact</span>
-                    <span className="font-medium">{selectedWingPass.emergency_contact_name} ({selectedWingPass.emergency_contact_phone})</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">User ID</span>
-                    <span className="font-mono text-[11px]">{selectedWingPass.user_id}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Verification Status</span>
-                    <span className="font-medium capitalize">{selectedWingPass.verification_status}</span>
-                  </div>
-                </div>
-              </div>
-              <DialogFooter className="gap-2 sm:gap-0">
-                {selectedWingPass.verification_status !== "rejected" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-destructive"
-                    onClick={() => {
-                      void handleWingPassDecision(selectedWingPass.user_id, "rejected");
-                      setSelectedWingPass(null);
-                    }}
-                  >
-                    <XCircle className="h-3.5 w-3.5 mr-1" /> Reject
-                  </Button>
-                )}
-                {selectedWingPass.verification_status !== "verified" && (
-                  <Button
-                    size="sm"
-                    className="bg-emerald-700 text-white"
-                    onClick={() => {
-                      void handleWingPassDecision(selectedWingPass.user_id, "verified");
-                      setSelectedWingPass(null);
-                    }}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Verify
-                  </Button>
-                )}
-              </DialogFooter>
-            </>
-          )}
         </DialogContent>
       </Dialog>
     </div>

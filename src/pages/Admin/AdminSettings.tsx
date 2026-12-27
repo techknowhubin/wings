@@ -16,11 +16,10 @@ import { supabase } from '@/integrations/supabase/client';
 import {
   Settings2, Shield, Save, UserPlus, Trash2, RefreshCw,
   AlertCircle, CreditCard, Bell, Lock, FileText, Tag,
-  DollarSign, QrCode, CheckCircle2,
+  DollarSign, QrCode, CheckCircle2, KeyRound, Eye, EyeOff, Mail,
 } from 'lucide-react';
 import { SecurityCard } from '@/components/SecurityCard';
 import { WhatsAppMessagesSection } from '@/components/admin/WhatsAppMessagesSection';
-import CabFareSettingsCard from '@/components/admin/CabFareSettingsCard';
 
 // ─── Default settings (used when DB row doesn't exist yet) ───────────────────
 const DEFAULTS = {
@@ -48,7 +47,6 @@ const DEFAULTS = {
   outstation_booking_fee_pct: 10,
   districts: [] as string[],
   force_2fa_roles: [] as string[],
-  airport_parking_charge: 350,
 };
 
 type Settings = typeof DEFAULTS;
@@ -93,6 +91,13 @@ export default function AdminSettings() {
   const { data: admins, isLoading: aLoading, refetch } = useAdminTeam();
 
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [resettingAdminId, setResettingAdminId] = useState<string | null>(null);
   const [reviewMinorChanges, setReviewMinorChanges] = useState(() => {
     return localStorage.getItem('review_minor_changes') === 'true';
   });
@@ -162,7 +167,6 @@ export default function AdminSettings() {
         outstation_booking_fee_pct:    Number(data.outstation_booking_fee_pct   ?? DEFAULTS.outstation_booking_fee_pct),
         districts:                     Array.isArray(data.districts) ? data.districts : DEFAULTS.districts,
         force_2fa_roles:               Array.isArray(data.force_2fa_roles) ? data.force_2fa_roles : DEFAULTS.force_2fa_roles,
-        airport_parking_charge:        Number(data.airport_parking_charge       ?? DEFAULTS.airport_parking_charge),
       });
     }
     // data is null → table exists but no row yet; defaults are fine
@@ -236,6 +240,113 @@ export default function AdminSettings() {
       toast({ variant: 'destructive', title: 'Failed', description: e.message });
     } finally {
       setRemovingId(null);
+    }
+  };
+
+  const passwordChecks = {
+    length: newPassword.length >= 12,
+    upper: /[A-Z]/.test(newPassword),
+    lower: /[a-z]/.test(newPassword),
+    number: /[0-9]/.test(newPassword),
+    special: /[^A-Za-z0-9]/.test(newPassword),
+  };
+  const isStrongPassword = Object.values(passwordChecks).every(Boolean);
+
+  const handleChangeAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.email) {
+      toast({ variant: 'destructive', title: 'Email missing', description: 'Your admin account does not have an email address attached.' });
+      return;
+    }
+    if (!currentPassword) {
+      toast({ variant: 'destructive', title: 'Current password required' });
+      return;
+    }
+    if (!isStrongPassword) {
+      toast({ variant: 'destructive', title: 'Weak password', description: 'Please meet all strong password requirements.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({ variant: 'destructive', title: 'Passwords do not match' });
+      return;
+    }
+    if (newPassword === currentPassword) {
+      toast({ variant: 'destructive', title: 'Choose a different password', description: 'New password must differ from current password.' });
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      // Verify current password first
+      const { error: reauthError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+      if (reauthError) {
+        toast({ variant: 'destructive', title: 'Incorrect current password', description: reauthError.message });
+        return;
+      }
+
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) throw updateError;
+
+      try {
+        await supabase.rpc('log_audit_event', {
+          p_user_id: user.id,
+          p_actor_id: user.id,
+          p_action: 'admin_password_changed',
+          p_entity_type: 'user',
+          p_entity_id: user.id,
+          p_ip_address: 'client',
+        });
+      } catch {
+        // ignore audit log error
+      }
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast({ title: 'Password updated', description: 'Your admin password has been changed securely.' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Password change failed', description: err?.message || 'Unable to update password.' });
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const handleSendAdminPasswordReset = async (adminUserId: string, adminName?: string | null) => {
+    setResettingAdminId(adminUserId);
+    try {
+      const { data: prof, error: profErr } = await supabase
+        .from('profiles')
+        .select('email')
+        .eq('id', adminUserId)
+        .maybeSingle();
+      if (profErr) throw profErr;
+
+      let targetEmail = prof?.email || (adminUserId === user?.id ? user?.email : '');
+      if (targetEmail && targetEmail.startsWith('gcm_')) {
+        const { safeDecrypt } = await import('@/lib/crypto');
+        targetEmail = await safeDecrypt(targetEmail, {
+          table: 'profiles',
+          column: 'email',
+          recordId: adminUserId,
+        });
+      }
+      if (!targetEmail || targetEmail === '[decryption failed]') {
+        toast({ variant: 'destructive', title: 'Email not available', description: 'No valid email found for this admin account.' });
+        return;
+      }
+
+      const { error } = await supabase.auth.resetPasswordForEmail(targetEmail, {
+        redirectTo: `${window.location.origin}/auth`,
+      });
+      if (error) throw error;
+      toast({ title: 'Password reset sent', description: `Reset link sent to ${adminName || targetEmail}.` });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Failed to send reset link', description: err?.message || 'Could not send reset email.' });
+    } finally {
+      setResettingAdminId(null);
     }
   };
 
@@ -372,9 +483,6 @@ ON CONFLICT (id) DO NOTHING;`}
           <Field label="Support WhatsApp">
             <Input value={settings.support_whatsapp} onChange={(e) => set('support_whatsapp', e.target.value)} placeholder="+91 9000000000" />
           </Field>
-          <Field label="Airport Parking Charge (₹)">
-            <Input type="number" min={0} value={settings.airport_parking_charge} onChange={(e) => set('airport_parking_charge', Number(e.target.value))} />
-          </Field>
         </div>
         <Button disabled={saving.platform} className="bg-[#005445] text-white hover:bg-[#005445]/90"
           onClick={() => save('platform', {
@@ -382,7 +490,6 @@ ON CONFLICT (id) DO NOTHING;`}
             support_email: settings.support_email,
             support_phone: settings.support_phone,
             support_whatsapp: settings.support_whatsapp,
-            airport_parking_charge: settings.airport_parking_charge,
           }, 'Platform configuration saved')}>
           {saving.platform ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
           Save Platform Config
@@ -619,8 +726,105 @@ ON CONFLICT (id) DO NOTHING;`}
         </Button>
       </SettingSection>
 
+      {/* ── Change Admin Account Password ──────────────────────────────── */}
+      {user && (
+        <SettingSection
+          icon={KeyRound}
+          title="Change Admin Password"
+          description={`Update the password for your signed-in admin account (${user.email ?? 'admin'}).`}
+        >
+          <form onSubmit={handleChangeAdminPassword} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Current Password</Label>
+                <div className="relative">
+                  <Input
+                    type={showCurrentPw ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="pr-9"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPw((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showCurrentPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">New Password</Label>
+                <div className="relative">
+                  <Input
+                    type={showNewPw ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min 12 characters"
+                    className="pr-9"
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Confirm New Password</Label>
+                <Input
+                  type={showNewPw ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  autoComplete="new-password"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              {[
+                { ok: passwordChecks.length, label: '12+ chars' },
+                { ok: passwordChecks.upper, label: 'Uppercase (A-Z)' },
+                { ok: passwordChecks.lower, label: 'Lowercase (a-z)' },
+                { ok: passwordChecks.number, label: 'Number (0-9)' },
+                { ok: passwordChecks.special, label: 'Special char' },
+              ].map((c) => (
+                <span
+                  key={c.label}
+                  className={`px-2 py-0.5 rounded-full border ${
+                    c.ok
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-muted/40 border-border text-muted-foreground'
+                  }`}
+                >
+                  {c.ok ? '✓ ' : ''}
+                  {c.label}
+                </span>
+              ))}
+            </div>
+
+            <Button
+              type="submit"
+              disabled={changingPassword || !currentPassword || !isStrongPassword || newPassword !== confirmPassword}
+              className="bg-[#005445] text-white hover:bg-[#005445]/90"
+            >
+              {changingPassword ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <KeyRound className="h-4 w-4 mr-2" />}
+              Update Admin Password
+            </Button>
+          </form>
+        </SettingSection>
+      )}
+
       {/* ── Two-Factor Authentication ────────────────────────────────────── */}
-      {user && <SecurityCard userId={user.id} />}
+      {user && <SecurityCard userId={user.id} mode="email" userEmail={user.email} />}
 
       {/* ── 8. Blog Settings ─────────────────────────────────────────────── */}
       <SettingSection icon={FileText} title="Blog Settings"
@@ -696,12 +900,30 @@ ON CONFLICT (id) DO NOTHING;`}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">{a.phone ?? '—'}</TableCell>
                   <TableCell>
-                    <Button size="icon" variant="ghost"
-                      className="h-7 w-7 text-red-600 hover:bg-red-50"
-                      disabled={removingId === a.user_id}
-                      onClick={() => handleRemoveAdmin(a.user_id)}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-[#005445] hover:bg-[#005445]/10"
+                        disabled={resettingAdminId === a.user_id}
+                        onClick={() => handleSendAdminPasswordReset(a.user_id, a.full_name)}
+                        title="Send password reset email"
+                      >
+                        {resettingAdminId === a.user_id ? (
+                          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <>
+                            <Mail className="h-3.5 w-3.5 mr-1" /> Reset PW
+                          </>
+                        )}
+                      </Button>
+                      <Button size="icon" variant="ghost"
+                        className="h-7 w-7 text-red-600 hover:bg-red-50"
+                        disabled={removingId === a.user_id}
+                        onClick={() => handleRemoveAdmin(a.user_id)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -765,8 +987,6 @@ ON CONFLICT (id) DO NOTHING;`}
           </Button>
         </div>
       </SettingSection>
-
-      <CabFareSettingsCard />
     </div>
   );
 }

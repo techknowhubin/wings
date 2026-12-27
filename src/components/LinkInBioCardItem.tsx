@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 
 export type LinkInBioCardStyle =
@@ -62,6 +63,7 @@ interface LinkInBioCardItemProps {
   title: string;
   subtitle?: string;
   image?: string | null;
+  fallbackImage?: string | null;
   priceText?: string;
   discountText?: string;
   cardClass: string;
@@ -78,6 +80,7 @@ export function LinkInBioCardItem({
   title,
   subtitle,
   image,
+  fallbackImage,
   priceText,
   discountText,
   cardClass,
@@ -85,6 +88,11 @@ export function LinkInBioCardItem({
   discountClass = "text-[#e5f76e]",
   badgeText,
 }: LinkInBioCardItemProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [image]);
+  const resolvedImage = (!imgFailed ? image : undefined) || fallbackImage || null;
   // 1. 2-Column Grid Card (mobile-friendly 2-col card)
   if (styleMode === "two_col_card") {
     return (
@@ -92,10 +100,11 @@ export function LinkInBioCardItem({
         className={`h-full flex flex-col rounded-2xl overflow-hidden border border-black/5 dark:border-white/10 ${cardClass} ${ELEVATED_SHADOW}`}
       >
         <div className="relative h-24 w-full overflow-hidden bg-black/15 shrink-0">
-          {image ? (
+          {resolvedImage ? (
             <img
-              src={image}
+              src={resolvedImage}
               alt={title}
+              onError={() => setImgFailed(true)}
               className="w-full h-full object-cover object-center"
             />
           ) : (
@@ -137,14 +146,15 @@ export function LinkInBioCardItem({
   }
 
   // 2. Full Image Button (when image exists, full-bleed background; otherwise clean full button)
-  if (styleMode === "full_image" && image) {
+  if (styleMode === "full_image" && resolvedImage) {
     return (
       <div
         className={`relative w-full h-24 sm:h-28 rounded-2xl overflow-hidden border border-white/10 ${ELEVATED_SHADOW}`}
       >
         <img
-          src={image}
+          src={resolvedImage}
           alt={title}
+          onError={() => setImgFailed(true)}
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/15" />
@@ -181,14 +191,15 @@ export function LinkInBioCardItem({
   }
 
   // 2b. Full Image Button 2 (Compact, minimal-height rounded-rectangle image button)
-  if (styleMode === "full_image_compact" && image) {
+  if (styleMode === "full_image_compact" && resolvedImage) {
     return (
       <div
         className={`relative w-full h-12 sm:h-14 rounded-xl overflow-hidden border border-white/15 flex items-center justify-between px-4 gap-3 ${ELEVATED_SHADOW}`}
       >
         <img
-          src={image}
+          src={resolvedImage}
           alt={title}
+          onError={() => setImgFailed(true)}
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/35" />
@@ -222,7 +233,7 @@ export function LinkInBioCardItem({
   // 3. Full-Width Button (also fallback if full_image / full_image_compact has no image)
   if (
     styleMode === "full_button" ||
-    ((styleMode === "full_image" || styleMode === "full_image_compact") && !image)
+    ((styleMode === "full_image" || styleMode === "full_image_compact") && !resolvedImage)
   ) {
     return (
       <div
@@ -247,15 +258,16 @@ export function LinkInBioCardItem({
   }
 
   // 4. Large Media Card
-  if (styleMode === "featured_card" && image) {
+  if (styleMode === "featured_card" && resolvedImage) {
     return (
       <div
         className={`border border-black/5 dark:border-white/10 rounded-2xl overflow-hidden relative ${cardClass} ${ELEVATED_SHADOW}`}
       >
         <div className="relative h-28 w-full overflow-hidden bg-white/10">
           <img
-            src={image}
+            src={resolvedImage}
             alt={title}
+            onError={() => setImgFailed(true)}
             className="w-full h-full object-cover object-center"
           />
           {badgeText && (
@@ -302,9 +314,14 @@ export function LinkInBioCardItem({
         <ArrowUpRight className="h-3.5 w-3.5" />
       </span>
       <div className="flex gap-2.5 pr-8 items-center">
-        {image && (
+        {resolvedImage && (
           <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-xl overflow-hidden bg-white/10 shrink-0">
-            <img src={image} alt={title} className="h-full w-full object-cover" />
+            <img
+              src={resolvedImage}
+              alt={title}
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover"
+            />
           </div>
         )}
         <div className="flex-1 min-w-0 flex flex-col justify-center">

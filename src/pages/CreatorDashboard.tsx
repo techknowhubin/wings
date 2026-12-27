@@ -278,10 +278,16 @@ export default function CreatorDashboard() {
                   if (url.startsWith("/packages/")) url = url.replace("/packages/", "/experiences/");
                   if (url === "/airport-cabs") url = "/premium-cabs";
                   if (url === "/outstation-cabs") url = "/";
+                  const rawImg = it.image?.trim();
+                  const isStaleBundleUrl =
+                    !rawImg ||
+                    rawImg.startsWith("/src/assets/") ||
+                    rawImg.startsWith("/assets/") ||
+                    /^https?:\/\/localhost[:/]/i.test(rawImg);
                   return {
                     ...it,
                     url,
-                    image: it.image || def?.image,
+                    image: isStaleBundleUrl && def?.image ? def.image : rawImg || def?.image,
                   };
                 });
               setPlatformItems({

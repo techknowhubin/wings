@@ -35,6 +35,30 @@ const SERVICE_FALLBACK_IMAGES: Record<string, string> = {
   "svc-stays": resortStayImg,
 };
 
+function getServiceFallbackImage(item: { id?: string; url?: string; title?: string }): string | undefined {
+  if (item.id && SERVICE_FALLBACK_IMAGES[item.id]) return SERVICE_FALLBACK_IMAGES[item.id];
+  const url = (item.url || "").toLowerCase();
+  const title = (item.title || "").toLowerCase();
+  if (url.includes("premium-cabs") || url.includes("airport") || title.includes("airport")) return airportCarImg;
+  if (url.includes("cab-packages") || title.includes("curated") || title.includes("package")) return "/cab-spots/coorg.jpg";
+  if (url === "/" || url.includes("outstation") || url.includes("/cabs") || title.includes("outstation") || title.includes("cab")) return outstationCarImg;
+  if (url.includes("stays") || title.includes("stay")) return resortStayImg;
+  return undefined;
+}
+
+function resolveServiceImage(item: { id?: string; url?: string; title?: string; image?: string }): string | undefined {
+  const fallback = getServiceFallbackImage(item);
+  const raw = item.image?.trim();
+  if (!raw) return fallback;
+  // Saved DB records often hold stale Vite bundle URLs (/assets/foo-OLDHASH.jpg or /src/assets/...)
+  const isStaleBundleUrl =
+    raw.startsWith("/src/assets/") ||
+    raw.startsWith("/assets/") ||
+    /^https?:\/\/localhost[:/]/i.test(raw);
+  if (isStaleBundleUrl && fallback) return fallback;
+  return raw;
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface LinkInBioSettings {
@@ -174,7 +198,7 @@ function DetailScreen({
 
   return (
     <div
-      className="absolute inset-0 z-10 bg-background text-foreground flex flex-col overflow-hidden"
+      className="fixed sm:absolute inset-0 z-10 bg-background text-foreground flex flex-col overflow-hidden"
       style={{ animation: "slideInUp 0.28s cubic-bezier(.4,0,.2,1)" }}
     >
       <style>{`
@@ -627,9 +651,20 @@ export default function PublicLinkInBio() {
 
   return (
     <>
-      <div className="sm:min-h-screen sm:bg-stone-100 sm:dark:bg-stone-900 sm:flex sm:items-center sm:justify-center sm:p-6">
-        <div className="w-full h-screen sm:h-[667px] sm:max-w-[375px] sm:rounded-3xl sm:border-[8px] sm:border-gray-900/90 overflow-hidden sm:shadow-2xl shadow-none relative bg-background">
-          <div className={`w-full h-full flex flex-col ${T.bg} ${T.text} relative`}>
+      <div className="min-h-screen sm:bg-stone-100 sm:dark:bg-stone-900 sm:flex sm:items-center sm:justify-center sm:p-6">
+        <div
+          className={`w-full min-h-screen sm:min-h-0 sm:h-[667px] sm:max-w-[375px] sm:rounded-3xl sm:border-[8px] sm:border-gray-900/90 sm:overflow-hidden sm:shadow-2xl shadow-none relative bg-background ${
+            selectedListing ? "h-screen overflow-hidden" : ""
+          }`}
+        >
+          <div
+            className={`w-full min-h-screen sm:min-h-0 sm:h-full flex flex-col ${T.bg} ${T.text} relative ${
+              selectedListing
+                ? "overflow-hidden"
+                : "sm:overflow-y-auto sm:thin-scrollbar scroll-smooth"
+            }`}
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
 
             {/* ── Detail screen overlaid ── */}
             {selectedListing && (
@@ -640,9 +675,9 @@ export default function PublicLinkInBio() {
               />
             )}
 
-            {/* ── Scrollable list area ── */}
-            <div className={`flex-1 thin-scrollbar ${selectedListing ? "overflow-hidden" : "overflow-y-auto"}`}>
-              <div className="px-3 py-5">
+            {/* ── Main bio content + non-sticky footer ── */}
+            <div className="flex-1 flex flex-col">
+              <div className="px-3 py-5 flex-1">
                 {/* Profile */}
                 <div className="text-center mb-5">
                   <div className="w-24 h-24 mx-auto rounded-full bg-white/20 border-4 border-white/30 overflow-hidden mb-4 flex items-center justify-center text-3xl font-bold">
@@ -739,7 +774,8 @@ export default function PublicLinkInBio() {
                                   styleMode={group.style}
                                   title={item.title}
                                   subtitle={item.subtitle}
-                                  image={item.image || SERVICE_FALLBACK_IMAGES[item.id]}
+                                  image={resolveServiceImage(item)}
+                                  fallbackImage={getServiceFallbackImage(item)}
                                   priceText={item.priceLabel}
                                   cardClass={T.card}
                                   mutedClass={T.muted}
@@ -777,20 +813,20 @@ export default function PublicLinkInBio() {
                   ))}
                 </div>
               </div>
-            </div>
 
-            {/* ── Fixed Footer at the absolute bottom ── */}
-            <div className={`pt-2 pb-4 text-center border-t ${T.footer} ${T.bg} z-0 shrink-0`}>
-              <div className="flex items-center justify-center gap-1.5">
-                <span className="text-xs">Powered by</span>
-                <a href="/" className="hover:opacity-80 transition-opacity">
-                  <img src={logo} alt="Xplorwing" className="h-4 dark:hidden" />
-                  <img src={logoLight} alt="Xplorwing" className="h-4 hidden dark:block" />
-                </a>
+              {/* ── Footer at bottom of content (non-sticky) ── */}
+              <div className={`mt-auto pt-3 pb-5 text-center border-t ${T.footer}`}>
+                <div className="flex items-center justify-center gap-1.5">
+                  <span className="text-xs">Powered by</span>
+                  <a href="/" className="hover:opacity-80 transition-opacity">
+                    <img src={logo} alt="Xplorwing" className="h-4 dark:hidden" />
+                    <img src={logoLight} alt="Xplorwing" className="h-4 hidden dark:block" />
+                  </a>
+                </div>
+                <p className="text-[10px] opacity-60">
+                  &copy; {new Date().getFullYear()} WINGSNNESTS ECO SOLUTIONS PVT LTD. All rights reserved.
+                </p>
               </div>
-              <p className="text-[10px] opacity-60">
-                &copy; {new Date().getFullYear()} WINGSNNESTS ECO SOLUTIONS PVT LTD. All rights reserved.
-              </p>
             </div>
 
           </div>

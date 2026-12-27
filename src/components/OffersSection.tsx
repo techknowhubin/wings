@@ -104,10 +104,10 @@ const OffersSection = ({ variant = "default" }: OffersSectionProps) => {
           const { data: assignmentsData } = await supabase
             .from("host_coupons" as any)
             .select(
-              "id,code,discount_percent,discount_type,discount_value,listing_types,is_active,ends_at,usage_limit,used_count,is_platform_offer,is_featured,title,emoji,terms, assignments!inner(user_id)"
+              "id,code,discount_percent,discount_type,discount_value,listing_types,is_active,ends_at,usage_limit,used_count,is_platform_offer,is_featured,title,emoji,terms, host_coupon_assignments!inner(user_id)"
             )
             .eq("is_active", true)
-            .eq("assignments.user_id", user.id);
+            .eq("host_coupon_assignments.user_id", user.id);
           vipCoupons = assignmentsData || [];
         }
 

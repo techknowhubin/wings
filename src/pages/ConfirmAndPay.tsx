@@ -40,6 +40,7 @@ import { DatePickerPopover } from "@/components/ui/date-picker";
 import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import {
   DEFAULT_CAB_TIMING_SETTINGS,
+  fetchCabTimingSettings,
   getFilteredCabTimeSlots,
   getMinCabBookingDate,
   type CabTimingSettings,
@@ -225,31 +226,12 @@ const ConfirmAndPay = () => {
     let active = true;
     (async () => {
       try {
-        const [{ data: ps }, loadedFare] = await Promise.all([
-          supabase
-            .from("platform_settings" as any)
-            .select(
-              "same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots"
-            )
-            .order("updated_at", { ascending: false })
-            .limit(1)
-            .maybeSingle(),
+        const [loadedTiming, loadedFare] = await Promise.all([
+          fetchCabTimingSettings(),
           fetchCabFareSettings(),
         ]);
         if (!active) return;
-        if (ps) {
-          const p: any = ps;
-          setCabTimingSettings({
-            same_day_restrictions_enabled: p.same_day_restrictions_enabled !== false,
-            min_advance_hours: Number(p.min_advance_hours ?? 1),
-            available_time_slots: Array.isArray(p.available_time_slots)
-              ? p.available_time_slots
-              : [],
-            blocked_time_slots: Array.isArray(p.blocked_time_slots)
-              ? p.blocked_time_slots
-              : [],
-          });
-        }
+        setCabTimingSettings(loadedTiming);
         setCabFareSettings(loadedFare);
       } catch (err) {
         console.warn("[ConfirmAndPay] Failed to load cab timing/fare settings:", err);
@@ -604,9 +586,9 @@ const ConfirmAndPay = () => {
       const { data: data1 } = await supabase
         .from("host_coupons" as any)
         .select(
-          "id,code,discount_type,discount_value,discount_percent,is_enabled,listing_id,starts_at,ends_at,expires_at,usage_limit,used_count,one_time_per_user,listing_types,target_user_id,target_email,target_phone,is_platform_offer, assignments!inner(user_id)"
+          "id,code,discount_type,discount_value,discount_percent,is_enabled,listing_id,starts_at,ends_at,expires_at,usage_limit,used_count,one_time_per_user,listing_types,target_user_id,target_email,target_phone,is_platform_offer, host_coupon_assignments!inner(user_id)"
         )
-        .eq("assignments.user_id", user?.id)
+        .eq("host_coupon_assignments.user_id", user?.id)
         .eq("is_active", true);
 
       // Query 2: Legacy single-user assignments

@@ -23,6 +23,8 @@ import { useCity } from "@/contexts/CityContext";
 import {
   CabTimingSettings,
   DEFAULT_CAB_TIMING_SETTINGS,
+  fetchAdminHostId,
+  fetchCabTimingSettings,
   getFilteredCabTimeSlots,
   getMinCabBookingDate,
 } from "@/lib/cabTiming";
@@ -141,52 +143,14 @@ export default function LocalAirportCabsSection({
   const [customerPhone, setCustomerPhone] = useState("");
   const [adminHostId, setAdminHostId] = useState<string>("");
 
-  // Fetch customizable airports list from Supabase
   useEffect(() => {
-    const fetchAirports = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("airports")
-          .select("*");
-        if (!error && data && data.length > 0) {
-          const parsed = data.map((item: any) => ({
-            ...item,
-            base_fares: typeof item.base_fares === 'string' ? JSON.parse(item.base_fares) : item.base_fares,
-            extra_km_rates: typeof item.extra_km_rates === 'string' ? JSON.parse(item.extra_km_rates) : item.extra_km_rates,
-          }));
-          setAirports(parsed);
-          console.log("Configured airports fetched:", parsed);
-        }
-      } catch (err) {
-        console.warn("Error loading airports from database. Falling back to default list.", err);
-      }
-    };
-    fetchAirports();
-  }, []);
-
-  useEffect(() => {
-    const fetchSettings = async () => {
-      const [adminRes, settingsRes] = await Promise.all([
-        supabase.from("user_roles").select("user_id").eq("role", "admin").limit(1).maybeSingle(),
-        supabase
-          .from("platform_settings" as any)
-          .select("airport_parking_charge, same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots")
-          .limit(1)
-          .maybeSingle()
-      ]);
-      if (adminRes.data) setAdminHostId(adminRes.data.user_id);
-      if (settingsRes.data) {
-        const d: any = settingsRes.data;
-        setAirportParkingCharge(Number(d.airport_parking_charge ?? 350));
-        setTimeSettings({
-          same_day_restrictions_enabled: d.same_day_restrictions_enabled !== false,
-          min_advance_hours: Number(d.min_advance_hours ?? 15),
-          available_time_slots: Array.isArray(d.available_time_slots) ? d.available_time_slots : [],
-          blocked_time_slots: Array.isArray(d.blocked_time_slots) ? d.blocked_time_slots : [],
-        });
-      }
-    };
-    fetchSettings();
+    let active = true;
+    Promise.all([fetchAdminHostId(), fetchCabTimingSettings()]).then(([adminId, timing]) => {
+      if (!active) return;
+      if (adminId) setAdminHostId(adminId);
+      setTimeSettings(timing);
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {

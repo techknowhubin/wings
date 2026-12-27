@@ -481,9 +481,31 @@ export default function UserProfile() {
       };
     },
     enabled: !!user,
-    staleTime: 0,
-    refetchInterval: 5000, // Poll every 5s while page is open for real-time updates
+    staleTime: 60 * 1000,
   });
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel(`user-kyc-docs-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_documents",
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["user-kyc-docs", user.id] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, queryClient]);
 
   useEffect(() => {
     if (kycError) {
@@ -537,7 +559,7 @@ export default function UserProfile() {
         try {
           const { data: cabRows } = await supabase
             .from("cab_bookings")
-            .select("booking_id, pickup_location, drop_location, cab_category, booking_source, distance_km, travel_date, return_date")
+            .select("booking_id, pickup_location, drop_location, cab_type, booking_source, distance_km, travel_date, return_date")
             .in("booking_id", cabBookingIds);
           (cabRows || []).forEach((row: any) => {
             if (row?.booking_id) cabBookingMap.set(row.booking_id, row);
@@ -565,7 +587,7 @@ export default function UserProfile() {
           const cabRow = cabBookingMap.get(b.id);
           const pickup = cabDetails?.pickup_location || cabRow?.pickup_location || "";
           const drop = cabDetails?.drop_location || cabRow?.drop_location || "";
-          const rawCabType = String(cabDetails?.cab_type || cabRow?.cab_category || "Sedan");
+          const rawCabType = String(cabDetails?.cab_type || cabRow?.cab_type || "Sedan");
           const matchedCategory: OutstationCabCategory =
             rawCabType === "MUV" || rawCabType === "SUV" || rawCabType === "Tempo Traveller" || rawCabType === "Urbania"
               ? rawCabType
@@ -691,10 +713,10 @@ export default function UserProfile() {
       }
       const { data } = await supabase
         .from("wallets")
-        .select("id, balance, total_earned, total_redeemed")
+        .select("id, balance, lifetime_earned, lifetime_redeemed")
         .eq("user_id", user.id)
         .maybeSingle();
-      return data || { id: null, balance: 0, total_earned: 0, total_redeemed: 0 };
+      return data || { id: null, balance: 0, lifetime_earned: 0, lifetime_redeemed: 0 };
     },
     enabled: !!user,
   });
@@ -738,8 +760,8 @@ export default function UserProfile() {
       // Query 1: New multi-user assignments
       const { data: data1 } = await supabase
         .from("host_coupons" as any)
-        .select("*, assignments!inner(user_id)")
-        .eq("assignments.user_id", user.id)
+        .select("*, host_coupon_assignments!inner(user_id)")
+        .eq("host_coupon_assignments.user_id", user.id)
         .eq("is_active", true);
 
       // Query 2: Legacy single-user assignments

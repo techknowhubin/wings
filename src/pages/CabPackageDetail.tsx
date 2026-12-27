@@ -46,6 +46,7 @@ import { CabTimeSlotPicker } from "@/components/ui/cab-time-picker";
 import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DEFAULT_CAB_TIMING_SETTINGS,
+  fetchAdminHostId,
   getFilteredCabTimeSlots,
   getMinCabBookingDate,
 } from "@/lib/cabTiming";
@@ -313,15 +314,9 @@ export default function CabPackageDetail() {
     load();
     window.addEventListener(CAB_PACKAGES_UPDATED_EVENT, load);
 
-    supabase
-      .from("user_roles")
-      .select("user_id")
-      .eq("role", "admin")
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (active && data?.user_id) setAdminHostId(data.user_id);
-      });
+    fetchAdminHostId().then((id) => {
+      if (active && id) setAdminHostId(id);
+    });
 
     return () => {
       active = false;

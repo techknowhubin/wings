@@ -17,6 +17,8 @@ import { toast } from "sonner";
 import {
   CabTimingSettings,
   DEFAULT_CAB_TIMING_SETTINGS,
+  fetchAdminHostId,
+  fetchCabTimingSettings,
   getFilteredCabTimeSlots,
   getMinCabBookingDate,
 } from "@/lib/cabTiming";
@@ -220,17 +222,11 @@ const CabFareCard = ({
   const minBookingDate = getMinCabBookingDate(timeSettings);
 
   useEffect(() => {
-    // Fetch an admin user ID to act as the host for outstation cabs
-    const fetchAdminId = async () => {
-      const { data } = await supabase
-        .from("user_roles")
-        .select("user_id")
-        .eq("role", "admin")
-        .limit(1)
-        .maybeSingle();
-      if (data) setAdminHostId(data.user_id);
-    };
-    fetchAdminId();
+    let active = true;
+    fetchAdminHostId().then((id) => {
+      if (active && id) setAdminHostId(id);
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -254,26 +250,11 @@ const CabFareCard = ({
   }, [user]);
 
   useEffect(() => {
-    const fetchTimeSettings = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('platform_settings' as any)
-          .select('same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots')
-          .limit(1)
-          .maybeSingle();
-        if (data && !error) {
-          setTimeSettings({
-            same_day_restrictions_enabled: data.same_day_restrictions_enabled !== false,
-            min_advance_hours: Number(data.min_advance_hours ?? 1),
-            available_time_slots: Array.isArray(data.available_time_slots) ? data.available_time_slots : [],
-            blocked_time_slots: Array.isArray(data.blocked_time_slots) ? data.blocked_time_slots : [],
-          });
-        }
-      } catch (err) {
-        console.error("Failed to fetch platform settings for cab timing:", err);
-      }
-    };
-    fetchTimeSettings();
+    let active = true;
+    fetchCabTimingSettings().then((s) => {
+      if (active) setTimeSettings(s);
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {

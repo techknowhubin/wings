@@ -57,6 +57,8 @@ import { DEFAULT_AIRPORTS } from "@/lib/googleMaps";
 import {
   CabTimingSettings,
   DEFAULT_CAB_TIMING_SETTINGS,
+  fetchAdminHostId,
+  fetchCabTimingSettings,
   getFilteredCabTimeSlots,
   getMinCabBookingDate,
 } from "@/lib/cabTiming";
@@ -375,38 +377,13 @@ export default function PremiumCabsSplitShowcase({
       if (mounted) setGstRates(g);
     });
 
-    supabase
-      .from("cab_timing_settings")
-      .select(
-        "same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots"
-      )
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (mounted && data) {
-          setTimingSettings({
-            same_day_restrictions_enabled:
-              data.same_day_restrictions_enabled ?? true,
-            min_advance_hours: data.min_advance_hours ?? 15,
-            available_time_slots: Array.isArray(data.available_time_slots)
-              ? (data.available_time_slots as string[])
-              : [],
-            blocked_time_slots: Array.isArray(data.blocked_time_slots)
-              ? (data.blocked_time_slots as string[])
-              : [],
-          });
-        }
-      });
+    fetchCabTimingSettings().then((s) => {
+      if (mounted) setTimingSettings(s);
+    });
 
-    supabase
-      .from("user_roles")
-      .select("user_id")
-      .eq("role", "admin")
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (mounted && data?.user_id) setAdminHostId(data.user_id);
-      });
+    fetchAdminHostId().then((id) => {
+      if (mounted && id) setAdminHostId(id);
+    });
 
     return () => {
       mounted = false;
@@ -1161,7 +1138,7 @@ export default function PremiumCabsSplitShowcase({
 
   const bookingCardNode = (
     <div
-      className={`w-full ${modalOnly ? "" : "max-w-md mx-auto lg:max-w-none"} ${layoutVariant === "floating" ? "rounded-[20px] p-1.5" : "rounded-[22px] p-2"} bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)] ${
+      className={`w-full ${modalOnly ? "" : layoutVariant === "floating" ? "max-w-md md:max-w-none mx-auto" : "max-w-md mx-auto lg:max-w-none"} ${layoutVariant === "floating" ? "rounded-[22px] p-1.5 bg-gradient-to-b from-[#005445]/90 via-[#004438]/90 to-[#003329]/95 md:from-white/35 md:via-[#005445]/75 md:to-[#003b30]/95 backdrop-blur-xl backdrop-saturate-150 border border-[#005445]/25 md:border-0 shadow-[0_20px_44px_-14px_rgba(0,45,36,0.35)] overflow-hidden" : "rounded-[22px] p-2 bg-gradient-to-b from-[#005445] via-[#005445] to-[#003b30] shadow-[0_20px_44px_-16px_rgba(0,84,69,0.45)]"} ${
         !modalOnly && cardOnRight ? "order-2 lg:order-2" : ""
       } ${
         !modalOnly && stickyLeftCard
@@ -1172,13 +1149,13 @@ export default function PremiumCabsSplitShowcase({
             {/* Header + Segmented Pill Switcher */}
             <div className={`px-1 pt-0.5 pb-1.5 ${layoutVariant === "floating" ? "space-y-1.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-3" : "space-y-1.5"}`}>
               <div className={`flex items-center justify-between gap-2 ${layoutVariant === "floating" ? "md:order-2" : ""}`}>
-                <h2 className={`font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] ${layoutVariant === "floating" ? "text-[13px] sm:text-sm" : "text-[15px] sm:text-base"} font-extrabold tracking-tight text-white`}>
+                <h2 className={`font-['Public_Sans','Plus_Jakarta_Sans',sans-serif] ${layoutVariant === "floating" ? "text-[13px] sm:text-sm md:whitespace-nowrap text-white md:text-[#005445]" : "text-[15px] sm:text-base text-white"} font-extrabold tracking-tight`}>
                   {layoutVariant === "floating" ? "Book Your Premium Cab" : (cabFleetConfig.bookingCard.cardTitle || "Reserve Your Cab")}
                 </h2>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Badge
                     variant="secondary"
-                    className="bg-white/15 text-[#E5F76D] border-0 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                    className={`${layoutVariant === "floating" ? "bg-white/15 text-[#E5F76D] md:bg-[#005445] md:text-[#E5F76D]" : "bg-white/15 text-[#E5F76D]"} border-0 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0`}
                   >
                     {cardBadgeText}
                   </Badge>
@@ -1187,7 +1164,7 @@ export default function PremiumCabsSplitShowcase({
                       type="button"
                       onClick={onCloseModal}
                       aria-label="Close booking popup"
-                      className="h-6 w-6 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+                      className={`h-6 w-6 rounded-full ${layoutVariant === "floating" ? "bg-white/15 hover:bg-white/25 text-white md:bg-[#005445]/15 md:hover:bg-[#005445]/25 md:text-[#005445]" : "bg-white/15 hover:bg-white/25 text-white"} flex items-center justify-center transition-colors`}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1196,7 +1173,7 @@ export default function PremiumCabsSplitShowcase({
               </div>
 
               {/* Clean Segmented Pill Service Selector Tabs with Buttery Spring Indicator */}
-              <div className={`flex items-center gap-1 p-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/15 ${layoutVariant === "floating" ? "md:order-1 md:min-w-[350px]" : ""}`}>
+              <div className={`flex items-center gap-1 p-0.5 rounded-full backdrop-blur-md ${layoutVariant === "floating" ? "bg-white/15 border border-white/20 md:bg-[#005445]/10 md:border-white/30 md:order-1 md:min-w-[300px] lg:min-w-[350px]" : "bg-white/15 border border-white/20"}`}>
                 {visibleServiceTabs.map((tab) => {
                   const active = activeTab === tab.id;
                   const Icon = tab.icon;
@@ -1206,14 +1183,22 @@ export default function PremiumCabsSplitShowcase({
                       type="button"
                       onClick={() => selectService(tab.id)}
                       className={`relative flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-full text-[11px] font-bold transition-colors ${
-                        active ? "text-[#005445]" : "text-white/85 hover:text-white"
+                        layoutVariant === "floating"
+                          ? active
+                            ? "text-[#005445] md:text-[#E5F76D]"
+                            : "text-white/90 hover:text-white md:text-[#005445]/85 md:hover:text-[#005445]"
+                          : active
+                            ? "text-[#005445]"
+                            : "text-white/90 hover:text-white"
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId={`${tabLayoutId}-service-pill`}
                           transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 rounded-full bg-[#E5F76D] shadow-sm"
+                          className={`absolute inset-0 rounded-full shadow-sm ${
+                            layoutVariant === "floating" ? "bg-[#E5F76D] md:bg-[#005445]" : "bg-[#E5F76D]"
+                          }`}
                         />
                       )}
                       <Icon className="relative z-10 h-3 w-3 shrink-0" />
@@ -1225,8 +1210,8 @@ export default function PremiumCabsSplitShowcase({
             </div>
 
             {/* Inner Rounded Card Search Surface */}
-            <div className={`rounded-[15px] bg-card text-foreground shadow-xl ${layoutVariant === "floating" ? "p-2 sm:p-2.5 space-y-1.5 md:space-y-0 md:grid md:grid-cols-[1.02fr_1fr] md:gap-3 md:items-center [&_.h-\\[52px\\]]:md:h-[44px]" : "p-2.5 sm:p-3 space-y-2"}`}>
-              <div className={`${layoutVariant === "floating" ? "space-y-1.5" : "space-y-2"} min-w-0`}>
+            <div className={`rounded-[16px] text-foreground ${layoutVariant === "floating" ? "bg-card shadow-lg p-2 md:p-2.5 space-y-1.5 md:space-y-0 md:grid md:grid-cols-[1.02fr_1fr] md:gap-2.5 lg:gap-3 md:items-center" : "bg-card shadow-xl p-2 sm:p-2.5 space-y-1.5"}`}>
+              <div className="space-y-1.5 min-w-0">
               {/* Persistent Full-Width Capsule Track with Seamless Horizontal Pill & Crossfade */}
               <div className="p-0.5 rounded-full bg-muted/70 border border-border/60 overflow-hidden">
                 <AnimatePresence mode="popLayout" initial={false}>
@@ -1413,11 +1398,11 @@ export default function PremiumCabsSplitShowcase({
                 </AnimatePresence>
               </div>
 
-              {/* Stacked From / To Field Boxes with Floating Swap Button (uniform 56px fields) */}
-              <div className="space-y-1.5">
-                <div className="relative space-y-1.5">
+              {/* Stacked From / To Field Boxes with Floating Swap Button (compact 46px fields) */}
+              <div className="space-y-1">
+                <div className="relative space-y-1">
                   {!(activeTab === "airport" && airportSubType === "pickup") ? (
-                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5">
+                    <div className="h-[46px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5">
                       <LocationAutocomplete
                         label="From (Pickup) *"
                         value={pickupText}
@@ -1442,7 +1427,7 @@ export default function PremiumCabsSplitShowcase({
                       />
                     </div>
                   ) : (
-                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
+                    <div className="h-[46px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
                       <span className="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none block">
                         From (Airport)
                       </span>
@@ -1463,7 +1448,7 @@ export default function PremiumCabsSplitShowcase({
                           handleSwapLocations();
                         }
                       }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 h-8 w-8 rounded-full bg-[#005445] text-white shadow-md border-2 border-card flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 h-7 w-7 rounded-full bg-[#005445] text-white shadow-md border-2 border-card flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
                       title="Swap Pickup & Destination"
                       aria-label="Swap Pickup and Destination"
                     >
@@ -1475,7 +1460,7 @@ export default function PremiumCabsSplitShowcase({
                     <div className="space-y-1.5 pl-2 border-l-2 border-dashed border-[#005445]/30">
                       {stops.map((s, idx) => (
                         <div key={s.id} className="flex items-end gap-1">
-                          <div className="flex-1 min-w-0 h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5">
+                          <div className="flex-1 min-w-0 h-[46px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5">
                             <LocationAutocomplete
                               label={`Stop ${idx + 1}`}
                               value={s.text}
@@ -1513,7 +1498,7 @@ export default function PremiumCabsSplitShowcase({
                   )}
 
                   {activeTab === "local" ? (
-                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
+                    <div className="h-[46px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none">
                           City Coverage
@@ -1533,7 +1518,7 @@ export default function PremiumCabsSplitShowcase({
                       </div>
                     </div>
                   ) : !(activeTab === "airport" && airportSubType === "drop") ? (
-                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5">
+                    <div className="h-[46px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5">
                       <LocationAutocomplete
                         label={
                           activeTab === "airport"
@@ -1558,7 +1543,7 @@ export default function PremiumCabsSplitShowcase({
                       />
                     </div>
                   ) : (
-                    <div className="h-[56px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
+                    <div className="h-[46px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
                       <span className="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground leading-none block">
                         To (Airport)
                       </span>
@@ -1570,8 +1555,8 @@ export default function PremiumCabsSplitShowcase({
                   )}
                 </div>
 
-                {/* Consistent 24px action/highlight bar below Destination across all tabs */}
-                <div className="h-6 flex items-center justify-between gap-2">
+                {/* Consistent 20px action/highlight bar below Destination across all tabs */}
+                <div className="h-5 flex items-center justify-between gap-2">
                   {activeTab === "outstation" ? (
                     <>
                       <span className="text-[10px] font-semibold text-muted-foreground truncate">
@@ -1621,9 +1606,9 @@ export default function PremiumCabsSplitShowcase({
                 </div>
               </div>
 
-              {/* Merged Pickup & Return / Info Row — Always 2 Side-by-Side 52px Boxes for Identical Height */}
+              {/* Merged Pickup & Return / Info Row — Compact 44px Boxes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                <div className="h-[52px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5 space-y-1">
+                <div className="h-[44px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5 space-y-0.5">
                   <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
                     Pickup Date &amp; Time
                   </Label>
@@ -1655,7 +1640,7 @@ export default function PremiumCabsSplitShowcase({
 
                 {activeTab === "outstation" &&
                 effectiveOutstationTripType === "round_trip" ? (
-                  <div className="h-[52px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5 space-y-1">
+                  <div className="h-[44px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 hover:border-[#005445]/35 transition-colors px-2.5 space-y-0.5">
                     <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
                       Return Date &amp; Time ({tripDays}d)
                     </Label>
@@ -1679,7 +1664,7 @@ export default function PremiumCabsSplitShowcase({
                     </div>
                   </div>
                 ) : (
-                  <div className="h-[52px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-1">
+                  <div className="h-[44px] flex flex-col justify-center rounded-xl border border-border/80 bg-muted/25 dark:bg-background/70 px-2.5 space-y-0.5">
                     <Label className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground block leading-none">
                       {activeTab === "airport"
                         ? "Airport Service"
@@ -1742,7 +1727,7 @@ export default function PremiumCabsSplitShowcase({
                         }
                         setSelectedCategory(cat);
                       }}
-                      className={`flex flex-col items-center justify-center py-2.5 px-1.5 rounded-2xl text-center transition-all duration-200 ${
+                      className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-center transition-all duration-200 ${
                         needsScroll ? "w-[calc((100%-16px)/3)] shrink-0 snap-start" : ""
                       } ${
                         active
@@ -1754,23 +1739,23 @@ export default function PremiumCabsSplitShowcase({
                         src={meta.img}
                         fallbackSrc={VEHICLE_TIER_INFO[cat]?.img || sedanImg}
                         alt={meta.name}
-                        className="h-9 sm:h-10 w-16 sm:w-20 object-contain mb-1.5 drop-shadow-sm"
+                        className="h-8 sm:h-9 w-14 sm:w-16 object-contain mb-1 drop-shadow-sm"
                       />
-                      <span className="text-sm sm:text-[15px] font-black text-foreground leading-tight">
+                      <span className="text-[13px] sm:text-sm font-black text-foreground leading-tight">
                         ₹{tierPrice.toLocaleString("en-IN")}
                       </span>
-                      <span className="text-[11px] font-bold text-muted-foreground leading-tight mt-0.5 truncate max-w-full">
+                      <span className="text-[10px] lg:text-[11px] font-bold text-muted-foreground leading-tight mt-0.5 truncate max-w-full">
                         {cat} · {seatCount}-seater
                       </span>
                       {meta.colorVariants.length > 0 && (
                         <div
-                          className="flex items-center justify-center gap-1 mt-1.5"
+                          className="flex items-center justify-center gap-1 mt-1"
                           aria-label={`${cat} available color variants`}
                         >
                           {meta.colorVariants.slice(0, 5).map((hex, idx) => (
                             <span
                               key={`${cat}-color-${idx}`}
-                              className="h-2.5 w-2.5 rounded-full border border-black/15 dark:border-white/25 shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                              className="h-2 w-2 rounded-full border border-black/15 dark:border-white/25 shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
                               style={{ backgroundColor: hex }}
                             />
                           ))}
@@ -1833,7 +1818,7 @@ export default function PremiumCabsSplitShowcase({
               })()}
 
               {/* Compact Route Distance Pill (always rendered to prevent layout shift across tabs) */}
-              <div className="flex items-center justify-between text-xs px-3 py-1.5 rounded-full bg-muted/60 border border-border/70">
+              <div className="flex items-center justify-between text-[11px] px-2.5 py-1 rounded-full bg-muted/60 border border-border/70">
                 {calculatingRoute ? (
                   <span className="flex items-center gap-1.5 text-muted-foreground font-semibold">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-[#005445]" />
@@ -1874,7 +1859,7 @@ export default function PremiumCabsSplitShowcase({
               </div>
 
               {/* Highlighted Kilometers + Bold Estimated Total */}
-              <div className="pt-2 border-t border-border/80 flex items-center justify-between gap-2.5">
+              <div className="pt-1.5 border-t border-border/80 flex items-center justify-between gap-2">
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-extrabold text-xs sm:text-sm text-foreground leading-tight">
@@ -2005,7 +1990,7 @@ export default function PremiumCabsSplitShowcase({
                   type="button"
                   variant="outline"
                   onClick={handleBookWhatsApp}
-                  className="h-9 px-3 rounded-full border-[#005445]/30 text-[#005445] dark:text-[#E5F76D] text-xs font-bold shrink-0"
+                  className="h-8 px-3 rounded-full border-[#005445]/30 text-[#005445] dark:text-[#E5F76D] text-xs font-bold shrink-0"
                   title="Get Instant Quote on WhatsApp"
                 >
                   <MessageCircle className="h-3.5 w-3.5 mr-1" />
@@ -2014,7 +1999,7 @@ export default function PremiumCabsSplitShowcase({
                 <Button
                   type="button"
                   onClick={handleProceedCheckout}
-                  className="flex-1 h-9 rounded-full bg-[#005445] hover:bg-[#004438] text-white font-bold text-xs sm:text-sm shadow-sm"
+                  className="flex-1 h-8 rounded-full bg-[#005445] hover:bg-[#004438] text-white font-bold text-xs sm:text-sm shadow-sm"
                 >
                   <Car className="h-3.5 w-3.5 mr-1.5 text-[#E5F76D]" />
                   Checkout

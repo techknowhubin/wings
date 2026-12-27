@@ -37,6 +37,7 @@ import { DEFAULT_AIRPORTS } from "@/lib/googleMaps";
 import {
   CabTimingSettings,
   DEFAULT_CAB_TIMING_SETTINGS,
+  fetchCabTimingSettings,
   getFilteredCabTimeSlots,
   getMinCabBookingDate,
 } from "@/lib/cabTiming";
@@ -124,27 +125,9 @@ export default function PremiumCabsHero({ onQuickSearch }: PremiumCabsHeroProps)
     fetchCabFareSettings().then((s) => {
       if (mounted) setFareSettings(s);
     });
-    supabase
-      .from("cab_timing_settings")
-      .select(
-        "same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots"
-      )
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (mounted && data) {
-          setTimingSettings({
-            same_day_restrictions_enabled: data.same_day_restrictions_enabled ?? true,
-            min_advance_hours: data.min_advance_hours ?? 15,
-            available_time_slots: Array.isArray(data.available_time_slots)
-              ? (data.available_time_slots as string[])
-              : [],
-            blocked_time_slots: Array.isArray(data.blocked_time_slots)
-              ? (data.blocked_time_slots as string[])
-              : [],
-          });
-        }
-      });
+    fetchCabTimingSettings().then((s) => {
+      if (mounted) setTimingSettings(s);
+    });
     return () => {
       mounted = false;
     };

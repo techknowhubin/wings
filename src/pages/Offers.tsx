@@ -109,9 +109,9 @@ export default function Offers() {
         if (user) {
           const { data: assigned } = await supabase
             .from("host_coupons" as any)
-            .select("*, assignments!inner(user_id)")
+            .select("*, host_coupon_assignments!inner(user_id)")
             .eq("is_active", true)
-            .eq("assignments.user_id", user.id);
+            .eq("host_coupon_assignments.user_id", user.id);
           vipHostCoupons = assigned || [];
         }
 

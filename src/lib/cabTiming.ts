@@ -1,4 +1,5 @@
 import { addDays, format } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
 
 export interface CabTimingSettings {
   same_day_restrictions_enabled: boolean;
@@ -93,4 +94,101 @@ export function getFilteredCabTimeSlots(
 
     return true;
   });
+}
+
+const TIMING_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedCabTiming: CabTimingSettings | null = null;
+let cachedCabTimingAt = 0;
+let cabTimingInFlight: Promise<CabTimingSettings> | null = null;
+
+/**
+ * Fetches cab timing settings from `platform_settings` once per 5 minutes
+ * and deduplicates concurrent in-flight requests across components.
+ */
+export async function fetchCabTimingSettings(): Promise<CabTimingSettings> {
+  const now = Date.now();
+  if (cachedCabTiming && now - cachedCabTimingAt < TIMING_CACHE_TTL_MS) {
+    return cachedCabTiming;
+  }
+  if (cabTimingInFlight) return cabTimingInFlight;
+
+  cabTimingInFlight = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from("platform_settings" as any)
+        .select(
+          "same_day_restrictions_enabled, min_advance_hours, available_time_slots, blocked_time_slots"
+        )
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (data && !error) {
+        const d: any = data;
+        const resolved: CabTimingSettings = {
+          same_day_restrictions_enabled:
+            d.same_day_restrictions_enabled !== false,
+          min_advance_hours: Number(
+            d.min_advance_hours ?? DEFAULT_CAB_TIMING_SETTINGS.min_advance_hours
+          ),
+          available_time_slots: Array.isArray(d.available_time_slots)
+            ? (d.available_time_slots as string[])
+            : [],
+          blocked_time_slots: Array.isArray(d.blocked_time_slots)
+            ? (d.blocked_time_slots as string[])
+            : [],
+        };
+        cachedCabTiming = resolved;
+        cachedCabTimingAt = Date.now();
+        return resolved;
+      }
+    } catch {
+      /* fall back to default settings */
+    } finally {
+      cabTimingInFlight = null;
+    }
+    cachedCabTiming = DEFAULT_CAB_TIMING_SETTINGS;
+    cachedCabTimingAt = Date.now();
+    return DEFAULT_CAB_TIMING_SETTINGS;
+  })();
+
+  return cabTimingInFlight;
+}
+
+const ADMIN_HOST_CACHE_TTL_MS = 10 * 60 * 1000;
+let cachedAdminHostId: string | null = null;
+let cachedAdminHostAt = 0;
+let adminHostInFlight: Promise<string> | null = null;
+
+/**
+ * Fetches an admin user_id once per 10 minutes and deduplicates concurrent
+ * requests across cab booking components.
+ */
+export async function fetchAdminHostId(): Promise<string> {
+  const now = Date.now();
+  if (cachedAdminHostId !== null && now - cachedAdminHostAt < ADMIN_HOST_CACHE_TTL_MS) {
+    return cachedAdminHostId;
+  }
+  if (adminHostInFlight) return adminHostInFlight;
+
+  adminHostInFlight = (async () => {
+    try {
+      const { data } = await supabase
+        .from("user_roles")
+        .select("user_id")
+        .eq("role", "admin")
+        .limit(1)
+        .maybeSingle();
+      const id = data?.user_id || "";
+      cachedAdminHostId = id;
+      cachedAdminHostAt = Date.now();
+      return id;
+    } catch {
+      return "";
+    } finally {
+      adminHostInFlight = null;
+    }
+  })();
+
+  return adminHostInFlight;
 }

@@ -21,7 +21,9 @@ async function fetchAvailableServices(): Promise<AvailableServicesMap> {
       try {
         const { count, error } = await supabase
           .from(table as any)
-          .select("id", { count: "exact", head: true });
+          .select("id", { count: "exact", head: true })
+          .eq("availability_status", true)
+          .eq("approval_status", "approved");
         if (error) return [table, false] as const;
         return [table, (count ?? 0) > 0] as const;
       } catch {

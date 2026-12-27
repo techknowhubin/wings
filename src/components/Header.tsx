@@ -156,9 +156,9 @@ const Header = () => {
     <>
       <header className="sticky top-8 z-[90] glass-effect">
         <div className="container mx-auto px-4 py-4 min-h-[72px] flex flex-col justify-center">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             {/* Logo */}
-            <div className="flex-1 flex justify-start min-w-[150px] shrink-0">
+            <div className="flex justify-start shrink-0">
               <Link to="/" className="flex items-center gap-2">
                 <motion.div
                   whileHover={{ scale: 1.05 }}
@@ -171,12 +171,12 @@ const Header = () => {
             </div>
 
             {/* Navigation */}
-            <nav className="hidden xl:flex flex-none items-center justify-center gap-1">
+            <nav className="hidden xl:flex flex-1 min-w-0 items-center justify-center gap-0.5 2xl:gap-1">
               {visibleDesktopLinks.map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
-                  className="inline-flex items-center justify-center gap-1.5 text-sm font-medium text-foreground hover:text-primary-text transition-colors px-2 2xl:px-3 py-1.5 rounded-lg nav-link-hover whitespace-nowrap leading-tight"
+                  className="inline-flex items-center justify-center gap-1 text-[13px] 2xl:text-sm font-medium text-foreground hover:text-primary-text transition-colors px-1.5 2xl:px-2.5 py-1.5 rounded-lg nav-link-hover whitespace-nowrap leading-tight"
                 >
                   <span>{item.label}</span>
                   {item.hasOfferBadge && <OfferSealIcon className="h-4 w-4" />}
@@ -185,7 +185,7 @@ const Header = () => {
             </nav>
 
             {/* Right Side Actions */}
-            <div className="flex-1 flex items-center justify-end gap-2 shrink-0">
+            <div className="flex items-center justify-end gap-1.5 shrink-0">
               {themeConfig.allowUserToggle && (
                 <Button
                   variant="ghost"
@@ -242,7 +242,7 @@ const Header = () => {
                             {avatarLetter || <User className="h-4 w-4" />}
                           </AvatarFallback>
                         </Avatar>
-                        <span className="hidden md:inline text-sm font-medium text-foreground max-w-[100px] truncate">
+                        <span className="hidden md:inline text-sm font-medium text-foreground max-w-[80px] 2xl:max-w-[100px] truncate">
                           {displayName}
                         </span>
                       </Button>
@@ -277,7 +277,16 @@ const Header = () => {
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild className="rounded-lg cursor-pointer focus:bg-primary/10 focus:text-primary-dark">
-                        <Link to={role === "host" || role === "admin" ? "/host/dashboard" : "/profile/bookings"} className="flex w-full items-center">
+                        <Link
+                          to={
+                            role === "admin" || role === "super_admin"
+                              ? "/admin"
+                              : role === "host"
+                                ? "/host"
+                                : "/profile/bookings"
+                          }
+                          className="flex w-full items-center"
+                        >
                           <LayoutDashboard className="mr-2 h-4 w-4" />
                           <span>Dashboard</span>
                         </Link>
@@ -319,12 +328,12 @@ const Header = () => {
 
               <Button
                 variant="ghost"
-                className="hidden md:flex items-center gap-1.5 rounded-full px-3 text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all group"
+                className="hidden md:flex items-center gap-1 rounded-full px-2 2xl:px-3 text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all group"
                 onClick={() => setShowCityPicker(true)}
                 title="Click to change city"
               >
-                <MapPin className="h-4 w-4" />
-                <span className="text-sm font-medium capitalize truncate max-w-[120px]">
+                <MapPin className="h-4 w-4 shrink-0" />
+                <span className="text-xs 2xl:text-sm font-medium capitalize truncate max-w-[88px] 2xl:max-w-[120px]">
                   {selectedCity || "Select City"}
                 </span>
               </Button>

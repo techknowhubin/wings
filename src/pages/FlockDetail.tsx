@@ -3,6 +3,16 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import Header from "@/components/Header";
 import Marquee from "@/components/Marquee";
 import Footer from "@/components/Footer";
+import CabPackageSplitCover from "@/components/CabPackageSplitCover";
+import {
+  CabFleetConfig,
+  fetchCabFleetConfig,
+  getCategoryModelMeta,
+  readCachedCabFleetConfig,
+} from "@/lib/cabFleetConfig";
+import { useTransparentCarSrc } from "@/lib/transparentCarImage";
+import { fetchCabPackageCatalog } from "@/lib/cabPackageStorage";
+import type { CabItineraryPackage } from "@/lib/cabPackageEstimator";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,9 +57,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useListings";
 import { WingPassModal } from "@/components/flock/WingPassModal";
 import { FlockChatPanel } from "@/components/flock/FlockChatPanel";
-import sedanImg from "@/assets/sedan.png";
-import muvImg from "@/assets/muv.png";
-import suvImg from "@/assets/suv.png";
+import sedanImg from "@/assets/sedan-dzire.jpeg";
+import muvImg from "@/assets/MUV-Ertiga.jpeg";
+import suvImg from "@/assets/SUV-Innova.jpeg";
 import {
   buildDepartureBookingReference,
   computeCurrentPerPersonShare,
@@ -100,6 +110,35 @@ function loadRazorpayCheckout(): Promise<boolean> {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (val?: string | null): val is string => Boolean(val && UUID_PATTERN.test(val));
 
+function TroopFleetCarImg({
+  src,
+  fallbackSrc,
+  alt,
+  className,
+}: {
+  src?: string | null;
+  fallbackSrc: string;
+  alt: string;
+  className?: string;
+}) {
+  const { resolvedSrc, hadCorsFallback } = useTransparentCarSrc(src || fallbackSrc);
+  return (
+    <img
+      src={resolvedSrc || src || fallbackSrc}
+      alt={alt}
+      loading="eager"
+      className={`${className || ""} ${hadCorsFallback ? "mix-blend-multiply dark:mix-blend-normal" : ""}`}
+      onError={(e) => {
+        if (src && e.currentTarget.src !== src) {
+          e.currentTarget.src = src;
+        } else if (fallbackSrc && e.currentTarget.src !== fallbackSrc) {
+          e.currentTarget.src = fallbackSrc;
+        }
+      }}
+    />
+  );
+}
+
 export default function FlockDetail() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
@@ -118,6 +157,29 @@ export default function FlockDetail() {
   const [inviteEmailInput, setInviteEmailInput] = useState("");
   const [invitingEmail, setInvitingEmail] = useState(false);
   const [settings, setSettings] = useState<FlockSettings>(DEFAULT_FLOCK_SETTINGS);
+  const [cabPackages, setCabPackages] = useState<CabItineraryPackage[]>([]);
+  const [cabFleetConfig, setCabFleetConfig] = useState<CabFleetConfig>(() =>
+    readCachedCabFleetConfig()
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCabPackageCatalog()
+      .then((catalog) => {
+        if (!cancelled && Array.isArray(catalog?.packages)) {
+          setCabPackages(catalog.packages);
+        }
+      })
+      .catch(() => {});
+    fetchCabFleetConfig()
+      .then(({ config }) => {
+        if (!cancelled && config) setCabFleetConfig(config);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [roster, setRoster] = useState<FlockPublicRosterMember[]>([]);
   const [myMembersList, setMyMembersList] = useState<FlockMemberRecord[]>([]);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -1026,21 +1088,20 @@ export default function FlockDetail() {
     (m) => m.status === "queued" || m.status === "awaiting_payment" || m.status === "paid"
   );
   const paidMembers = scopedRoster.filter((m) => m.status === "paid");
-  const depMinMembers = Math.max(1, activeDep?.min_capacity ?? flock.min_members);
-  const depMaxMembers = Math.max(depMinMembers, activeDep?.max_capacity ?? flock.max_members);
+  const rawMinMembers = Math.max(1, activeDep?.min_capacity ?? flock.min_members);
+  const rawMaxMembers = Math.max(rawMinMembers, activeDep?.max_capacity ?? flock.max_members);
+  const dynamicRange = computeDynamicPriceRange(flock, rawMinMembers, rawMaxMembers);
+  const depMinMembers = dynamicRange.isDynamic ? Math.max(3, rawMinMembers) : rawMinMembers;
+  const depMaxMembers = Math.max(depMinMembers, rawMaxMembers);
   const dynamicTier = resolveDynamicVehicleTier(flock, activeMembers.length);
-  const dynamicRange = computeDynamicPriceRange(flock, depMinMembers, depMaxMembers);
-  const splitHeadcount = dynamicTier
-    ? dynamicTier.capacity
-    : Math.min(depMaxMembers, Math.max(depMinMembers, activeMembers.length));
+  const splitHeadcount = Math.min(depMaxMembers, Math.max(depMinMembers, activeMembers.length));
   const activeVehicleCost = resolveVehicleCostForHeadcount(flock, splitHeadcount);
   const basePoolCost = computeEffectivePoolCost(flock, splitHeadcount);
   const effectivePoolCost = basePoolCost;
   const tiers = (() => {
     const out: Array<{ headcount: number; perPerson: number }> = [];
     for (let hc = depMinMembers; hc <= depMaxMembers; hc++) {
-      const tierForHc = resolveDynamicVehicleTier(flock, hc);
-      const hcDivisor = tierForHc ? tierForHc.capacity : Math.max(1, hc);
+      const hcDivisor = dynamicRange.isDynamic ? Math.max(3, hc) : Math.max(1, hc);
       const hcPool = computeEffectivePoolCost(flock, hcDivisor);
       out.push({ headcount: hc, perPerson: Math.round(hcPool / hcDivisor) });
     }
@@ -1333,17 +1394,58 @@ export default function FlockDetail() {
         {activeTab === "overview" && (
           <>
 
-        {/* Top Banner */}
-        <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#005445] to-[#022a22] text-white min-h-[240px] flex items-end">
-          {flock.cover_image && (
-            <img
-              src={flock.cover_image}
-              alt={flock.title}
-              className="absolute inset-0 w-full h-full object-cover opacity-55"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-          <div className="relative z-10 p-6 sm:p-8 w-full space-y-3">
+        {/* Top Banner — Cab Package Style Interactive Split Cover Collage */}
+        <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl border border-border/60 min-h-[260px] sm:min-h-[340px] lg:min-h-[420px] xl:min-h-[450px] flex flex-col justify-end bg-[#003b30] text-white">
+          <div className="absolute inset-0 z-0">
+            {(() => {
+              const titleLower = (flock.title || "").toLowerCase();
+              const slugLower = (flock.slug || "").toLowerCase();
+              const destLower = (flock.destination || "").toLowerCase();
+              const matchedPkg =
+                cabPackages.find(
+                  (p) => p.slug.toLowerCase() === slugLower || slugLower.includes(p.slug.toLowerCase())
+                ) ||
+                cabPackages.find(
+                  (p) =>
+                    titleLower.includes(p.name.toLowerCase()) ||
+                    p.name.toLowerCase().includes(titleLower)
+                ) ||
+                cabPackages.find(
+                  (p) =>
+                    destLower &&
+                    p.stops.some(
+                      (s) =>
+                        (s.destination?.name || "").toLowerCase() === destLower ||
+                        (s.destination?.city || "").toLowerCase() === destLower
+                    )
+                );
+              const coverPlaces = matchedPkg
+                ? matchedPkg.stops.map((s) => ({
+                    id: s.id,
+                    name: s.destination?.name || matchedPkg.name,
+                    imageUrl: s.destination?.image_url,
+                    subtitle: s.destination?.city
+                      ? `${s.destination.city}${s.destination.state ? `, ${s.destination.state}` : ""}`
+                      : null,
+                    bestTime: s.destination?.best_time_to_visit || null,
+                  }))
+                : [];
+              return (
+                <CabPackageSplitCover
+                  places={coverPlaces}
+                  fallbackImage={
+                    flock.cover_image ||
+                    matchedPkg?.image_url ||
+                    "/cab-spots/fallback-bangalore.jpg"
+                  }
+                  packageName={flock.title}
+                  interactive={true}
+                />
+              );
+            })()}
+          </div>
+          <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+          <div className="pointer-events-none relative z-20 p-4 sm:p-6 space-y-2">
             <div className="flex flex-wrap gap-2">
               <Badge className="bg-[#E5F76D] text-[#005445] capitalize">{flock.status}</Badge>
               <Badge variant="outline" className="border-white/30 text-white">
@@ -1492,83 +1594,247 @@ export default function FlockDetail() {
                   Upcoming Departures ({displayDepartures.length})
                 </h2>
                 <span className="text-xs text-muted-foreground">
-                  Click any departure date or &quot;Open&quot; to view limited seats &amp; join
+                  Select a departure date to view details or join directly
                 </span>
               </div>
 
-              {/* Next-by-next Tag-1 Calendar Tile Strip */}
-              <div className="flex flex-wrap gap-3">
+              {/* Compact Inline Departure Cards (Experiences-style date tiles for all days + fill bar + avatars + Join) */}
+              <div className="flex flex-wrap gap-2.5">
                 {displayDepartures.map((dep) => {
                   const depDt = new Date(`${dep.departure_date}T00:00:00`);
                   const retDt = dep.return_date ? new Date(`${dep.return_date}T00:00:00`) : depDt;
                   const isValidDep = !Number.isNaN(depDt.getTime());
-                  const isMultiDay = isValidDep && !Number.isNaN(retDt.getTime()) && retDt.getTime() > depDt.getTime();
-                  const depDayName = isValidDep ? depDt.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase() : "DAY";
-                  const depDayNum = isValidDep ? depDt.getDate() : dep.departure_date;
-                  const depMonth = isValidDep ? depDt.toLocaleDateString("en-US", { month: "short" }).toUpperCase() : "";
-                  const retDayName = isMultiDay ? retDt.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase() : "";
-                  const retDayNum = isMultiDay ? retDt.getDate() : "";
-                  const retMonth = isMultiDay ? retDt.toLocaleDateString("en-US", { month: "short" }).toUpperCase() : "";
+                  const isValidRet = !Number.isNaN(retDt.getTime()) && retDt.getTime() >= depDt.getTime();
+                  const dayTiles: Array<{ dayName: string; dayNum: number | string; month: string }> = [];
+                  if (isValidDep) {
+                    const endDt = isValidRet ? retDt : depDt;
+                    const cur = new Date(depDt);
+                    let guard = 0;
+                    while (cur <= endDt && guard < 10) {
+                      dayTiles.push({
+                        dayName: cur.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase(),
+                        dayNum: cur.getDate(),
+                        month: cur.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
+                      });
+                      cur.setDate(cur.getDate() + 1);
+                      guard++;
+                    }
+                  } else {
+                    dayTiles.push({ dayName: "DAY", dayNum: dep.departure_date, month: "" });
+                  }
                   const daysToCutoff = Math.max(
                     0,
                     Math.ceil((new Date(flock.cutoff_at).getTime() - Date.now()) / 86_400_000)
                   );
-                  const { seatsLeft, effectiveStatus } = getDepartureMetrics(dep);
+                  const {
+                    depRoster,
+                    maxCap,
+                    joinedCount,
+                    seatsLeft,
+                    effectiveStatus,
+                  } = getDepartureMetrics(dep);
+                  const isJoinedDep =
+                    joinedDepartureIds.includes(dep.id) ||
+                    (displayDepartures.length === 1 && Boolean(myMember));
+                  const isUnavailable =
+                    effectiveStatus === "Full" ||
+                    effectiveStatus === "Cancelled" ||
+                    effectiveStatus === "Completed" ||
+                    seatsLeft <= 0;
+                  const depTodayIso = getLocalTodayIso();
+                  const depJoinCutoff =
+                    flock.join_cutoff_days_before ??
+                    settings.cutoff_days_before_departure ??
+                    3;
+                  const depPayCutoff =
+                    flock.payment_cutoff_days_before ??
+                    settings.payment_cutoff_days_before ??
+                    2;
+                  const depCardLock = getFlockDateLockState(
+                    dep.departure_date,
+                    depTodayIso,
+                    depJoinCutoff,
+                    depPayCutoff
+                  );
+                  const daysLeftToJoin = Math.max(
+                    0,
+                    depCardLock.daysUntilDeparture - depCardLock.joinCutoffDays
+                  );
+                  const daysLeftToPay = Math.max(
+                    0,
+                    depCardLock.daysUntilDeparture - depCardLock.paymentCutoffDays
+                  );
+                  const isDateDisabled =
+                    (isUnavailable || depCardLock.isJoiningClosed || depCardLock.isPastDate) &&
+                    !isJoinedDep;
+                  const displayStatusLabel = depCardLock.isPastDate
+                    ? "Past Date"
+                    : depCardLock.isJoiningClosed
+                      ? "Joining Closed"
+                      : effectiveStatus;
+                  const fillPct = Math.min(
+                    100,
+                    Math.max(0, Math.round((joinedCount / Math.max(1, maxCap)) * 100))
+                  );
+                  const visibleAvatars = Math.min(4, joinedCount);
+                  const extraCount = Math.max(0, joinedCount - 4);
                   const statusClass =
-                    effectiveStatus === "Open"
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : effectiveStatus === "Full"
-                        ? "bg-amber-50 text-amber-700 border-amber-200"
-                        : "bg-slate-100 text-slate-700 border-slate-200";
+                    depCardLock.isPastDate || depCardLock.isJoiningClosed
+                      ? "bg-slate-100 text-slate-600 border-slate-200"
+                      : effectiveStatus === "Open"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : effectiveStatus === "Full"
+                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                          : "bg-slate-100 text-slate-700 border-slate-200";
 
                   return (
-                    <button
+                    <div
                       key={dep.id}
-                      type="button"
+                      role="button"
+                      tabIndex={isDateDisabled ? -1 : 0}
+                      aria-disabled={isDateDisabled}
                       onClick={() => {
+                        if (isDateDisabled) return;
                         setSelectedDepartureId(dep.id);
-                        setPopupDeparture(dep);
                       }}
-                      className={`rounded-2xl bg-[#E5F76D]/25 border p-2.5 text-center transition-all hover:shadow-md hover:border-[#005445] cursor-pointer ${
-                        selectedDepartureId === dep.id || popupDeparture?.id === dep.id
-                          ? "border-[#005445] ring-2 ring-[#005445]/20"
-                          : "border-[#E5F76D]"
+                      onKeyDown={(e) => {
+                        if (isDateDisabled) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedDepartureId(dep.id);
+                        }
+                      }}
+                      className={`rounded-2xl p-2.5 text-left transition-all space-y-2 min-w-[185px] border ${
+                        isDateDisabled
+                          ? "border-border/50 bg-muted/40 opacity-55 grayscale-[40%] cursor-not-allowed"
+                          : selectedDepartureId === dep.id
+                            ? "border-transparent bg-[#E5F76D]/30 shadow-sm cursor-pointer"
+                            : "border-[#005445]/15 bg-[#E5F76D]/18 hover:border-[#005445]/30 hover:bg-[#E5F76D]/25 hover:shadow-sm cursor-pointer"
                       }`}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <div className="flex flex-col items-center">
-                          <span className="text-[10px] font-bold text-[#005445]/80">{depDayName}</span>
-                          <div className="mt-0.5 w-12 h-12 rounded-xl bg-[#E5F76D] text-[#005445] flex flex-col items-center justify-center shadow-xs">
-                            <span className="text-lg font-black leading-none">{depDayNum}</span>
-                            <span className="text-[10px] font-bold leading-tight">{depMonth}</span>
-                          </div>
-                        </div>
-                        {isMultiDay && (
-                          <div className="flex flex-col items-center">
-                            <span className="text-[10px] font-bold text-[#005445]/80">{retDayName}</span>
-                            <div className="mt-0.5 w-12 h-12 rounded-xl bg-[#E5F76D] text-[#005445] flex flex-col items-center justify-center shadow-xs">
-                              <span className="text-lg font-black leading-none">{retDayNum}</span>
-                              <span className="text-[10px] font-bold leading-tight">{retMonth}</span>
+                      {/* Top Row: All Trip Date Tiles + Status Badge */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          {dayTiles.map((tile, idx) => (
+                            <div key={idx} className="flex flex-col items-center">
+                              <span className={`text-[9px] font-bold leading-none ${isDateDisabled ? "text-muted-foreground" : "text-[#005445]/80"}`}>
+                                {tile.dayName}
+                              </span>
+                              <div className={`mt-0.5 w-10 h-10 rounded-lg flex flex-col items-center justify-center shadow-xs ${isDateDisabled ? "bg-muted text-muted-foreground" : "bg-[#E5F76D] text-[#005445]"}`}>
+                                <span className="text-sm font-black leading-none">{tile.dayNum}</span>
+                                <span className="text-[9px] font-bold leading-tight">{tile.month}</span>
+                              </div>
                             </div>
+                          ))}
+                        </div>
+                        <span className={`inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-semibold border shrink-0 ${statusClass}`}>
+                          {displayStatusLabel}
+                        </span>
+                      </div>
+
+                      {/* Middle Row: Joined Count + Slim Horizontal Fill Bar + Join/Pay Window */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                          <span className="font-bold text-foreground">
+                            {joinedCount}/{maxCap} joined
+                          </span>
+                          <span className="text-muted-foreground font-medium">
+                            {effectiveStatus === "Open" ? `${seatsLeft} left` : `${fillPct}%`}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-[#005445]/15 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#005445] transition-all duration-300"
+                            style={{ width: `${fillPct}%` }}
+                          />
+                        </div>
+                        {!depCardLock.isPastDate && (
+                          <div className="flex items-center justify-between gap-1 text-[9.5px] font-semibold">
+                            {isJoinedDep ? (
+                              <span className={depCardLock.isPaymentClosed ? "text-red-600" : "text-amber-700"}>
+                                {myMember?.status === "paid"
+                                  ? "Spot paid"
+                                  : depCardLock.isPaymentClosed
+                                    ? "Payment closed"
+                                    : `${daysLeftToPay}d left to pay`}
+                              </span>
+                            ) : (
+                              <span className={depCardLock.isJoiningClosed ? "text-amber-700" : "text-[#005445]"}>
+                                {depCardLock.isJoiningClosed
+                                  ? "Joining closed"
+                                  : `${daysLeftToJoin}d left to join`}
+                              </span>
+                            )}
+                            {!depCardLock.isPaymentClosed && (
+                              <span className="text-muted-foreground font-medium">
+                                Pay: {daysLeftToPay}d
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
-                      <div className="mt-2 flex flex-col items-center gap-0.5">
-                        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${statusClass}`}>
-                          {effectiveStatus}
-                        </span>
-                        {effectiveStatus === "Open" && (
-                          <span className="text-[10px] font-semibold text-[#005445]">
-                            {seatsLeft} {seatsLeft === 1 ? "seat" : "seats"} left
-                          </span>
-                        )}
-                        {effectiveStatus === "Open" && daysToCutoff > 0 && (
-                          <span className="text-[10px] text-muted-foreground">
-                            closes in {daysToCutoff}d
-                          </span>
-                        )}
+
+                      {/* Bottom Row: Small Joined Avatars + Compact Join Button */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center min-w-0">
+                          {joinedCount > 0 ? (
+                            <div className="flex items-center -space-x-1.5">
+                              {Array.from({ length: visibleAvatars }).map((_, idx) => {
+                                const rosterMem = depRoster[idx];
+                                return (
+                                  <Avatar key={idx} className="h-5 w-5 border border-background" title={rosterMem?.first_name || "Explorer"}>
+                                    {rosterMem?.profile_photo_url && (
+                                      <AvatarImage
+                                        src={rosterMem.profile_photo_url}
+                                        alt={rosterMem.first_name}
+                                        className="object-cover"
+                                      />
+                                    )}
+                                    <AvatarFallback className="bg-[#005445] text-[#E5F76D] text-[8px] font-bold">
+                                      {((rosterMem?.first_name || "X").trim().charAt(0) || "X").toUpperCase()}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                );
+                              })}
+                              {extraCount > 0 && (
+                                <span className="h-5 px-1.5 rounded-full bg-muted border border-background text-[9px] font-bold text-foreground inline-flex items-center justify-center">
+                                  +{extraCount}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-muted-foreground truncate">
+                              0 joined
+                            </span>
+                          )}
+                        </div>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={submitting || isDateDisabled}
+                          className="h-6 px-2.5 text-[11px] bg-[#005445] text-[#E5F76D] hover:bg-[#005445]/90 disabled:opacity-50 font-semibold shrink-0 rounded-lg"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isDateDisabled) return;
+                            setSelectedDepartureId(dep.id);
+                            void handleJoinDepartureCard(dep);
+                          }}
+                        >
+                          {!user
+                            ? "Sign In"
+                            : isJoinedDep
+                              ? "Joined"
+                              : depCardLock.isPastDate
+                                ? "Past"
+                                : depCardLock.isJoiningClosed
+                                  ? "Closed"
+                                  : isUnavailable
+                                    ? effectiveStatus
+                                    : "Join"}
+                        </Button>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1813,8 +2079,13 @@ export default function FlockDetail() {
                     <div className="p-3 rounded-xl bg-muted/40 border border-border flex items-start gap-2.5">
                       <Car className="h-4 w-4 text-[#005445] shrink-0 mt-0.5" />
                       <div>
-                        <p className="font-semibold">Vehicle</p>
+                        <p className="font-semibold">Vehicle Assignment</p>
                         <p className="text-muted-foreground">{dynamicVehicleLabel}</p>
+                        {dynamicRange.isDynamic && (
+                          <p className="text-[11px] text-[#005445] font-medium mt-1">
+                            Min 3 explorers required · Auto-assigned by joined count: 3 → Sedan · 4–5 → MUV · 6–7 → SUV (split equally among joined explorers)
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1832,31 +2103,56 @@ export default function FlockDetail() {
                     <div className="p-3 rounded-xl bg-muted/40 border border-border flex items-start gap-2.5">
                       <BedDouble className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                       <div>
-                        <p className="font-semibold">Stay</p>
-                        <p className="text-muted-foreground">No overnight stay required (Local / Day trip)</p>
+                        <p className="font-semibold">Stay, Food &amp; Entry Tickets</p>
+                        <p className="text-muted-foreground">
+                          Self-managed on your own — this Troop covers shared cab transport only so solo &amp; group travelers can network and split the ride.
+                        </p>
                       </div>
                     </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <p className="font-semibold mb-1.5 text-emerald-700">Included in Equal Split</p>
-                    <ul className="space-y-1 text-muted-foreground list-disc pl-4">
-                      {(flock.inclusions ?? []).map((item, i) => (
-                        <li key={i}>{item}</li>
-                      ))}
-                    </ul>
+                {flock.stay_included === false && (
+                  <div className="rounded-xl bg-[#005445]/5 border border-[#005445]/20 px-3.5 py-2.5 text-xs text-foreground/90 flex items-start gap-2.5">
+                    <Users className="h-4 w-4 text-[#005445] shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      <strong className="text-[#005445]">Shared Ride &amp; Networking:</strong>{" "}
+                      Wing Troops connects solo travelers and small groups heading to the same destination. We assign the cab based on final headcount (Sedan for up to 3, MUV for 4–5, SUV for 6–7) and split only the vehicle cost equally — stay, meals, and entry tickets are managed independently by each traveler.
+                    </p>
                   </div>
-                  <div>
-                    <p className="font-semibold mb-1.5 text-amber-700">Not Included</p>
-                    <ul className="space-y-1 text-muted-foreground list-disc pl-4">
-                      {(flock.exclusions ?? []).map((item, i) => (
-                        <li key={i}>{item}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
+                )}
+
+                {(() => {
+                  const displayInclusions = (flock.inclusions ?? []).filter((item) =>
+                    flock.stay_included === false ? !/stay\s*accommodation/i.test(item) : true
+                  );
+                  const rawExclusions = flock.exclusions ?? [];
+                  const displayExclusions =
+                    flock.stay_included === false &&
+                    !rawExclusions.some((item) => /\bstay\b|accommodation/i.test(item))
+                      ? ["Stay accommodation", ...rawExclusions]
+                      : rawExclusions;
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div>
+                        <p className="font-semibold mb-1.5 text-emerald-700">Included in Equal Split</p>
+                        <ul className="space-y-1 text-muted-foreground list-disc pl-4">
+                          {displayInclusions.map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <p className="font-semibold mb-1.5 text-amber-700">Not Included</p>
+                        <ul className="space-y-1 text-muted-foreground list-disc pl-4">
+                          {displayExclusions.map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {(flock.itinerary ?? []).length > 0 && (() => {
                   const daysList = flock.itinerary;
@@ -1992,7 +2288,7 @@ export default function FlockDetail() {
                     ].filter(Boolean);
                     return `Total pool (${formatINR(effectivePoolCost)}${parts.length > 0 ? ` = ${parts.join(" + ")}` : ""}) split equally. ${
                       dynamicRange.isDynamic
-                        ? "Vehicle and per-person share adjust automatically as explorers join: 1–3 pax → Sedan (split by 3), 4–5 pax → MUV (split by 5), 6–7 pax → SUV (split by 7)."
+                        ? "Minimum 3 explorers required to confirm a vehicle. Vehicle scales automatically (3 pax → Sedan, 4–5 pax → MUV, 6–7 pax → SUV) and the fare splits equally among the joined explorers."
                         : "The price shown at join is the most you will pay."
                     }`;
                   })()}
@@ -2014,23 +2310,23 @@ export default function FlockDetail() {
                   const vehicles = [
                     {
                       key: "Sedan" as const,
-                      label: "Sedan",
-                      sub: "1–3 Explorers",
-                      img: sedanImg,
+                      sub: "up to 3 pax",
+                      meta: getCategoryModelMeta(cabFleetConfig, "Sedan"),
+                      fallback: sedanImg,
                       cost: parsedTiers?.sedan || activeVehicleCost,
                     },
                     {
                       key: "MUV" as const,
-                      label: "MUV",
-                      sub: "4–5 Explorers",
-                      img: muvImg,
+                      sub: "up to 5 pax",
+                      meta: getCategoryModelMeta(cabFleetConfig, "MUV"),
+                      fallback: muvImg,
                       cost: parsedTiers?.muv || activeVehicleCost,
                     },
                     {
                       key: "SUV" as const,
-                      label: "SUV",
-                      sub: "6–7 Explorers",
-                      img: suvImg,
+                      sub: "up to 7 pax",
+                      meta: getCategoryModelMeta(cabFleetConfig, "SUV"),
+                      fallback: suvImg,
                       cost: parsedTiers?.suv || activeVehicleCost,
                     },
                   ];
@@ -2041,30 +2337,30 @@ export default function FlockDetail() {
                         return (
                           <div
                             key={v.key}
-                            className={`flex items-center sm:flex-col sm:justify-center gap-3 sm:gap-1 p-3 rounded-xl border text-left sm:text-center transition-colors ${
+                            className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl text-center transition-all ${
                               isActive
-                                ? "border-[#005445] bg-[#005445]/5 ring-1 ring-[#005445]/20"
-                                : "border-border bg-muted/20"
+                                ? "bg-[#E5F76D]/45 dark:bg-[#005445]/35 border-2 border-[#005445] shadow-sm"
+                                : "bg-[#E5F76D]/20 dark:bg-[#005445]/20 border border-[#005445]/20"
                             }`}
                           >
-                            <img
-                              src={v.img}
-                              alt={v.label}
-                              className="h-11 w-20 object-contain shrink-0 drop-shadow-xs"
+                            <TroopFleetCarImg
+                              src={v.meta.img}
+                              fallbackSrc={v.fallback}
+                              alt={v.meta.name || v.key}
+                              className="h-10 sm:h-11 w-20 object-contain mb-1.5 drop-shadow-sm"
                             />
-                            <div className="min-w-0 flex-1 sm:flex-initial">
-                              <div className="flex items-center sm:justify-center gap-1.5">
-                                <span className="text-xs font-bold text-foreground">{v.label}</span>
-                                {isActive && (
-                                  <Badge className="bg-[#005445] text-[#E5F76D] text-[9px] px-1.5 py-0 h-4 border-0">
-                                    Active
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-muted-foreground">{v.sub}</p>
-                              <p className="text-xs font-extrabold text-[#005445] mt-0.5">
-                                {formatINR(v.cost)}
-                              </p>
+                            <span className="text-sm sm:text-[15px] font-black text-[#005445] dark:text-[#E5F76D] leading-tight">
+                              {formatINR(v.cost)}
+                            </span>
+                            <div className="flex items-center justify-center gap-1.5 mt-0.5">
+                              <span className="text-[11px] font-bold text-muted-foreground leading-tight">
+                                {v.key} · {v.sub}
+                              </span>
+                              {isActive && (
+                                <Badge className="bg-[#005445] text-[#E5F76D] text-[9px] px-1.5 py-0 h-4 border-0">
+                                  Active
+                                </Badge>
+                              )}
                             </div>
                           </div>
                         );
@@ -2074,70 +2370,78 @@ export default function FlockDetail() {
                 })()}
 
                 {/* Equal-Split Pricing Breakdown Table */}
-                <div className="overflow-x-auto rounded-xl border border-border">
-                  <table className="w-full text-xs">
-                    <thead className="bg-muted/50 text-muted-foreground border-b border-border">
-                      <tr>
-                        <th className="text-left font-semibold px-3 py-2">Joined</th>
-                        <th className="text-left font-semibold px-3 py-2">Vehicle</th>
-                        {flock.vehicle_included !== false && (
-                          <th className="text-right font-semibold px-3 py-2">Vehicle Cost</th>
-                        )}
-                        <th className="text-right font-semibold px-3 py-2">Total Pool</th>
-                        <th className="text-right font-semibold px-3 py-2">Per Person</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/70">
-                      {tiers.map((t) => {
-                        const tierForRow = resolveDynamicVehicleTier(flock, t.headcount);
-                        const rowDivisor = tierForRow ? tierForRow.capacity : Math.max(1, t.headcount);
-                        const rowVehCost = resolveVehicleCostForHeadcount(flock, rowDivisor);
-                        const rowPoolCost = computeEffectivePoolCost(flock, rowDivisor);
-                        const isCurrentRow =
-                          t.headcount === Math.min(depMaxMembers, Math.max(depMinMembers, activeMembers.length));
-                        const rowVehicleLabel = tierForRow
-                          ? `${tierForRow.vehicleName} (÷ ${tierForRow.capacity})`
-                          : flock.vehicle_type || "Cab";
-                        return (
-                          <tr
-                            key={t.headcount}
-                            className={
-                              isCurrentRow
-                                ? "bg-[#005445]/8 font-semibold text-foreground"
-                                : "hover:bg-muted/30"
-                            }
-                          >
-                            <td className="px-3 py-2 whitespace-nowrap">
-                              <span>{t.headcount} Explorers</span>
-                              {isCurrentRow && (
-                                <Badge className="ml-1.5 bg-[#E5F76D] text-[#005445] text-[9px] px-1.5 py-0 h-4 border-0">
-                                  Current
-                                </Badge>
-                              )}
-                            </td>
-                            <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">
-                              {rowVehicleLabel}
-                            </td>
-                            {flock.vehicle_included !== false && (
-                              <td className="px-3 py-2 text-right whitespace-nowrap">
-                                {formatINR(rowVehCost)}
-                              </td>
+                {(() => {
+                  const hasExtraPoolCosts =
+                    (flock.stay_included !== false && Number(flock.stay_cost) > 0) ||
+                    extractIncludedMiscCost(flock.inclusions) > 0 ||
+                    (flock.flock_type === "led" && Number(flock.organizer_cost) > 0);
+                  const showVehicleCostCol = flock.vehicle_included !== false && hasExtraPoolCosts;
+                  return (
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-xs">
+                        <thead className="bg-muted/50 text-muted-foreground border-b border-border">
+                          <tr>
+                            <th className="text-left font-semibold px-3 py-2">Joined</th>
+                            <th className="text-left font-semibold px-3 py-2">Vehicle</th>
+                            {showVehicleCostCol && (
+                              <th className="text-right font-semibold px-3 py-2">Vehicle Cost</th>
                             )}
-                            <td className="px-3 py-2 text-right whitespace-nowrap">
-                              {formatINR(rowPoolCost)}
-                            </td>
-                            <td className="px-3 py-2 text-right font-black text-[#005445] whitespace-nowrap">
-                              {formatINR(t.perPerson)}
-                              <span className="text-[10px] font-medium text-muted-foreground ml-1">
-                                (÷ {rowDivisor})
-                              </span>
-                            </td>
+                            <th className="text-right font-semibold px-3 py-2">
+                              {hasExtraPoolCosts ? "Total Pool" : "Vehicle Cost"}
+                            </th>
+                            <th className="text-right font-semibold px-3 py-2">Per Person</th>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                        </thead>
+                        <tbody className="divide-y divide-border/70">
+                          {tiers.map((t) => {
+                            const tierForRow = resolveDynamicVehicleTier(flock, t.headcount);
+                            const rowDivisor = dynamicRange.isDynamic ? Math.max(3, t.headcount) : Math.max(1, t.headcount);
+                            const rowVehCost = resolveVehicleCostForHeadcount(flock, rowDivisor);
+                            const rowPoolCost = computeEffectivePoolCost(flock, rowDivisor);
+                            const isCurrentRow =
+                              t.headcount === Math.min(depMaxMembers, Math.max(depMinMembers, activeMembers.length));
+                            const rowVehicleLabel = tierForRow
+                              ? tierForRow.vehicleName
+                              : flock.vehicle_type || "Cab";
+                            return (
+                              <tr
+                                key={t.headcount}
+                                className={
+                                  isCurrentRow
+                                    ? "bg-[#005445]/8 font-semibold text-foreground"
+                                    : "hover:bg-muted/30"
+                                }
+                              >
+                                <td className="px-3 py-2 whitespace-nowrap">
+                                  <span>{t.headcount} Explorers</span>
+                                  {isCurrentRow && (
+                                    <Badge className="ml-1.5 bg-[#E5F76D] text-[#005445] text-[9px] px-1.5 py-0 h-4 border-0">
+                                      Current
+                                    </Badge>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">
+                                  {rowVehicleLabel}
+                                </td>
+                                {showVehicleCostCol && (
+                                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                                    {formatINR(rowVehCost)}
+                                  </td>
+                                )}
+                                <td className="px-3 py-2 text-right whitespace-nowrap">
+                                  {formatINR(rowPoolCost)}
+                                </td>
+                                <td className="px-3 py-2 text-right font-black text-[#005445] whitespace-nowrap">
+                                  {formatINR(t.perPerson)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
 

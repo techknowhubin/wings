@@ -37,6 +37,7 @@ import {
 import {
   AlertCircle,
   BedDouble,
+  Calendar,
   Car,
   CheckCircle2,
   Clock,
@@ -71,6 +72,7 @@ import { uploadImage } from "@/lib/r2-upload";
 import {
   applyGroupPreferenceToInclusions,
   buildFlockTermsMetadata,
+  computeDynamicPriceRange,
   computeOrganizerFee,
   DEFAULT_FLOCK_SETTINGS,
   fetchFlockSettings,
@@ -825,10 +827,14 @@ export default function AdminFlocks() {
       setPrivateSupplement(0);
       if (departureDate) setReturnDate(departureDate);
       setInclusionsText("Verified Xplorwing vehicle & driver");
-    } else {
+    } else if (globalIncludeStay) {
       setStayIncluded(true);
       setStaySource("stay_listing");
       setInclusionsText("Verified Xplorwing vehicle & driver\nShared stay accommodation");
+    } else {
+      setStayIncluded(false);
+      setStaySource("none");
+      setInclusionsText("Verified Xplorwing vehicle & driver");
     }
   };
 
@@ -974,12 +980,13 @@ export default function AdminFlocks() {
               .map((x) => `Activity: ${x.name.trim()} (₹${Number(x.price) || 0})`)
           : []),
       ];
+      const effectiveHasStay = globalIncludeStay && stayIncluded;
       const inclusionsArr = applyGroupPreferenceToInclusions(
         [
           ...inclusionsText
             .split("\n")
             .map((s) => s.trim())
-            .filter(Boolean),
+            .filter((s) => Boolean(s) && (effectiveHasStay || !/stay\s*accommodation/i.test(s))),
           ...miscInclusions,
         ],
         groupPreference
@@ -1534,34 +1541,62 @@ export default function AdminFlocks() {
         };
       });
 
-      // Prefer atomic DB RPC transaction
-      const rpcRes = await flockDb.rpc<FlockDeparture[]>("save_flock_departures_bulk", {
-        p_flock_id: targetFlockId,
-        p_departures: depPayloads,
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const existingRows: Array<{ id: string; payload: (typeof depPayloads)[number] }> = [];
+      const newPayloads: typeof depPayloads = [];
+
+      rows.forEach((sd, idx) => {
+        if (uuidPattern.test(sd.id)) {
+          existingRows.push({ id: sd.id, payload: depPayloads[idx] });
+        } else {
+          newPayloads.push(depPayloads[idx]);
+        }
       });
 
-      let savedRows: FlockDeparture[] = [];
-      if (!rpcRes.error && Array.isArray(rpcRes.data)) {
-        savedRows = rpcRes.data;
-      } else {
-        // Fallback to direct table upsert if RPC is not yet applied
-        const { data: upserted, error: upErr } = await flockDb
-          .from<FlockDeparture[]>("flock_departures")
-          .upsert(depPayloads, { onConflict: "flock_id,departure_date" })
-          .select("*");
-        if (!upErr && Array.isArray(upserted)) {
-          savedRows = upserted;
-        } else if (upErr && !isFlockSchemaMissing(upErr)) {
-          toast.error(`Failed to save departures: ${upErr.message}`);
-          return null;
+      const savedRows: FlockDeparture[] = [];
+
+      // 1. Update existing DB rows in-place (never deletes rows referenced by flock_members)
+      for (const item of existingRows) {
+        const { data: updated, error: updErr } = await flockDb
+          .from<FlockDeparture>("flock_departures")
+          .update(item.payload)
+          .eq("id", item.id)
+          .select("*")
+          .maybeSingle();
+        if (!updErr && updated) {
+          savedRows.push(updated);
         } else {
-          savedRows = depPayloads.map((p, idx) => ({
-            ...p,
-            id: `dep-${Date.now()}-${idx}`,
-            available_capacity: Math.max(0, p.max_capacity - p.joined_members),
-          }));
+          savedRows.push({
+            ...item.payload,
+            id: item.id,
+            available_capacity: Math.max(0, item.payload.max_capacity - item.payload.joined_members),
+          });
         }
       }
+
+      // 2. Insert newly added rows
+      if (newPayloads.length > 0) {
+        const { data: inserted, error: insErr } = await flockDb
+          .from<FlockDeparture[]>("flock_departures")
+          .insert(newPayloads)
+          .select("*");
+        if (!insErr && Array.isArray(inserted) && inserted.length > 0) {
+          savedRows.push(...inserted);
+        } else {
+          if (insErr && !isFlockSchemaMissing(insErr)) {
+            console.warn("[AdminFlocks] flock_departures insert fallback to backup:", insErr.message);
+          }
+          savedRows.push(
+            ...newPayloads.map((p, idx) => ({
+              ...p,
+              id: `dep-${Date.now()}-${idx}`,
+              available_capacity: Math.max(0, p.max_capacity - p.joined_members),
+            }))
+          );
+        }
+      }
+
+      savedRows.sort((a, b) => a.departure_date.localeCompare(b.departure_date));
 
       const others = departures.filter((d) => d.flock_id !== targetFlockId);
       const nextDeps = [...others, ...savedRows];
@@ -1671,7 +1706,7 @@ export default function AdminFlocks() {
     });
   };
 
-  const handleEditAdminFlock = async (f: FlockRecord) => {
+  const handleEditAdminFlock = async (f: FlockRecord, initialStep = 1) => {
     setEditingFlockId(f.id);
     setSelectedDepIds([]);
     setLoadingDepartures(true);
@@ -1681,19 +1716,38 @@ export default function AdminFlocks() {
         .select("*")
         .eq("flock_id", f.id)
         .order("departure_date", { ascending: true });
+      const dbRows = !depRes.error && Array.isArray(depRes.data) ? depRes.data : [];
       const backupRows = parseDeparturesBackup(f.terms_version, f.id);
-      const dbRows =
-        !depRes.error && Array.isArray(depRes.data) && depRes.data.length > 0
-          ? depRes.data
-          : backupRows.length > 0
-            ? backupRows
-            : departures.filter((d) => d.flock_id === f.id);
+      const localRows = departures.filter((d) => d.flock_id === f.id);
+      const mergedMap = new Map<string, FlockDeparture>();
+      if (f.departure_date) {
+        mergedMap.set(f.departure_date.slice(0, 10), {
+          id: `primary-${f.id}`,
+          flock_id: f.id,
+          itinerary_id: f.id,
+          departure_date: f.departure_date,
+          return_date: f.return_date || f.departure_date,
+          max_capacity: f.max_members || 7,
+          joined_members: 0,
+          pricing: f.current_per_person_price || f.per_person_max_price || 0,
+          departure_status: "Open",
+          vehicle_allocation: f.vehicle_type || "Cab",
+          booking_status: "open",
+          available_capacity: f.max_members || 7,
+        });
+      }
+      for (const r of [...backupRows, ...localRows, ...dbRows]) {
+        if (r?.departure_date) mergedMap.set(r.departure_date.slice(0, 10), r);
+      }
+      const mergedRows = Array.from(mergedMap.values()).sort((a, b) =>
+        a.departure_date.localeCompare(b.departure_date)
+      );
       const activeFlockMembers = members.filter(
         (m) =>
           m.flock_id === f.id &&
           (m.status === "queued" || m.status === "awaiting_payment" || m.status === "paid")
       );
-      const mapped = dbRows.map((d, idx) => {
+      const mapped = mergedRows.map((d, idx) => {
         const scopedCount = activeFlockMembers.filter((m) =>
           m.departure_id ? m.departure_id === d.id : idx === 0
         ).length;
@@ -1718,10 +1772,21 @@ export default function AdminFlocks() {
     } finally {
       setLoadingDepartures(false);
     }
-    setBulkFromDate("");
-    setBulkToDate("");
+    const editDurDays = computeTripDays(f.departure_date, f.return_date);
+    setBulkTripMode(editDurDays <= 1 && f.trip_scope !== "outstation" ? "one_day" : "multi_day");
+    const defBulkStart = new Date();
+    defBulkStart.setDate(defBulkStart.getDate() + 4);
+    const defBulkEnd = new Date(defBulkStart);
+    defBulkEnd.setMonth(defBulkEnd.getMonth() + 1);
+    setBulkFromDate(
+      `${defBulkStart.getFullYear()}-${String(defBulkStart.getMonth() + 1).padStart(2, "0")}-${String(defBulkStart.getDate()).padStart(2, "0")}`
+    );
+    setBulkToDate(
+      `${defBulkEnd.getFullYear()}-${String(defBulkEnd.getMonth() + 1).padStart(2, "0")}-${String(defBulkEnd.getDate()).padStart(2, "0")}`
+    );
     setBulkSeatsPerDate(String(f.max_members || maxMembers || 7));
     setQuickDepDate("");
+    setQuickDepReturnDate("");
     setQuickDepSeats(String(f.max_members || maxMembers || 7));
     setLinkedProposalId(f.proposal_id ?? null);
     setLinkedCreatorId(f.creator_user_id ?? null);
@@ -1782,7 +1847,7 @@ export default function AdminFlocks() {
     );
     setExclusionsText(Array.isArray(f.exclusions) ? f.exclusions.join("\n") : "");
     setItinerary(Array.isArray(f.itinerary) ? f.itinerary : []);
-    setBuilderStep(1);
+    setBuilderStep(initialStep);
     setActiveTab("existing-flocks");
     setSearchParams(
       (prev) => {
@@ -2330,7 +2395,7 @@ export default function AdminFlocks() {
         className="space-y-4"
       >
         <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="flocks">Create a Troops</TabsTrigger>
+          <TabsTrigger value="flocks">Create a Troop</TabsTrigger>
           <TabsTrigger value="existing-flocks">Existing Troops ({flocks.length})</TabsTrigger>
           <TabsTrigger value="proposals">Proposals ({proposals.filter((p) => p.status === "submitted").length} new)</TabsTrigger>
           <TabsTrigger value="verification">Wing Pass &amp; Organizers</TabsTrigger>
@@ -2797,6 +2862,7 @@ export default function AdminFlocks() {
                                   saved.map((d) => ({
                                     id: d.id,
                                     date: d.departure_date,
+                                    returnDate: d.return_date ?? undefined,
                                     seats: d.max_capacity,
                                     booked: d.joined_members,
                                     status: (d.departure_status === "Full" ? "Sold out" : d.departure_status) as
@@ -2806,6 +2872,7 @@ export default function AdminFlocks() {
                                       | "Cancelled",
                                   }))
                                 );
+                                await loadAll();
                                 toast.success(`Saved ${saved.length} departure(s) to database!`);
                               }
                             }}
@@ -2894,6 +2961,28 @@ export default function AdminFlocks() {
                             }
                             setQuickDepDate("");
                             setQuickDepReturnDate("");
+                            if (editingFlockId) {
+                              void persistScheduledDeparturesToDb(editingFlockId, editingFlockId, next).then((saved) => {
+                                if (saved) {
+                                  setScheduledDeps(
+                                    saved.map((d) => ({
+                                      id: d.id,
+                                      date: d.departure_date,
+                                      returnDate: d.return_date ?? undefined,
+                                      seats: d.max_capacity,
+                                      booked: d.joined_members,
+                                      status: (d.departure_status === "Full" ? "Sold out" : d.departure_status) as
+                                        | "Open"
+                                        | "Sold out"
+                                        | "Scheduled"
+                                        | "Cancelled",
+                                    }))
+                                  );
+                                  void loadAll();
+                                  toast.success("Departure date saved!");
+                                }
+                              });
+                            }
                           }}
                         >
                           <Plus className="h-4 w-4 mr-1" /> Add Date
@@ -3259,6 +3348,11 @@ export default function AdminFlocks() {
                               `Added ${generated.length} multi-day departure bundle(s) (${bundles[0].days}D/${Math.max(0, bundles[0].days - 1)}N)!`
                             );
                           }
+                          if (editingFlockId) {
+                            void persistScheduledDeparturesToDb(editingFlockId, editingFlockId, merged).then((saved) => {
+                              if (saved) void loadAll();
+                            });
+                          }
                         }}
                       >
                         <Plus className="h-4 w-4 mr-1.5" /> Bulk Add
@@ -3458,6 +3552,12 @@ export default function AdminFlocks() {
                               setStayCost(0);
                               setPrivateRoomEnabled(false);
                               setPrivateSupplement(0);
+                              setInclusionsText((prev) =>
+                                prev
+                                  .split("\n")
+                                  .filter((line) => !/stay\s*accommodation/i.test(line))
+                                  .join("\n")
+                              );
                             }
                           }}
                         />
@@ -4114,7 +4214,7 @@ export default function AdminFlocks() {
                                 const tierVeh = isAutoDyn
                                   ? (n <= 3 ? vehicleTierCosts!.sedan : n <= 5 ? vehicleTierCosts!.muv : vehicleTierCosts!.suv) || effectiveVehicleCost
                                   : effectiveVehicleCost;
-                                const tierDiv = isAutoDyn ? (n <= 3 ? 3 : n <= 5 ? 5 : 7) : n;
+                                const tierDiv = isAutoDyn ? Math.max(3, n) : n;
                                 return (
                                   <div
                                     key={n}
@@ -4317,21 +4417,83 @@ export default function AdminFlocks() {
                           <td className="py-3.5 px-4 text-xs text-foreground/90 whitespace-nowrap">
                             {f.destination}
                           </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex flex-col gap-1 items-start">
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80 whitespace-nowrap">
-                                {f.departure_date}
-                              </span>
-                              {f.return_date && f.return_date !== f.departure_date && (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80 whitespace-nowrap">
-                                  {f.return_date}
-                                </span>
-                              )}
-                            </div>
+                          <td className="py-3.5 px-4 max-w-[200px]">
+                            {(() => {
+                              const dbDeps = departures.filter((d) => d.flock_id === f.id);
+                              const backupDeps = parseDeparturesBackup(f.terms_version, f.id);
+                              const mergedByDate = new Map<
+                                string,
+                                { id?: string; departure_date: string; return_date?: string | null }
+                              >();
+                              if (f.departure_date) {
+                                mergedByDate.set(f.departure_date.slice(0, 10), {
+                                  id: `primary-${f.id}`,
+                                  departure_date: f.departure_date,
+                                  return_date: f.return_date,
+                                });
+                              }
+                              for (const d of [...backupDeps, ...dbDeps]) {
+                                if (d?.departure_date) {
+                                  mergedByDate.set(d.departure_date.slice(0, 10), d);
+                                }
+                              }
+                              const allDeps = Array.from(mergedByDate.values()).sort((a, b) =>
+                                a.departure_date.localeCompare(b.departure_date)
+                              );
+
+                              const fmtCompact = (depIso: string, retIso?: string | null) => {
+                                const d1 = new Date(`${depIso.slice(0, 10)}T00:00:00`);
+                                if (Number.isNaN(d1.getTime())) return depIso;
+                                const day1 = d1.toLocaleDateString("en-GB", { day: "2-digit" });
+                                const mon1 = d1.toLocaleDateString("en-GB", { month: "short" });
+                                if (retIso && retIso.slice(0, 10) !== depIso.slice(0, 10)) {
+                                  const d2 = new Date(`${retIso.slice(0, 10)}T00:00:00`);
+                                  if (!Number.isNaN(d2.getTime())) {
+                                    const day2 = d2.toLocaleDateString("en-GB", { day: "2-digit" });
+                                    const mon2 = d2.toLocaleDateString("en-GB", { month: "short" });
+                                    return mon1 === mon2
+                                      ? `${day1}–${day2} ${mon1}`
+                                      : `${day1} ${mon1}–${day2} ${mon2}`;
+                                  }
+                                }
+                                return `${day1} ${mon1}`;
+                              };
+
+                              const visible = allDeps.slice(0, 2);
+                              const extra = Math.max(0, allDeps.length - visible.length);
+                              return (
+                                <div className="flex flex-wrap gap-1 items-center">
+                                  {visible.map((d, idx) => (
+                                    <span
+                                      key={d.id || `${f.id}-d-${idx}`}
+                                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80 whitespace-nowrap"
+                                    >
+                                      {fmtCompact(d.departure_date, d.return_date)}
+                                    </span>
+                                  ))}
+                                  {extra > 0 && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-muted text-muted-foreground whitespace-nowrap">
+                                      +{extra} more
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="py-3.5 px-4 whitespace-nowrap text-xs">
-                            <span className="font-medium text-foreground">{joinedCnt}/{f.max_members}</span>
-                            <span className="text-muted-foreground"> · {formatINR(f.current_per_person_price)}/pax</span>
+                            {(() => {
+                              const shareRange = computeDynamicPriceRange(f);
+                              const shareText =
+                                shareRange.isDynamic && shareRange.maxShare > shareRange.minShare
+                                  ? `${formatINR(shareRange.minShare)} – ${formatINR(shareRange.maxShare)}/pax`
+                                  : `${formatINR(shareRange.minShare || f.current_per_person_price)}/pax`;
+                              return (
+                                <>
+                                  <span className="font-medium text-foreground">{joinedCnt}/{f.max_members}</span>
+                                  <span className="text-muted-foreground"> · {shareText}</span>
+                                </>
+                              );
+                            })()}
                           </td>
                           <td className="py-3.5 px-4">
                             <span
@@ -4381,13 +4543,23 @@ export default function AdminFlocks() {
                               >
                                 <Copy className="h-4 w-4" />
                               </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2.5 text-[11px] rounded-full border-[#005445]/30 text-[#005445] hover:bg-[#005445]/10"
+                                title="Add or manage departure dates directly"
+                                onClick={() => void handleEditAdminFlock(f, 2)}
+                              >
+                                <Calendar className="h-3 w-3 mr-1" />
+                                + Dates
+                              </Button>
                               {!f.proposal_id && (
                                 <Button
                                   size="icon"
                                   variant="ghost"
                                   className="h-8 w-8 text-muted-foreground hover:text-[#005445]"
                                   title="Edit"
-                                  onClick={() => handleEditAdminFlock(f)}
+                                  onClick={() => void handleEditAdminFlock(f, 1)}
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </Button>
@@ -5390,6 +5562,12 @@ export default function AdminFlocks() {
                       setStayCost(0);
                       setPrivateRoomEnabled(false);
                       setPrivateSupplement(0);
+                      setInclusionsText((prev) =>
+                        prev
+                          .split("\n")
+                          .filter((line) => !/stay\s*accommodation/i.test(line))
+                          .join("\n")
+                      );
                     }
                     try {
                       localStorage.setItem("xplorwing_flock_include_stay", String(checked));

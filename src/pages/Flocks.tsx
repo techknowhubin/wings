@@ -1550,24 +1550,19 @@ export default function Flocks() {
                             </div>
                           </div>
 
-                          <div className="pt-2.5 border-t border-border/70 flex items-end justify-between gap-2">
-                            <div className="flex items-end gap-1">
-                              <span className="text-[8.5px] font-semibold uppercase tracking-wide leading-[1.05] text-muted-foreground shrink-0 pb-[2px]">
-                                Starting
-                                <br />
-                                from
-                              </span>
-                              <span className={`${hasDynamicRange ? "text-[16px] sm:text-[17px]" : "text-[20px] sm:text-[22px]"} font-black leading-none tracking-tight text-[#005445] dark:text-[#E5F76D]`}>
+                          <div className="pt-2.5 border-t border-border/70 flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex flex-col">
+                              <span className={`${hasDynamicRange ? "text-[14px] sm:text-[15px]" : "text-[18px] sm:text-[20px]"} font-black leading-tight tracking-tight text-[#005445] dark:text-[#E5F76D] whitespace-nowrap`}>
                                 {hasDynamicRange
                                   ? `${formatINR(priceRange.minShare)} – ${formatINR(priceRange.maxShare)}`
                                   : formatINR(lowestShare)}
                               </span>
-                              <span className="text-[10px] font-semibold text-muted-foreground pb-[1px] shrink-0">
-                                /person
+                              <span className="text-[10px] font-semibold text-muted-foreground leading-tight mt-0.5 whitespace-nowrap">
+                                Starting from · /person
                               </span>
                             </div>
 
-                            <div className="inline-flex items-center justify-center gap-1 bg-[#005445] text-[#E5F76D] group-hover:bg-[#004438] rounded-lg px-3 py-1.5 text-xs font-bold transition-colors shrink-0 shadow-xs">
+                            <div className="inline-flex items-center justify-center gap-1 bg-[#005445] text-[#E5F76D] group-hover:bg-[#004438] rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors shrink-0 shadow-xs">
                               <span>{lockState.isJoiningClosed ? "View Details" : "View Troop"}</span>
                               <ChevronRight className="h-3.5 w-3.5" />
                             </div>

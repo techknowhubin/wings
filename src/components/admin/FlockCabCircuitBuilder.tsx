@@ -77,9 +77,9 @@ import {
   fetchCabPackageCatalog,
   resolveLegDistances,
 } from "@/lib/cabPackageStorage";
-import sedanImg from "@/assets/sedan.png";
-import muvImg from "@/assets/muv.png";
-import suvImg from "@/assets/suv.png";
+import sedanImg from "@/assets/sedan-dzire.jpeg";
+import muvImg from "@/assets/MUV-Ertiga.jpeg";
+import suvImg from "@/assets/SUV-Innova.jpeg";
 
 const fallbackImg = "/cab-spots/fallback-bangalore.jpg";
 

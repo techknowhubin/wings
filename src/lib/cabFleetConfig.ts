@@ -1,8 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { OutstationCabCategory } from "@/lib/olaMaps";
-import sedanImg from "@/assets/sedan.png";
-import muvImg from "@/assets/muv.png";
-import suvImg from "@/assets/suv.png";
 import dzireImg from "@/assets/sedan-dzire.jpeg";
 import ertigaImg from "@/assets/MUV-Ertiga.jpeg";
 import innovaImg from "@/assets/SUV-Innova.jpeg";
@@ -96,7 +93,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 4,
     luggage: 2,
     ac: true,
-    imageUrl: sedanImg,
+    imageUrl: dzireImg,
     colorVariants: ["#f8fafc", "#94a3b8", "#1e3a8a", "#18181b"],
     active: true,
     showInShowcase: false,
@@ -110,7 +107,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 6,
     luggage: 3,
     ac: true,
-    imageUrl: muvImg,
+    imageUrl: ertigaImg,
     colorVariants: ["#f8fafc", "#7f1d1d", "#475569", "#18181b"],
     active: true,
     showInShowcase: false,
@@ -124,7 +121,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 7,
     luggage: 4,
     ac: true,
-    imageUrl: suvImg,
+    imageUrl: innovaImg,
     colorVariants: ["#ffffff", "#111827", "#9ca3af", "#78350f"],
     active: true,
     showInShowcase: false,
@@ -180,7 +177,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 4,
     luggage: 2,
     ac: true,
-    imageUrl: sedanImg,
+    imageUrl: dzireImg,
     active: true,
     showInShowcase: true,
     showInCalculator: false,
@@ -193,7 +190,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 6,
     luggage: 3,
     ac: true,
-    imageUrl: muvImg,
+    imageUrl: ertigaImg,
     active: true,
     showInShowcase: true,
     showInCalculator: false,
@@ -206,7 +203,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 7,
     luggage: 4,
     ac: true,
-    imageUrl: suvImg,
+    imageUrl: innovaImg,
     active: true,
     showInShowcase: true,
     showInCalculator: false,
@@ -219,7 +216,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 12,
     luggage: 10,
     ac: true,
-    imageUrl: suvImg,
+    imageUrl: innovaImg,
     active: true,
     showInShowcase: false,
     showInCalculator: true,
@@ -232,7 +229,7 @@ export const DEFAULT_CAB_MODELS: CabModelItem[] = [
     seats: 14,
     luggage: 12,
     ac: true,
-    imageUrl: suvImg,
+    imageUrl: innovaImg,
     active: true,
     showInShowcase: false,
     showInCalculator: true,

@@ -518,9 +518,6 @@ export default function FlockPropose() {
     const generatedSummary = `${chosen.name} (${durDays}D/${Math.max(0, durDays - 1)}N)${cities.length > 0 ? ` covering ${cities.join(", ")}` : ""}.`;
     const descSource = (chosen.description || "").trim() || generatedSummary;
     setDescription(descSource.slice(0, 200));
-    if (chosen.image_url) {
-      setCoverImage(chosen.image_url);
-    }
 
     setDepartureDate(depIso);
     setReturnDate(retIso);

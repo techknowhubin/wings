@@ -354,7 +354,7 @@ export default function AdminLayout() {
       </AnimatePresence>
 
       {/* Main Content */}
-      <main className="flex-1 min-h-screen pt-14 lg:pt-0 lg:ml-[240px]">
+      <main className="flex-1 min-w-0 min-h-screen pt-14 lg:pt-0 lg:ml-[240px]">
         {/* Desktop Top Bar */}
         <div className="hidden lg:flex items-center justify-between h-16 px-8 bg-card border-b border-border sticky top-0 z-30">
           <div ref={searchRef} className="relative w-80">

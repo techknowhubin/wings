@@ -305,11 +305,13 @@ export function computeCurrentPerPersonShare(
 ): number {
   const dynamicTier = resolveDynamicVehicleTier(flock, activeMemberCount);
   if (dynamicTier) {
-    const effectivePool = computeEffectivePoolCost(flock, dynamicTier.capacity);
+    const safeMax = Math.max(3, maxOverride ?? flock.max_members ?? 7);
+    const divisor = Math.min(safeMax, Math.max(3, activeMemberCount));
+    const effectivePool = computeEffectivePoolCost(flock, divisor);
     if (effectivePool <= 0) {
       return Math.round(Number(flock.current_per_person_price || flock.per_person_max_price || 0));
     }
-    return Math.round(effectivePool / dynamicTier.capacity);
+    return Math.round(effectivePool / divisor);
   }
   const safeMin = Math.max(1, minOverride ?? flock.min_members ?? 1);
   const safeMax = Math.max(safeMin, maxOverride ?? flock.max_members ?? safeMin);
